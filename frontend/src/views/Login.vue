@@ -246,7 +246,7 @@ export default {
   },
   methods: {
     ...mapActions('auth', ['login', 'register']),
-    particleStyle(n) {
+    particleStyle() {
       const size = Math.random() * 3 + 1;
       const left = Math.random() * 100;
       const delay = Math.random() * 10;

@@ -109,7 +109,7 @@ const actions = {
   /**
    * 更新用户信息
    */
-  async updateProfile({ dispatch }, payload) {
+  async updateProfile(_context, payload) {
     try {
       await userApi.updateProfile(payload)
       return { success: true, message: '更新成功' }

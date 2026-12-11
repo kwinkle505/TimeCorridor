@@ -1,6 +1,6 @@
 # 时空回廊部署
 
-生产模式下，Node 服务通过同一个站点提供页面、静态文件和 `/api/`。运行环境建议使用已验证的 Node.js 24 LTS。 [Node.js 发布状态](https://nodejs.org/en/about/previous-releases)
+生产模式下，Node 服务通过同一个站点提供页面、静态文件和 `/api/`。运行环境建议使用已验证的 Node.js 24 LTS。后端使用 Node 自带的 SQLite 接口，直接读取原有数据库文件。 [Node.js 发布状态](https://nodejs.org/en/about/previous-releases) · [Node.js SQLite 文档](https://nodejs.org/api/sqlite.html)
 
 ## 构建与启动
 

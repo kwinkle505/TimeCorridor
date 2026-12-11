@@ -142,7 +142,7 @@ TimeCorridor/
 
 ### 环境要求
 
-- Node.js 22 或更新版本，生产推荐本项目验证过的 Node.js 24 LTS
+- Node.js 22.13 或更新的 LTS 版本，推荐 Node.js 24。后端使用 Node 自带的 SQLite 接口
 - npm
 
 生产启动、SQLite 快照备份、恢复验证与 Vue 3 迁移计划见 [部署文档](docs/deploy.md)。

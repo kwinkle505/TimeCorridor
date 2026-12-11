@@ -109,7 +109,7 @@
 
 <script>
 import { mapState } from 'vuex'
-import { quotes, getDailyQuote, getRandomQuote, quoteGradients } from '@/utils/quotes'
+import { getDailyQuote, getRandomQuote, quoteGradients } from '@/utils/quotes'
 
 export default {
   name: 'QuotePage',

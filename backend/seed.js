@@ -4,42 +4,28 @@
  * 用法：node seed.js
  */
 const { loadEnv } = require('./config')
+const path = require('node:path')
 loadEnv()
 if (process.env.NODE_ENV === 'production') {
   console.error('生产模式下禁用演示数据脚本')
   process.exit(1)
 }
 
-const sqlite3 = require('sqlite3').verbose()
-const path = require('path')
 const bcrypt = require('bcryptjs')
+process.env.DB_PATH = path.join(__dirname, 'data.sqlite')
+const { transaction, ready, close } = require('./db')
 
-const dbPath = path.join(__dirname, 'data.sqlite')
-const db = new sqlite3.Database(dbPath)
-
-function run(sql, params = []) {
-  return new Promise((resolve, reject) => {
-    db.run(sql, params, function (err) {
-      if (err) reject(err)
-      else resolve({ lastID: this.lastID, changes: this.changes })
-    })
-  })
-}
-
-function get(sql, params = []) {
-  return new Promise((resolve, reject) => {
-    db.get(sql, params, (err, row) => {
-      if (err) reject(err)
-      else resolve(row)
-    })
-  })
-}
-
-async function seed() {
+async function seed({ run, get }) {
   console.log('========== 开始植入样例数据 ==========')
 
   // 1. 清空所有表（按外键依赖顺序删除）
   console.log('清空旧数据...')
+  await run('DELETE FROM letter_likes')
+  await run('DELETE FROM capsule_likes')
+  await run('DELETE FROM wall_likes')
+  await run('DELETE FROM user_badges')
+  await run('DELETE FROM user_visit_days')
+  await run('DELETE FROM journal_entries')
   await run('DELETE FROM challenge_records')
   await run('DELETE FROM quote_favorites')
   await run('DELETE FROM wall_messages')
@@ -499,12 +485,9 @@ async function seed() {
   console.log('  普通用户: sunian / demo123 (苏念)')
   console.log('  普通用户: zhoumo / demo123 (周末)')
   console.log('\n如需创建管理员，请运行: node scripts/create-admin.js <用户名> <密码>')
-
-  db.close()
 }
 
-seed().catch(err => {
+ready.then(() => transaction(seed)).finally(close).catch(err => {
   console.error('植入失败:', err)
-  db.close()
-  process.exit(1)
+  process.exitCode = 1
 })

@@ -8,7 +8,7 @@ const { serveFrontend } = require('./middleware/frontend')
 loadEnv()
 const config = runtimeConfig()
 const frontend = config.frontendDist ? serveFrontend(config.frontendDist) : null
-const { ready, get, db } = require('./db')
+const { ready, get, close } = require('./db')
 const app = new Koa({ proxy: config.trustProxy, maxIpsCount: 1 })
 const router = new Router()
 
@@ -114,11 +114,9 @@ async function start() {
     if (stopping) return
     stopping = true
     server.close(() => {
-      db.close(err => {
-        if (err) {
-          console.error('关闭数据库失败:', err.message)
-          process.exitCode = 1
-        }
+      close().catch(err => {
+        console.error('关闭数据库失败:', err.message)
+        process.exitCode = 1
       })
     })
     setTimeout(() => server.closeAllConnections(), 20000).unref()

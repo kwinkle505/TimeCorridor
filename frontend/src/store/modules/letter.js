@@ -211,7 +211,7 @@ const actions = {
   /**
    * 同步到后端 / 更新信件公开状态
    */
-  async syncStorage({ state }) {
+  async syncStorage() {
     // 纯展示用，不需要同步
   }
 }

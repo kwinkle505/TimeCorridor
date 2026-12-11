@@ -1,38 +1,29 @@
-const sqlite3 = require('sqlite3').verbose()
+const { DatabaseSync } = require('node:sqlite')
 const path = require('path')
 const fs = require('node:fs')
 const { databasePath } = require('./config')
 
 const dbPath = databasePath()
 fs.mkdirSync(path.dirname(dbPath), { recursive: true })
-const db = new sqlite3.Database(dbPath)
-db.configure('busyTimeout', 5000)
+// 保留原驱动的外键行为，既有数据库可能包含历史关联记录。
+const db = new DatabaseSync(dbPath, { enableForeignKeyConstraints: false })
+db.exec('PRAGMA busy_timeout = 5000')
+
+function bindings(params) {
+  return params.map(value => typeof value === 'boolean' ? Number(value) : value ?? null)
+}
 
 function runStatement(sql, params = []) {
-  return new Promise((resolve, reject) => {
-    db.run(sql, params, function(err) {
-      if (err) reject(err)
-      else resolve({ lastID: this.lastID, changes: this.changes })
-    })
-  })
+  const { lastInsertRowid, changes } = db.prepare(sql).run(...bindings(params))
+  return { lastID: lastInsertRowid, changes }
 }
 
 function getRow(sql, params = []) {
-  return new Promise((resolve, reject) => {
-    db.get(sql, params, (err, row) => {
-      if (err) reject(err)
-      else resolve(row)
-    })
-  })
+  return db.prepare(sql).get(...bindings(params))
 }
 
 function getRows(sql, params = []) {
-  return new Promise((resolve, reject) => {
-    db.all(sql, params, (err, rows) => {
-      if (err) reject(err)
-      else resolve(rows)
-    })
-  })
+  return db.prepare(sql).all(...bindings(params))
 }
 
 // 整个事务独占连接，避免并发请求把语句插入别人的事务。
@@ -46,16 +37,17 @@ function enqueue(operation) {
 const run = (sql, params) => enqueue(() => runStatement(sql, params))
 const get = (sql, params) => enqueue(() => getRow(sql, params))
 const all = (sql, params) => enqueue(() => getRows(sql, params))
+const close = () => enqueue(() => db.close())
 
 function transaction(callback) {
   return enqueue(async () => {
-    await runStatement('BEGIN IMMEDIATE')
+    db.exec('BEGIN IMMEDIATE')
     try {
       const result = await callback({ run: runStatement, get: getRow, all: getRows })
-      await runStatement('COMMIT')
+      db.exec('COMMIT')
       return result
     } catch (err) {
-      await runStatement('ROLLBACK')
+      db.exec('ROLLBACK')
       throw err
     }
   })
@@ -185,6 +177,7 @@ async function initTables() {
   const letterColumns = new Set((await all('PRAGMA table_info(letters)')).map(column => column.name))
   if (!letterColumns.has('deliver_on')) await run('ALTER TABLE letters ADD COLUMN deliver_on TEXT')
   if (!letterColumns.has('read_at')) await run('ALTER TABLE letters ADD COLUMN read_at DATETIME')
+  if (!letterColumns.has('likes')) await run('ALTER TABLE letters ADD COLUMN likes INTEGER DEFAULT 0')
 
   await run(`
     CREATE TABLE IF NOT EXISTS user_badges (
@@ -195,18 +188,9 @@ async function initTables() {
     )
   `)
 
-  // 给 users 表增加 gender 字段（兼容旧数据库）
-  try {
+  const userColumns = (await all('PRAGMA table_info(users)')).map(column => column.name)
+  if (!userColumns.includes('gender')) {
     await run("ALTER TABLE users ADD COLUMN gender TEXT DEFAULT 'secret'")
-  } catch (e) {
-    // 字段已存在则忽略
-  }
-
-  // 给 letters 表增加 likes 字段（兼容旧数据库）
-  try {
-    await run('ALTER TABLE letters ADD COLUMN likes INTEGER DEFAULT 0')
-  } catch (e) {
-    // 字段已存在则忽略
   }
 
   // 信件共鸣表（记录用户对哪些信件点过共鸣）
@@ -222,11 +206,9 @@ async function initTables() {
     )
   `)
 
-  // 给 capsules 表增加 likes 字段（兼容旧数据库）
-  try {
+  const capsuleColumns = (await all('PRAGMA table_info(capsules)')).map(column => column.name)
+  if (!capsuleColumns.includes('likes')) {
     await run('ALTER TABLE capsules ADD COLUMN likes INTEGER DEFAULT 0')
-  } catch (e) {
-    // 字段已存在则忽略
   }
 
   // 胶囊点赞表（记录用户对哪些胶囊点过赞）
@@ -283,4 +265,4 @@ async function initTables() {
 
 const ready = initTables()
 
-module.exports = { db, run, get, all, transaction, ready }
+module.exports = { run, get, all, transaction, ready, close }

@@ -1,9 +1,9 @@
 const fs = require('node:fs')
 const path = require('node:path')
-const sqlite3 = require('sqlite3')
+const { DatabaseSync } = require('node:sqlite')
 const { loadEnv, databasePath } = require('../config')
 
-async function backup() {
+function backup() {
   loadEnv()
   const source = databasePath()
   if (!process.argv[2]) throw new Error('用法：npm run backup -- <备份文件路径>')
@@ -14,21 +14,12 @@ async function backup() {
   const fd = fs.openSync(destination, 'wx', 0o600)
   fs.closeSync(fd)
   try {
-    const db = await new Promise((resolve, reject) => {
-      const connection = new sqlite3.Database(source, sqlite3.OPEN_READONLY, err => {
-        if (err) reject(err)
-        else resolve(connection)
-      })
-    })
-    db.configure('busyTimeout', 5000)
+    const db = new DatabaseSync(source, { readOnly: true })
     try {
-      await new Promise((resolve, reject) => {
-        db.run('VACUUM INTO ?', [destination], err => err ? reject(err) : resolve())
-      })
+      db.exec('PRAGMA busy_timeout = 5000')
+      db.prepare('VACUUM INTO ?').run(destination)
     } finally {
-      await new Promise((resolve, reject) => {
-        db.close(err => err ? reject(err) : resolve())
-      })
+      db.close()
     }
   } catch (err) {
     fs.unlinkSync(destination)
@@ -37,7 +28,9 @@ async function backup() {
   console.log('备份完成：' + destination)
 }
 
-backup().catch(err => {
+try {
+  backup()
+} catch (err) {
   console.error('备份失败：' + err.message)
   process.exitCode = 1
-})
+}
