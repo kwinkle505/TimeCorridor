@@ -69,10 +69,12 @@ async function generateAIReply(content, recipient, moods, types) {
     return body
   }
   console.log('[AI] 走 AI 路线，清理称呼落款后输出')
-  const lines = body.split('\n')
+  const lines = body.split(/\r?\n/)
+  const shortGreeting = /^(?:展信安|你好|hi|hello|嘿|喂)[，,。！？!?:：]?$/i
+  const addressedGreeting = /^(?:嘿[，,]\s*)?(?:十年前的我|亲爱的[^，,。！？?!:：]{0,16}|宝贝|老朋友|兄弟|姐妹)[：:]$/
   while (lines.length > 0) {
     const first = lines[0].trim()
-    if (first === '' || /^[嘿喂亲爱的宝贝老朋友兄弟姐妹致].*[：:]$/.test(first) || /^(展信安|你好|hi|hello)/i.test(first)) {
+    if (first === '' || first === greeting || shortGreeting.test(first) || addressedGreeting.test(first)) {
       lines.shift()
     } else {
       break
@@ -80,13 +82,15 @@ async function generateAIReply(content, recipient, moods, types) {
   }
   while (lines.length > 0) {
     const last = lines[lines.length - 1].trim()
-    if (last === '' || /^[—–-]+.*(年|月|日|你|我|爸妈|朋友|爱人)/.test(last)) {
+    const signature = last.replace(/^[—–-]+\s*/, '')
+    if (last === '' || signature === signer || signature.startsWith(signer + '，于')) {
       lines.pop()
     } else {
       break
     }
   }
   const cleanBody = lines.join('\n').trim()
+  if (!cleanBody) return generateTemplateReply(content, recipient, moods, types)
   return greeting + '\n\n' + cleanBody + '\n\n—— ' + signer + '，于' + getFutureDate()
 }
 

@@ -1,0 +1,45 @@
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { generateLetterReply, generateTreeholeReply } = require('../services/ai')
+
+function mockProvider(t) {
+  const originalKey = process.env.DEEPSEEK_API_KEY
+  process.env.DEEPSEEK_API_KEY = 'test-key'
+  t.after(() => {
+    if (originalKey === undefined) delete process.env.DEEPSEEK_API_KEY
+    else process.env.DEEPSEEK_API_KEY = originalKey
+  })
+
+  const reply = '那只缺了角的杯子，真舍不得扔的话，就让它继续给你盛螺丝吧。'
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({
+    choices: [{ message: { content: reply } }]
+  }))
+  return { fetch, reply }
+}
+
+test('letter requests send the writing guidance and the original letter separately', async t => {
+  const { fetch, reply } = mockProvider(t)
+  const content = '今天扔东西，轮到那只缺了角的杯子，我又放回了抽屉。'
+
+  assert.equal(await generateLetterReply({
+    content, recipient: '十年后的自己', moods: [], types: ['vent', 'explore']
+  }), reply)
+  assert.equal(fetch.mock.callCount(), 1)
+  const request = JSON.parse(fetch.mock.calls[0].arguments[1].body)
+  assert.deepEqual(request.messages.map(message => message.role), ['system', 'user'])
+  const [system, user] = request.messages
+  assert.match(system.content, /你和写信人是同一个人/)
+  assert.match(system.content, /挑一两个原信里的细节/)
+  assert.match(system.content, /现实中的成败、关系走向、病痛和生死都留白/)
+  assert.ok(!system.content.includes(content))
+  assert.match(user.content, /想把憋着的话说出来、想弄清楚自己在意什么/)
+  assert.ok(user.content.endsWith(content))
+})
+
+test('treehole requests keep their conversation format', async t => {
+  const { fetch, reply } = mockProvider(t)
+  assert.equal(await generateTreeholeReply({ content: '有点舍不得。', emotion: '平静' }), reply)
+  const request = JSON.parse(fetch.mock.calls[0].arguments[1].body)
+  assert.deepEqual(request.messages.map(message => message.role), ['user'])
+  assert.match(request.messages[0].content, /有点舍不得。/)
+})
