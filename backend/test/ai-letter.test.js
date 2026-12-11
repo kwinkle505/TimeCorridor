@@ -29,8 +29,10 @@ test('letter requests send the writing guidance and the original letter separate
   assert.deepEqual(request.messages.map(message => message.role), ['system', 'user'])
   const [system, user] = request.messages
   assert.match(system.content, /你和写信人是同一个人/)
-  assert.match(system.content, /挑一两个原信里的细节/)
-  assert.match(system.content, /现实中的成败、关系走向、病痛和生死都留白/)
+  assert.match(system.content, /有个认真在问的问题，就早点答/)
+  assert.match(system.content, /只写一个场景/)
+  assert.match(system.content, /省掉开场评语、逐条复述和励志金句/)
+  assert.match(system.content, /成败、关系走向、病痛和生死都留白/)
   assert.ok(!system.content.includes(content))
   assert.match(user.content, /想把憋着的话说出来、想弄清楚自己在意什么/)
   assert.ok(user.content.endsWith(content))
