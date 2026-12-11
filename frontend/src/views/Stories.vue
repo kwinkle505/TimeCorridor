@@ -78,7 +78,8 @@
       <div v-if="filteredStories.length > 0" class="pagination-wrapper">
         <el-pagination
           background
-          layout="prev, pager, next, jumper"
+          layout="prev, pager, next"
+          :pager-count="5"
           :total="filteredStories.length"
           :page-size="pageSize"
           :current-page.sync="currentPage"
@@ -99,8 +100,10 @@
       </div>
 
       <!-- 详情弹窗 -->
-      <el-dialog :visible.sync="detailVisible" :title="detailLetter ? detailLetter.salutation : ''" width="640px" top="8vh" custom-class="detail-dialog">
-        <div v-if="detailLetter" class="detail-content">
+      <el-dialog :visible.sync="detailVisible" :title="(detailLetter && detailLetter.salutation) || '公开信件'" width="640px" top="8vh" custom-class="detail-dialog" @close="closeDetail">
+        <p v-if="detailLoading" role="status">正在打开信件…</p>
+        <p v-else-if="detailError" role="alert">{{ detailError }}</p>
+        <div v-else-if="detailLetter" class="detail-content">
           <div class="detail-meta">
             <span>收信人：{{ detailLetter.recipient }}</span>
             <span>日期：{{ detailLetter.writeDate }}</span>
@@ -127,6 +130,7 @@
 
 <script>
 import { mapState, mapActions, mapGetters } from 'vuex'
+import { letterApi, adminApi } from '@/api'
 import StoryCard from '@/components/letter/StoryCard.vue'
 
 export default {
@@ -150,7 +154,10 @@ export default {
       pageSize: 12,
       // 详情弹窗
       detailVisible: false,
-      detailLetter: null
+      detailLetter: null,
+      detailLoading: false,
+      detailError: '',
+      detailRequest: 0
     }
   },
   mounted() {
@@ -224,6 +231,12 @@ export default {
     }
   },
   watch: {
+    '$route.query.letter': {
+      immediate: true,
+      handler(id) {
+        if (id) this.openLinkedStory(id)
+      }
+    },
     // 筛选条件变化时重置页码
     filterMood() {
       this.currentPage = 1
@@ -296,8 +309,44 @@ export default {
      * @param {Object} letter - 信件对象
      */
     handleView(letter) {
+      this.detailRequest++
+      this.detailLoading = false
+      this.detailError = ''
       this.detailLetter = letter
       this.detailVisible = true
+    },
+
+    async openLinkedStory(id) {
+      const request = ++this.detailRequest
+      this.detailVisible = true
+      this.detailLoading = true
+      this.detailError = ''
+      this.detailLetter = null
+      try {
+        if (typeof id !== 'string' || !/^[1-9]\d*$/.test(id)) throw new Error('公开信件不存在')
+        const letter = await letterApi.getLetter(id)
+        if (request !== this.detailRequest) return
+        if (!letter.is_public) throw new Error('这封信当前未公开')
+        const parsed = JSON.parse(letter.moods || '[]')
+        this.detailLetter = {
+          ...letter,
+          userId: letter.user_id,
+          writeDate: letter.write_date,
+          moods: Array.isArray(parsed) ? parsed : []
+        }
+      } catch (err) {
+        if (request === this.detailRequest) this.detailError = err.message || '无法加载信件'
+      } finally {
+        if (request === this.detailRequest) this.detailLoading = false
+      }
+    },
+
+    closeDetail() {
+      this.detailRequest++
+      if (!this.$route.query.letter) return
+      const query = { ...this.$route.query }
+      delete query.letter
+      this.$router.replace({ name: 'Stories', query })
     },
 
     canDelete(letter) {
@@ -312,12 +361,22 @@ export default {
         confirmButtonText: '删除',
         cancelButtonText: '取消',
         type: 'warning'
-      }).then(() => {
-        this.deleteLetter(id)
-        this.detailVisible = false
-        this.detailLetter = null
-        this.$message.success('已删除')
-      }).catch(function() {})
+      }).then(async () => {
+        try {
+          if (this.detailLetter?.userId === this.$store.state.auth.user?.id) {
+            const result = await this.deleteLetter(id)
+            if (!result.success) throw new Error(result.message || '删除失败')
+          } else {
+            await adminApi.deleteLetter(id)
+            this.$store.commit('letter/DELETE_LETTER', id)
+          }
+          this.detailVisible = false
+          this.detailLetter = null
+          this.$message.success('已删除')
+        } catch (err) {
+          this.$message.error(err.message || '删除失败')
+        }
+      }).catch(() => {})
     }
   }
 }

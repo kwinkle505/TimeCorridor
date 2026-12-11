@@ -54,7 +54,6 @@ const actions = {
       const formatted = (data.list || []).map(m => ({
         id: m.id,
         content: m.content || '',
-        author: m.author_name || '匿名访客',
         type: m.type || 'encourage',
         likes: m.likes || 0,
         isLiked: false,
@@ -75,28 +74,23 @@ const actions = {
    * 保存留言
    */
   async saveMessage({ commit }, payload) {
-    try {
-      const result = await wallApi.postMessage({
-        content: payload.content || '',
-        type: payload.type || 'encourage'
-      })
-      const colors = ['#FF9F9F', '#A0E7E5', '#B4F8C8', '#FBE7C6', '#E6E6FA', '#FFD93D', '#FFB6C1', '#87CEEB']
-      const newMessage = {
-        id: result.id,
-        content: payload.content || '',
-        author: payload.author || '匿名访客',
-        type: payload.type || 'encourage',
-        likes: 0,
-        isLiked: false,
-        createTime: new Date().toISOString(),
-        color: colors[Math.floor(Math.random() * colors.length)]
-      }
-      commit('ADD_MESSAGE', newMessage)
-      return newMessage
-    } catch (err) {
-      console.error('保存留言失败:', err)
-      return null
+    const result = await wallApi.postMessage({
+      content: payload.content || '',
+      type: payload.type || 'encourage'
+    })
+    const colors = ['#FF9F9F', '#A0E7E5', '#B4F8C8', '#FBE7C6', '#E6E6FA', '#FFD93D', '#FFB6C1', '#87CEEB']
+    const newMessage = {
+      id: result.id,
+      content: payload.content || '',
+      author: payload.author || '匿名访客',
+      type: payload.type || 'encourage',
+      likes: 0,
+      isLiked: false,
+      createTime: new Date().toISOString(),
+      color: colors[Math.floor(Math.random() * colors.length)]
     }
+    commit('ADD_MESSAGE', newMessage)
+    return { ...newMessage, remaining: result.remaining }
   },
 
   /**

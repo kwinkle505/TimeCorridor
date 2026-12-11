@@ -4,7 +4,6 @@
  */
 
 import storage from '@/utils/storage'
-import { mockCollectedQuotes } from '@/utils/mockData'
 import { quotes as allQuotes } from '@/utils/quotes'
 import { quoteApi, tokenStorage } from '@/api'
 
@@ -82,35 +81,19 @@ const actions = {
     if (hasToken) {
       try {
         const data = await quoteApi.getFavorites()
-        const favorites = (data && data.list) || []
-        if (favorites.length > 0) {
-          const formatted = favorites.map((f, idx) => ({
-            text: f.quote_text,
-            source: f.quote_source || '',
-            index: 'api_' + f.id,
-            apiId: f.id
-          }))
-          commit('SET_COLLECTED_QUOTES', formatted)
-          saveCollectedQuotes(formatted)
-          return
-        }
-      } catch (err) {
-        console.warn('从后端同步收藏失败，使用本地缓存:', err)
+        const favorites = (data?.list || []).map(favorite => {
+          const source = favorite.quote_source || ''
+          const index = allQuotes.findIndex(quote => quote.text === favorite.quote_text && (quote.source || '') === source)
+          return { text: favorite.quote_text, source, index: index < 0 ? 'api_' + favorite.id : index, apiId: favorite.id }
+        })
+        commit('SET_COLLECTED_QUOTES', favorites)
+        saveCollectedQuotes(favorites)
+        return
+      } catch {
+        console.warn('从后端同步收藏失败，使用本地缓存')
       }
     }
-
-    // 降级：使用本地缓存
-    const quotes = loadCollectedQuotes()
-    if (quotes && quotes.length > 0) {
-      commit('SET_COLLECTED_QUOTES', quotes)
-    } else {
-      var initial = mockCollectedQuotes.map(function(idx) {
-        var q = allQuotes[idx]
-        return q ? { text: q.text, source: q.source, index: idx } : null
-      }).filter(Boolean)
-      commit('SET_COLLECTED_QUOTES', initial)
-      saveCollectedQuotes(initial)
-    }
+    commit('SET_COLLECTED_QUOTES', loadCollectedQuotes())
   },
 
   /**

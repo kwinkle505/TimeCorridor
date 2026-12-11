@@ -1,8 +1,13 @@
 <template>
   <div class="profile-page">
-    <div class="container">
+    <div v-if="currentUser" class="container">
       <h1 class="page-title">👤 我的时空足迹</h1>
       <p class="page-subtitle">记录你在时空回廊的每一步</p>
+      <div class="profile-inbox">
+        <router-link class="el-button el-button--primary" :to="{ name: 'Inbox' }">打开我的信箱</router-link>
+        <router-link class="el-button" :to="{ name: 'Journal' }">情绪日记</router-link>
+        <router-link class="el-button" :to="{ name: 'AnnualReview' }">年度回顾</router-link>
+      </div>
 
       <!-- 用户信息 -->
       <div class="user-info-section card" v-if="currentUser">
@@ -61,9 +66,9 @@
       <div class="data-section card">
         <h3 class="section-title">⚙️ 数据管理</h3>
         <div class="data-actions">
-          <el-button type="warning" plain @click="migrateOldData" :loading="migrating">📥 导入旧数据（localStorage）</el-button>
-          <el-button type="primary" plain @click="exportData">📤 导出我的所有数据</el-button>
-          <el-button type="danger" plain @click="confirmClear">🗑️ 清空所有数据</el-button>
+          <el-button type="warning" plain @click="migrateOldData" :loading="migrating" :disabled="clearing || exporting">📥 导入旧数据（localStorage）</el-button>
+          <el-button type="primary" plain :loading="exporting" :disabled="clearing || migrating" @click="exportData">📤 导出账号数据</el-button>
+          <el-button type="danger" plain :loading="clearing" :disabled="exporting || migrating" @click="confirmClear">🗑️ 清空账号内容</el-button>
         </div>
         <p v-if="migrateResult" class="migrate-result">{{ migrateResult }}</p>
       </div>
@@ -81,6 +86,8 @@ export default {
   data() {
     return {
       migrating: false,
+      exporting: false,
+      clearing: false,
       migrateResult: '',
       editGender: 'secret'
     }
@@ -89,25 +96,26 @@ export default {
     ...mapGetters('auth', ['isLoggedIn']),
     ...mapState('letter', ['letters']),
     ...mapState('capsule', ['capsules']),
-    ...mapState('treehole', ['messages']),
-    ...mapState('wall', { wallMessages: 'messages' }),
+    ...mapState('auth', ['profile']),
     ...mapState('settings', ['collectedQuotes']),
-    ...mapState('stats', ['stats']),
     currentUser() { return this.isLoggedIn ? this.$store.state.auth.user : null },
     statCards() {
+      const stats = this.profile?.stats || {}
       return [
-        { icon: '✉️', label: '写了', value: this.letters.length + ' 封信' },
-        { icon: '📨', label: '收到', value: this.letters.length + ' 封回信' },
-        { icon: '📦', label: '封存', value: this.capsules.length + ' 个胶囊' },
-        { icon: '💭', label: '树洞', value: (this.messages || []).length + ' 次倾诉' },
-        { icon: '🎲', label: '句签', value: (this.collectedQuotes || []).length + ' 张' },
-        { icon: '💬', label: '留言', value: (this.wallMessages || []).length + ' 条' }
+        { icon: '✉️', label: '写了', value: (stats.letterCount || 0) + ' 封信' },
+        { icon: '📨', label: '收到', value: (stats.replyCount || 0) + ' 封回信' },
+        { icon: '📦', label: '封存', value: (stats.capsuleCount || 0) + ' 个胶囊' },
+        { icon: '💭', label: '树洞', value: (stats.treeholeCount || 0) + ' 次倾诉' },
+        { icon: '🎲', label: '句签', value: (stats.quoteCount || 0) + ' 张' },
+        { icon: '💬', label: '留言', value: (stats.wallCount || 0) + ' 条' },
+        { icon: '📅', label: '打卡', value: (stats.challengeCount || 0) + ' 天' },
+        { icon: '📖', label: '公开信件', value: (stats.publicLetterCount || 0) + ' 封' }
       ]
     },
     timeline() {
       const items = []
       this.letters.forEach(l => {
-        items.push({ id: 'l-' + l.id, date: this.formatDate(l.createTime), text: `你写了一封给${l.recipient}的信`, link: '/stories' })
+        items.push({ id: 'l-' + l.id, date: this.formatDate(l.created_at || l.createTime), text: `你写了一封给${l.recipient || '未来'}的信`, link: { name: 'Inbox', query: { letter: String(l.id) } } })
       })
       this.capsules.forEach(c => {
         items.push({ id: 'c-' + c.id, date: this.formatDate(c.sealDate), text: `你封存了胶囊『${c.name}』`, link: '/capsule' })
@@ -124,11 +132,7 @@ export default {
     if (this.currentUser && this.currentUser.gender) {
       this.editGender = this.currentUser.gender
     }
-    this.$store.dispatch('letter/initData')
-    this.$store.dispatch('capsule/initData')
-    this.$store.dispatch('treehole/initData')
-    this.$store.dispatch('wall/initData')
-    this.$store.dispatch('settings/syncCollectedQuotes')
+    this.refreshData()
   },
   watch: {
     currentUser: {
@@ -146,23 +150,59 @@ export default {
       const date = new Date(d)
       return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`
     },
-    exportData() {
-      const data = storage.getAllKeys().reduce((acc, key) => {
-        acc[key] = storage.get(key)
-        return acc
-      }, {})
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
-      const link = document.createElement('a')
-      link.href = URL.createObjectURL(blob)
-      link.download = `时空回廊数据_${new Date().toISOString().slice(0,10)}.json`
-      link.click()
-      this.$message.success('数据已导出')
+    refreshData() {
+      return Promise.all([
+        this.$store.dispatch('auth/fetchProfile'),
+        this.$store.dispatch('letter/initData'),
+        this.$store.dispatch('capsule/initData'),
+        this.$store.dispatch('settings/syncCollectedQuotes')
+      ])
     },
-    confirmClear() {
-      this.$confirm('确定要清空所有数据吗？此操作不可恢复。', '警告', { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }).then(() => {
-        storage.clearAll()
-        window.location.reload()
-      }).catch(() => {})
+    async exportData() {
+      if (this.exporting || this.clearing || this.migrating) return
+      this.exporting = true
+      try {
+        const data = await userApi.exportData()
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+        const link = document.createElement('a')
+        link.href = URL.createObjectURL(blob)
+        link.download = `时空回廊数据_${new Date().toISOString().slice(0, 10)}.json`
+        link.click()
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+        this.$message.success('已导出账号数据。封存中的胶囊和信件仅包含基本信息。')
+      } catch (err) {
+        this.$message.error(err.message || '导出失败，请重试')
+      } finally {
+        this.exporting = false
+      }
+    },
+    async confirmClear() {
+      if (this.clearing || this.exporting || this.migrating) return
+      this.clearing = true
+      try {
+        let password
+        try {
+          const { value } = await this.$prompt(
+            '这会永久删除本账号的信件、日记、树洞、胶囊、留言、收藏、打卡、点赞、访问记录和徽章。请输入当前密码确认。',
+            '清空账号内容',
+            { inputType: 'password', inputValidator: value => Boolean(value) || '请输入当前密码',
+              confirmButtonText: '永久清空', cancelButtonText: '取消', type: 'warning' }
+          )
+          password = value
+        } catch {
+          return
+        }
+        await userApi.clearData(password)
+        this.$store.commit('letter/SET_UNREAD_DELIVERIES', 0)
+        storage.user.clearAll()
+        this.migrateResult = ''
+        await this.refreshData()
+        this.$message.success('账号内容已清空')
+      } catch (err) {
+        this.$message.error(err.message || '清空失败，请重试')
+      } finally {
+        this.clearing = false
+      }
     },
     removeFav(fav) {
       this.$store.dispatch('settings/toggleQuoteFavorite', fav)
@@ -174,7 +214,8 @@ export default {
         storage.set('current_user', { ...this.currentUser, gender: this.editGender })
         this.$message.success('性别已更新')
       } catch (err) {
-        this.$message.error('更新失败')
+        this.editGender = this.currentUser?.gender || 'secret'
+        this.$message.error(err.message || '更新失败')
       }
     },
     async migrateOldData() {
@@ -207,11 +248,7 @@ export default {
           const r = result || {}
           this.migrateResult = `导入成功！信件${r.letters || 0}封、树洞${r.treehole || 0}条、胶囊${r.capsules || 0}个、留言${r.wall || 0}条`
           this.$message.success('数据导入成功')
-          // 刷新数据
-          this.$store.dispatch('letter/initData')
-          this.$store.dispatch('capsule/initData')
-          this.$store.dispatch('treehole/initData')
-          this.$store.dispatch('wall/initData')
+          await this.refreshData()
         } catch (err) {
           this.migrateResult = '导入失败: ' + (err.message || '未知错误')
           this.$message.error('导入失败')
@@ -226,6 +263,8 @@ export default {
 
 <style lang="less" scoped>
 .profile-page { padding: 48px 0 80px; }
+.profile-inbox { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-bottom: 26px; }
+.profile-inbox .el-button { margin-left: 0; }
 .user-info-section { padding: 24px; margin-bottom: 32px; }
 .user-info-row { display: flex; align-items: center; gap: 16px; padding: 8px 0; }
 .info-label { font-size: 14px; color: @text-secondary; min-width: 60px; }

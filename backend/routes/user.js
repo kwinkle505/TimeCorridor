@@ -1,9 +1,15 @@
 const Router = require('koa-router')
-const { run, get } = require('../db')
+const bcrypt = require('bcryptjs')
+const { run, get, transaction } = require('../db')
 const { auth } = require('../middleware/auth')
-const { validateString, handleValidationError } = require('../utils/validate')
+const { rateLimit } = require('../middleware/rateLimit')
+const { clearUserContent, exportUserData, readUserStats } = require('../services/userData')
+const { recordVisit, syncBadges } = require('../services/badges')
+const { getAnnualReview } = require('../services/annualReview')
+const { getLocalDateString, validateEnum, validateString, handleValidationError } = require('../utils/validate')
 
 const router = new Router({ prefix: '/api/user' })
+const clearLimit = rateLimit({ max: 5, keyFn: ctx => ctx.state.user.id })
 
 // 获取当前用户信息
 router.get('/profile', auth, async (ctx) => {
@@ -12,36 +18,60 @@ router.get('/profile', auth, async (ctx) => {
     FROM users WHERE id = ?
   `, [ctx.state.user.id])
 
-  // 统计用户数据
-  const { count: letterCount } = await get('SELECT COUNT(*) as count FROM letters WHERE user_id = ?', [user.id])
-  const { count: capsuleCount } = await get('SELECT COUNT(*) as count FROM capsules WHERE user_id = ?', [user.id])
-  const { count: wallCount } = await get('SELECT COUNT(*) as count FROM wall_messages WHERE user_id = ?', [user.id])
-  const { count: challengeCount } = await get('SELECT COUNT(*) as count FROM challenge_records WHERE user_id = ?', [user.id])
-
+  if (!user) ctx.throw(404, '用户不存在')
+  const stats = await readUserStats(get, user.id, getLocalDateString())
+  ctx.set('Cache-Control', 'no-store')
   ctx.body = {
     code: 200,
-    data: {
-      ...user,
-      stats: { letterCount, capsuleCount, wallCount, challengeCount }
-    }
+    data: { ...user, stats }
   }
+})
+
+router.post('/visit', auth, async (ctx) => {
+  await recordVisit(ctx.state.user.id)
+  ctx.body = { code: 200 }
+})
+
+router.post('/badges/sync', auth, async (ctx) => {
+  const progress = await syncBadges(ctx.state.user.id)
+  if (!progress) ctx.throw(404, '用户不存在')
+  ctx.set('Cache-Control', 'no-store')
+  ctx.body = { code: 200, data: progress }
+})
+
+router.get('/annual-review', auth, async (ctx) => {
+  const today = getLocalDateString()
+  const currentYear = today.slice(0, 4)
+  const year = ctx.query.year || currentYear
+  if (typeof year !== 'string' || !/^[1-9]\d{3}$/.test(year) || year > currentYear) {
+    ctx.throw(400, '请选择今年或更早的年份')
+  }
+  ctx.set('Cache-Control', 'no-store')
+  ctx.body = { code: 200, data: await getAnnualReview(ctx.state.user.id, year, today) }
 })
 
 // 更新用户信息
 router.put('/profile', auth, async (ctx) => {
-  const { nickname, avatar, gender } = ctx.request.body
+  const fields = ctx.request.body || {}
+  if (typeof fields !== 'object' || Array.isArray(fields)) ctx.throw(400, '资料格式有误')
 
   try {
-    const validNickname = validateString(nickname, { required: false, max: 30, field: '昵称' })
-    const validAvatar = validateString(avatar, { required: false, max: 500, field: '头像' })
-    const safeGender = ['male', 'female', 'secret'].includes(gender) ? gender : undefined
-
-    if (safeGender !== undefined) {
-      await run('UPDATE users SET nickname = ?, avatar = ?, gender = ? WHERE id = ?',
-        [validNickname || null, validAvatar || null, safeGender, ctx.state.user.id])
-    } else {
-      await run('UPDATE users SET nickname = ?, avatar = ? WHERE id = ?',
-        [validNickname || null, validAvatar || null, ctx.state.user.id])
+    const updates = []
+    const values = []
+    if ('nickname' in fields) {
+      updates.push('nickname = ?')
+      values.push(validateString(fields.nickname, { max: 30, field: '昵称' }) || null)
+    }
+    if ('avatar' in fields) {
+      updates.push('avatar = ?')
+      values.push(validateString(fields.avatar, { max: 500, field: '头像' }) || null)
+    }
+    if ('gender' in fields) {
+      updates.push('gender = ?')
+      values.push(validateEnum(fields.gender, ['male', 'female', 'secret'], '性别') || 'secret')
+    }
+    if (updates.length) {
+      await run(`UPDATE users SET ${updates.join(', ')} WHERE id = ?`, [...values, ctx.state.user.id])
     }
     ctx.body = { code: 200, message: '更新成功' }
   } catch (err) {
@@ -61,8 +91,6 @@ router.put('/password', auth, async (ctx) => {
     return
   }
 
-  const bcrypt = require('bcryptjs')
-
   const user = await get('SELECT * FROM users WHERE id = ?', [ctx.state.user.id])
   const valid = bcrypt.compareSync(oldPassword, user.password_hash)
   if (!valid) {
@@ -74,6 +102,30 @@ router.put('/password', auth, async (ctx) => {
   const hash = bcrypt.hashSync(newPassword, 10)
   await run('UPDATE users SET password_hash = ? WHERE id = ?', [hash, ctx.state.user.id])
   ctx.body = { code: 200, message: '密码修改成功' }
+})
+
+router.get('/data', auth, async (ctx) => {
+  const data = await exportUserData(ctx.state.user.id)
+  if (!data) ctx.throw(404, '用户不存在')
+  ctx.set('Cache-Control', 'no-store')
+  ctx.body = { code: 200, data }
+})
+
+router.delete('/data', auth, clearLimit, async (ctx) => {
+  const { password } = ctx.request.body || {}
+  const userId = ctx.state.user.id
+  if (typeof password !== 'string' || !password || password.length > 128) {
+    ctx.throw(400, '请输入当前账号密码')
+  }
+
+  await transaction(async ({ get, run }) => {
+    const user = await get('SELECT password_hash FROM users WHERE id = ?', [userId])
+    if (!user || !(await bcrypt.compare(password, user.password_hash))) {
+      ctx.throw(400, '账号密码错误')
+    }
+    await clearUserContent(run, userId)
+  })
+  ctx.body = { code: 200, message: '账号内容已清空' }
 })
 
 module.exports = router

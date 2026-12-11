@@ -9,12 +9,15 @@ const routes = [
   { path: '/login', name: 'Login', component: () => import('@/views/Login.vue'), meta: { title: '登录', hideHeader: true, guestOnly: true } },
   { path: '/', name: 'Home', component: () => import('@/views/Home.vue'), meta: { title: '首页' } },
   { path: '/write', name: 'Write', component: () => import('@/views/Write.vue'), meta: { title: '写一封信', requiresAuth: true } },
+  { path: '/inbox', name: 'Inbox', component: () => import('@/views/Inbox.vue'), meta: { title: '我的时光信箱', requiresAuth: true } },
+  { path: '/journal', name: 'Journal', component: () => import('@/views/Journal.vue'), meta: { title: '情绪日记', requiresAuth: true } },
+  { path: '/review', name: 'AnnualReview', component: () => import('@/views/AnnualReview.vue'), meta: { title: '年度回顾', requiresAuth: true } },
   { path: '/stories', name: 'Stories', component: () => import('@/views/Stories.vue'), meta: { title: '故事墙' } },
   { path: '/treehole', name: 'Treehole', component: () => import('@/views/Treehole.vue'), meta: { title: '情绪树洞', requiresAuth: true } },
   { path: '/quote', name: 'Quote', component: () => import('@/views/Quote.vue'), meta: { title: '今日句签' } },
   { path: '/capsule', name: 'Capsule', component: () => import('@/views/Capsule.vue'), meta: { title: '时光胶囊', requiresAuth: true } },
   { path: '/gallery', name: 'Gallery', component: () => import('@/views/Gallery.vue'), meta: { title: '胶囊陈列馆' } },
-  { path: '/wall', name: 'Wall', component: () => import('@/views/Wall.vue'), meta: { title: '留言墙' } },
+  { path: '/wall', name: 'Wall', component: () => import('@/views/Wall.vue'), meta: { title: '留言墙', requiresAuth: true } },
   { path: '/challenge', name: 'Challenge', component: () => import('@/views/Challenge.vue'), meta: { title: '每日挑战', requiresAuth: true } },
   { path: '/badges', name: 'Badges', component: () => import('@/views/Badges.vue'), meta: { title: '星光收集册', requiresAuth: true } },
   { path: '/profile', name: 'Profile', component: () => import('@/views/Profile.vue'), meta: { title: '我的足迹', requiresAuth: true } },
@@ -54,7 +57,7 @@ router.beforeEach(async (to, from, next) => {
   }
 
   // 需要管理员权限但不是管理员 → 跳转首页
-  if (to.meta.requiresAdmin && user.role !== 'admin') {
+  if (to.meta.requiresAdmin && user?.role !== 'admin') {
     return next('/')
   }
 

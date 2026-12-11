@@ -9,6 +9,7 @@ const state = {
   letters: [],
   publicLetters: [],
   currentLetter: null,
+  unreadDeliveries: 0,
   loading: false
 }
 
@@ -30,6 +31,9 @@ const getters = {
 }
 
 const mutations = {
+  SET_UNREAD_DELIVERIES(state, unread) {
+    state.unreadDeliveries = unread
+  },
   SET_LETTERS(state, letters) {
     state.letters = letters
   },
@@ -70,6 +74,21 @@ const mutations = {
 }
 
 const actions = {
+  async refreshDeliveries({ commit, rootState }) {
+    const token = rootState.auth.token
+    if (!token) return
+    try {
+      const { unread } = await letterApi.getDeliveries()
+      if (rootState.auth.token === token) commit('SET_UNREAD_DELIVERIES', unread)
+    } catch {
+      // 保留上一次的计数，下次打开信箱时刷新。
+    }
+  },
+  async readDelivery({ commit, rootState }, id) {
+    const token = rootState.auth.token
+    const { unread } = await letterApi.markDeliveredRead(id)
+    if (rootState.auth.token === token) commit('SET_UNREAD_DELIVERIES', unread)
+  },
   /**
    * 从后端获取我的信件列表
    */
@@ -122,30 +141,18 @@ const actions = {
    * 保存信件（新增）- 通过后端 API
    */
   async saveLetter({ commit }, payload) {
-    try {
-      const result = await letterApi.createLetter({
-        recipient: payload.recipient || '',
-        salutation: payload.salutation || '',
-        content: payload.content || '',
-        moods: payload.moods || [],
-        types: payload.types || [],
-        reply: payload.reply || '',
-        isPublic: payload.isPublic || false,
-        writeDate: payload.writeDate || ''
-      })
-      // 构造本地信件对象
-      const newLetter = {
-        id: result.id,
-        ...payload,
-        created_at: new Date().toISOString(),
-        isOpened: false
-      }
-      commit('ADD_LETTER', newLetter)
-      return newLetter
-    } catch (err) {
-      console.error('保存信件失败:', err)
-      return null
+    const { id, deliverOn } = await letterApi.createLetter(payload)
+    const saved = {
+      id,
+      created_at: new Date().toISOString(),
+      write_date: payload.writeDate,
+      recipient: payload.recipient
     }
+    const newLetter = deliverOn
+      ? { ...saved, deliverOn, deliver_on: deliverOn, locked: true, is_public: 0 }
+      : { ...payload, ...saved, isOpened: false }
+    commit('ADD_LETTER', newLetter)
+    return newLetter
   },
 
   /**

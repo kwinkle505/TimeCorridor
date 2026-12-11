@@ -5,14 +5,19 @@
       <p class="page-subtitle">每一个胶囊都是一段被封存的时光</p>
 
       <div class="filter-bar">
-        <el-radio-group v-model="yearFilter" size="small" @change="currentPage=1">
+        <el-radio-group v-model="yearFilter" size="small" @change="changeYear">
           <el-radio-button label="all">全部</el-radio-button>
-          <el-radio-button v-for="y in years" :key="y" :label="y">{{ y }}</el-radio-button>
+          <el-radio-button v-for="y in publicYears" :key="y" :label="y">{{ y }}</el-radio-button>
         </el-radio-group>
       </div>
 
-      <div class="gallery-grid" v-if="pagedCapsules.length">
-        <div v-for="cap in pagedCapsules" :key="cap.id" class="gallery-card card" @click="openDetail(cap)">
+      <p v-if="publicLoading" class="gallery-footer">正在加载胶囊…</p>
+      <div v-else-if="loadError" class="empty-state">
+        <p>{{ loadError }}</p>
+        <el-button @click="loadPage">重试</el-button>
+      </div>
+      <div v-else-if="publicCapsules.length" class="gallery-grid">
+        <div v-for="cap in publicCapsules" :key="cap.id" class="gallery-card card" @click="openDetail(cap)">
           <div class="capsule-icon" :style="{background: cap.color}">📦</div>
           <h4 class="capsule-name">{{ cap.name }}</h4>
           <p class="capsule-date">封存于 {{ formatDate(cap.sealDate) }}</p>
@@ -30,11 +35,11 @@
         <el-button type="primary" @click="$router.push('/capsule')">去封存胶囊</el-button>
       </div>
 
-      <div class="pagination-wrapper" v-if="filteredCapsules.length > pageSize">
-        <el-pagination background layout="prev, pager, next" :total="filteredCapsules.length" :page-size="pageSize" :current-page.sync="currentPage" />
+      <div class="pagination-wrapper" v-if="!loadError && publicTotal > pageSize">
+        <el-pagination background layout="prev, pager, next" :total="publicTotal" :page-size="pageSize" :current-page="currentPage" @current-change="changePage" />
       </div>
 
-      <p class="gallery-footer">陈列馆已收藏 {{ publicCapsules.length }} 个时光胶囊</p>
+      <p v-if="!loadError && !publicLoading" class="gallery-footer">共 {{ publicTotal }} 个时光胶囊</p>
     </div>
 
     <!-- 详情弹窗 -->
@@ -42,13 +47,17 @@
       <div v-if="currentCap" class="cap-detail">
         <p class="detail-seal">封存日期：{{ formatDate(currentCap.sealDate) }}</p>
         <p class="detail-open">开启日期：{{ formatDate(currentCap.openDate) }}</p>
-        <div class="detail-items">
-          <div v-for="item in currentCap.items" :key="item.type" class="detail-item">
+        <p v-if="currentCap.locked">胶囊仍在封存中</p>
+        <div v-else class="detail-items">
+          <div v-for="(item, index) in currentCap.items" :key="index" class="detail-item">
             <span class="item-icon">{{ itemIcon(item.type) }}</span>
-            <span class="item-content">{{ item.content }}</span>
+            <div class="item-content">
+              <img v-if="capsuleImage(item)" :src="capsuleImage(item)" :alt="item.content || '胶囊照片'" class="capsule-photo" />
+              <span>{{ item.content }}</span>
+            </div>
           </div>
         </div>
-        <el-button type="primary" @click="likeCap(currentCap.id)">❤️ 点赞 {{ currentCap.likes || 0 }}</el-button>
+        <el-button type="primary" :loading="liking" @click="likeCap(currentCap.id)">❤️ 点赞 {{ currentCap.likes || 0 }}</el-button>
       </div>
     </el-dialog>
   </div>
@@ -56,41 +65,46 @@
 
 <script>
 import { mapState, mapGetters, mapActions } from 'vuex'
+import { capsuleDate, capsuleImage } from '@/utils/capsules'
 
 export default {
   name: 'Gallery',
   data() {
-    return { yearFilter: 'all', currentPage: 1, pageSize: 9, detailVisible: false, currentCap: null }
+    return { yearFilter: 'all', currentPage: 1, pageSize: 9, detailVisible: false, currentCap: null, loadError: '', liking: false }
   },
   computed: {
-    ...mapState('capsule', ['publicCapsules', 'publicTotal']),
-    ...mapGetters('auth', ['isLoggedIn']),
-    years() {
-      const ys = new Set(this.publicCapsules.map(c => new Date(c.sealDate).getFullYear()))
-      return Array.from(ys).sort((a, b) => b - a)
-    },
-    filteredCapsules() {
-      let list = [...this.publicCapsules]
-      if (this.yearFilter !== 'all') {
-        list = list.filter(c => new Date(c.sealDate).getFullYear() === +this.yearFilter)
-      }
-      return list
-    },
-    pagedCapsules() {
-      const start = (this.currentPage - 1) * this.pageSize
-      return this.filteredCapsules.slice(start, start + this.pageSize)
-    }
+    ...mapState('capsule', ['publicCapsules', 'publicTotal', 'publicYears', 'publicLoading']),
+    ...mapGetters('auth', ['isLoggedIn'])
   },
   methods: {
     ...mapActions('capsule', ['likeCapsule', 'loadPublicCapsules']),
+    capsuleImage,
+    async loadPage() {
+      this.loadError = ''
+      const year = this.yearFilter === 'all' ? undefined : this.yearFilter
+      try {
+        await this.loadPublicCapsules({ page: this.currentPage, size: this.pageSize, year })
+      } catch (err) {
+        this.loadError = err.message || '无法加载公开胶囊'
+      }
+    },
+    changeYear() {
+      this.currentPage = 1
+      this.loadPage()
+    },
+    changePage(page) {
+      if (this.currentPage === page) return
+      this.currentPage = page
+      this.loadPage()
+    },
     formatDate(d) {
       if (!d) return ''
-      const date = new Date(d)
+      const date = capsuleDate(d)
       return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`
     },
     getCountdown(openDate) {
       const now = Date.now()
-      const target = new Date(openDate).getTime()
+      const target = capsuleDate(openDate)?.getTime() || now
       const diff = target - now
       if (diff <= 0) return '已可开启'
       const days = Math.floor(diff / 86400000)
@@ -106,11 +120,14 @@ export default {
         this.$message.info('登录后才能点赞哦')
         return
       }
+      if (this.liking) return
+      this.liking = true
       const result = await this.likeCapsule(id)
+      this.liking = false
       if (result.success) {
         // 同步更新弹窗中的 currentCap
         if (this.currentCap && this.currentCap.id == id) {
-          this.$set(this.currentCap, 'likes', (this.currentCap.likes || 0) + (result.liked ? 1 : -1))
+          this.$set(this.currentCap, 'likes', result.likes)
           this.$set(this.currentCap, '_liked', result.liked)
         }
         this.$message.success(result.liked ? '点赞成功' : '已取消点赞')
@@ -120,12 +137,14 @@ export default {
     }
   },
   mounted() {
-    this.loadPublicCapsules()
+    this.loadPage()
   }
 }
 </script>
 
 <style lang="less" scoped>
+.capsule-photo { display: block; max-width: 100%; max-height: 320px; margin-bottom: 8px; }
+.item-content { min-width: 0; overflow-wrap: anywhere; }
 .gallery-page { padding: 48px 0 80px; }
 .filter-bar { text-align: center; margin-bottom: 32px; }
 .gallery-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }

@@ -66,7 +66,7 @@
                     <i class="el-icon-plus" style="font-size:28px;color:#999" />
                     <span style="font-size:13px;color:#999;margin-top:8px">点击上传照片</span>
                   </div>
-                  <input ref="photoInput" type="file" accept="image/*" style="display:none" @change="handlePhotoUpload" />
+                  <input ref="photoInput" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp" style="display:none" @change="handlePhotoUpload" />
                 </div>
                 <el-input
                   v-model="form.photoDesc"
@@ -141,7 +141,7 @@
           <el-form-item label="公开设置">
             <el-switch
               v-model="form.isPublic"
-              active-text="公开（出现在故事墙）"
+              active-text="公开到陈列馆"
               inactive-text="私密（仅自己可见）"
             />
           </el-form-item>
@@ -152,6 +152,7 @@
               type="primary"
               size="large"
               class="submit-btn"
+              :loading="saving"
               @click="handleSubmit"
             >
               <i class="el-icon-time"></i> 封存胶囊
@@ -204,6 +205,15 @@
         </div>
       </el-dialog>
 
+      <el-dialog :visible.sync="contentVisible" :title="viewedCapsule ? viewedCapsule.name : ''" width="min(90vw, 520px)">
+        <div v-if="viewedCapsule">
+          <div v-for="(item, index) in viewedCapsule.items" :key="index" class="capsule-detail-item">
+            <img v-if="capsuleImage(item)" :src="capsuleImage(item)" :alt="item.content || '胶囊照片'" class="capsule-detail-photo" />
+            <p>{{ getItemName(item.type) }} · {{ item.content }}</p>
+          </div>
+        </div>
+      </el-dialog>
+
       <!-- 我的胶囊列表 -->
       <div class="my-capsules">
         <div class="section-title">
@@ -213,8 +223,8 @@
 
         <div v-if="capsules.length > 0" class="capsules-list">
           <div
-            v-for="(capsule, index) in capsules"
-            :key="index"
+            v-for="capsule in capsules"
+            :key="capsule.id"
             :class="['capsule-item', { opened: capsule.isOpened }]"
           >
             <div class="capsule-status">
@@ -242,6 +252,7 @@
                 type="primary"
                 size="small"
                 class="open-btn"
+                :loading="opening"
                 @click="openCapsule(capsule)"
               >
                 <i class="el-icon-unlock"></i> 开启
@@ -274,6 +285,8 @@
 
 <script>
 import { mapState, mapActions, mapGetters } from 'vuex';
+import { capsuleDate, capsuleImage } from '@/utils/capsules';
+import DatePicker from '@/plugins/datePicker';
 
 // 物品类型配置
 const itemTypes = [
@@ -285,6 +298,7 @@ const itemTypes = [
 ];
 
 export default {
+  components: { ElDatePicker: DatePicker },
   name: 'CapsulePage',
   data() {
     return {
@@ -319,6 +333,10 @@ export default {
       },
       // 凭证弹窗
       certificateVisible: false,
+      contentVisible: false,
+      viewedCapsule: null,
+      opening: false,
+      saving: false,
       // 已提交的胶囊
       submittedCapsule: {},
       // 倒计时
@@ -359,8 +377,9 @@ export default {
 
     // 提交表单
     handleSubmit() {
+      if (this.saving) return;
       this.$refs.capsuleForm.validate(valid => {
-        if (!valid) return;
+        if (!valid || this.saving) return;
 
         // 将表单输入转为 [{type, content}] 格式
         const items = [];
@@ -380,6 +399,10 @@ export default {
           items.push({ type: 'wish', content: this.form.wish });
         }
 
+        if (!items.length) {
+          this.$message.warning('请填写至少一项封存内容');
+          return;
+        }
         const capsule = {
           name: this.form.name,
           items: items,
@@ -387,15 +410,17 @@ export default {
           isPublic: this.form.isPublic
         };
 
-        // 保存到 Vuex
+        this.saving = true;
         this.saveCapsuleStore(capsule).then(saved => {
           this.$message.success('胶囊封存成功！');
           this.submittedCapsule = saved;
           this.certificateVisible = true;
           this.startCountdown(saved.openDate);
           this.resetForm();
-        }).catch(() => {
-          this.$message.error('封存失败，请重试');
+        }).catch(err => {
+          this.$message.error(err.message || '封存失败，请重试');
+        }).finally(() => {
+          this.saving = false;
         });
       });
     },
@@ -410,6 +435,7 @@ export default {
       this.form.sentence = '';
       this.form.secret = '';
       this.form.wish = '';
+      this.form.isPublic = false;
     },
 
     // 开始倒计时
@@ -418,7 +444,7 @@ export default {
 
       const updateCountdown = () => {
         const now = new Date().getTime();
-        const target = new Date(openDate).getTime();
+        const target = capsuleDate(openDate).getTime();
         const diff = target - now;
 
         if (diff <= 0) {
@@ -433,61 +459,58 @@ export default {
         this.countdown.seconds = Math.floor((diff % (1000 * 60)) / 1000);
       };
 
-      updateCountdown();
       this.countdownTimer = setInterval(updateCountdown, 1000);
+      updateCountdown();
     },
 
     // 判断是否可开启
     isOpenable(capsule) {
       if (capsule.isOpened) return false;
       const now = new Date();
-      const openDate = new Date(capsule.openDate);
+      const openDate = capsuleDate(capsule.openDate);
       return now >= openDate;
     },
 
     // 获取剩余天数
     getDaysLeft(capsule) {
       const now = new Date();
-      const openDate = new Date(capsule.openDate);
+      const openDate = capsuleDate(capsule.openDate);
       const diff = openDate - now;
       return Math.ceil(diff / (1000 * 60 * 60 * 24));
     },
 
     // 开启胶囊
-    openCapsule(capsule) {
-      this.$confirm('确定要开启这个时光胶囊吗？', '开启胶囊', {
-        confirmButtonText: '开启',
-        cancelButtonText: '再等等',
-        type: 'warning'
-      }).then(() => {
-        this.openCapsuleStore(capsule.id).then(() => {
-          this.$message.success('胶囊已开启，快来看看当年的自己留下了什么吧！');
-          this.viewCapsule(capsule);
-        }).catch(() => {
-          this.$message.error('开启失败');
-        });
-      }).catch(() => {});
+    async openCapsule(capsule) {
+      if (this.opening) return;
+      this.opening = true;
+      try {
+        try {
+          await this.$confirm('确定要开启这个时光胶囊吗？', '开启胶囊', {
+            confirmButtonText: '开启', cancelButtonText: '再等等', type: 'warning'
+          });
+        } catch {
+          return;
+        }
+        this.viewCapsule(await this.openCapsuleStore(capsule.id));
+      } catch (err) {
+        this.$message.error(err.message || '开启失败');
+      } finally {
+        this.opening = false;
+      }
     },
 
     // 查看胶囊内容
     viewCapsule(capsule) {
-      const contentItems = [];
-      if (capsule.items && Array.isArray(capsule.items)) {
-        capsule.items.forEach(function(item) {
-          var label = item.type === 'word' ? '一句话' : item.type === 'secret' ? '秘密' : item.type === 'wish' ? '愿望' : item.type === 'photo' ? '照片故事' : item.type === 'song' ? '歌曲' : item.type;
-          contentItems.push(label + '：' + (item.content || ''));
-        });
-      }
-
-      this.$alert(contentItems.join('\n\n'), '「' + capsule.name + '」的内容', {
-        confirmButtonText: '关闭',
-        customClass: 'capsule-content-dialog'
-      });
+      if (!capsule.isOpened) return;
+      this.viewedCapsule = capsule;
+      this.contentVisible = true;
     },
+
+    capsuleImage,
 
     // 获取物品名称
     getItemName(key) {
-      var item = itemTypes.find(function(i) { return i.key === key });
+      var item = itemTypes.find(function(i) { return i.key === (key === 'word' ? 'sentence' : key); });
       return item ? item.name : key;
     },
 
@@ -495,6 +518,11 @@ export default {
     handlePhotoUpload(e) {
       var file = e.target.files[0];
       if (!file) return;
+      e.target.value = '';
+      if (!/^image\/(png|jpeg|gif|webp|avif|bmp)$/i.test(file.type)) {
+        this.$message.warning('请选择 PNG、JPEG、GIF、WebP、AVIF 或 BMP 图片');
+        return;
+      }
       if (file.size > 2 * 1024 * 1024) {
         this.$message.warning('图片不能超过 2MB');
         return;
@@ -505,14 +533,14 @@ export default {
         self.$set(self.form, 'photoPreview', ev.target.result);
         self.form.photoDesc = file.name;
       };
+      reader.onerror = () => this.$message.error('无法读取照片，请重新选择');
       reader.readAsDataURL(file);
-      e.target.value = '';
     },
 
     // 格式化日期
     formatDate(date) {
       if (!date) return '';
-      const d = new Date(date);
+      const d = capsuleDate(date);
       return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
     }
   }
@@ -520,6 +548,14 @@ export default {
 </script>
 
 <style lang="less" scoped>
+.capsule-detail-item + .capsule-detail-item { margin-top: 16px; }
+.capsule-detail-photo { display: block; max-width: 100%; max-height: 360px; }
+@media (max-width: @screen-sm) {
+  .capsule-page ::v-deep .el-date-editor { width: 100%; max-width: 320px; }
+  .capsule-page .capsule-item { flex-wrap: wrap; gap: 8px 12px; padding: 14px; }
+  .capsule-page .capsule-info { flex: 1 1 145px; overflow-wrap: anywhere; }
+  .capsule-page .capsule-actions { margin-left: auto; }
+}
 .capsule-page {
   min-height: 100vh;
   background-color: @bg-color;

@@ -1,13 +1,14 @@
 const Router = require('koa-router')
 const { run, all, get } = require('../db')
 const { auth } = require('../middleware/auth')
+const { aiLimit } = require('../middleware/rateLimit')
 const { generateTreeholeReply } = require('../services/ai')
 const { validateString, validatePagination, handleValidationError } = require('../utils/validate')
 
 const router = new Router({ prefix: '/api/treehole' })
 
 // 发送树洞消息
-router.post('/', auth, async (ctx) => {
+router.post('/', auth, aiLimit, async (ctx) => {
   const { content, emotion, song } = ctx.request.body
 
   try {
@@ -23,12 +24,15 @@ router.post('/', auth, async (ctx) => {
       gender: user ? user.gender : 'secret'
     })
 
+    const createdAt = new Date().toISOString()
     const result = await run(`
-      INSERT INTO treehole_messages (user_id, content, emotion, reply, song)
-      VALUES (?, ?, ?, ?, ?)
-    `, [ctx.state.user.id, validContent, validEmotion || '', reply, validSong || ''])
+      INSERT INTO treehole_messages (user_id, content, emotion, reply, song, created_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `, [ctx.state.user.id, validContent, validEmotion || '', reply, validSong || '', createdAt])
 
-    ctx.body = { code: 200, message: '发送成功', data: { id: result.lastID, reply } }
+    ctx.body = { code: 200, message: '发送成功', data: {
+      id: result.lastID, content: validContent, emotion: validEmotion, reply, song: validSong, created_at: createdAt
+    } }
   } catch (err) {
     if (!handleValidationError(ctx, err)) throw err
   }
@@ -38,7 +42,7 @@ router.post('/', auth, async (ctx) => {
 router.get('/my', auth, async (ctx) => {
   const { page, size, offset } = validatePagination(ctx, { page: 1, size: 100, maxSize: 200 })
   const messages = await all(`
-    SELECT * FROM treehole_messages WHERE user_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?
+    SELECT * FROM treehole_messages WHERE user_id = ? ORDER BY julianday(created_at) DESC, id DESC LIMIT ? OFFSET ?
   `, [ctx.state.user.id, size, offset])
   const { total } = await get('SELECT COUNT(*) as total FROM treehole_messages WHERE user_id = ?', [ctx.state.user.id])
   ctx.body = { code: 200, data: { list: messages, total, page, size } }

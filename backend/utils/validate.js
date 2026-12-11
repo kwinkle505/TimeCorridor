@@ -77,7 +77,9 @@ function validateDate(value, required = false) {
   const regex = /^\d{4}-\d{2}-\d{2}$/
   if (!regex.test(str)) throw new ValidationError('日期格式无效，应为 YYYY-MM-DD')
   const date = new Date(str)
-  if (isNaN(date.getTime())) throw new ValidationError('日期无效')
+  if (isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== str) {
+    throw new ValidationError('日期无效')
+  }
   return str
 }
 

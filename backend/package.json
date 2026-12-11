@@ -3,9 +3,11 @@
   "version": "1.0.0",
   "description": "时空回廊后端服务",
   "main": "server.js",
+  "engines": { "node": ">=22" },
   "scripts": {
     "start": "node server.js",
-    "dev": "nodemon server.js"
+    "dev": "nodemon server.js",
+    "backup": "node scripts/backup.js"
   },
   "dependencies": {
     "@koa/cors": "^5.0.0",

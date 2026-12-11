@@ -57,15 +57,15 @@
     </transition>
 
     <!-- 两个 audio 元素用于交叉淡入淡出 -->
-    <audio ref="audioA" :src="tracks[0].src" preload="auto" @ended="handleEnded" />
-    <audio ref="audioB" :src="tracks[0].src" preload="auto" @ended="handleEnded" />
+    <audio ref="audioA" preload="none" @ended="handleEnded" />
+    <audio ref="audioB" preload="none" @ended="handleEnded" />
   </div>
 </template>
 
 <script>
 /**
  * BGM 播放器
- * - 自动播放：页面加载后尝试自动播放，被浏览器拦截时会在用户首次交互后自动开始
+ * - 用户点击播放按钮后才加载音频
  * - 支持多首歌曲列表，自动循环播放
  * - 切歌时交叉淡入淡出（1.5秒过渡），不会突兀
  * - 点击主按钮播放/暂停，左右小按钮切歌
@@ -96,16 +96,11 @@ export default {
       isFading: false,
       currentIndex: 0,
       activeAudio: 'A',  // 当前正在播放的是 A 还是 B
-      fadeTimer: null,
-      hasAutoPlayed: false,  // 是否已尝试过自动播放
-      interactionHandler: null // 首次交互监听器引用
+      fadeTimer: null
     }
   },
 
   computed: {
-    tracks() {
-      return tracks
-    },
     currentTrack() {
       return tracks[this.currentIndex]
     },
@@ -127,13 +122,10 @@ export default {
       this.currentIndex = savedState.currentIndex % tracks.length
     }
 
-    // 尝试自动播放
-    this.tryAutoPlay()
   },
 
   beforeDestroy() {
     this.clearFadeTimer()
-    this.removeInteractionListener()
     if (this.$refs.audioA) this.$refs.audioA.pause()
     if (this.$refs.audioB) this.$refs.audioB.pause()
     // 保存状态
@@ -141,67 +133,6 @@ export default {
   },
 
   methods: {
-    /**
-     * 尝试自动播放
-     * 先直接尝试播放，如果被浏览器拦截（自动播放策略），
-     * 则监听用户首次交互事件，等用户点击页面后自动开始播放
-     */
-    tryAutoPlay() {
-      if (this.hasAutoPlayed) return
-
-      const audio = this.activeAudioEl
-      if (!audio) return
-
-      audio.src = this.currentTrack.src
-      audio.loop = false
-      audio.volume = 0
-
-      const playPromise = audio.play()
-      if (playPromise !== undefined) {
-        playPromise.then(() => {
-          // 自动播放成功
-          this.isPlaying = true
-          this.hasAutoPlayed = true
-          this.fadeIn(audio)
-        }).catch(() => {
-          // 被浏览器拦截了，等用户首次交互后再播
-          this.hasAutoPlayed = false
-          this.listenForFirstInteraction()
-        })
-      } else {
-        this.listenForFirstInteraction()
-      }
-    },
-
-    /**
-     * 监听用户首次交互（点击、触摸、按键），触发后自动开始播放
-     */
-    listenForFirstInteraction() {
-      if (this.interactionHandler) return
-
-      this.interactionHandler = () => {
-        if (this.hasAutoPlayed) return
-        this.hasAutoPlayed = true
-        this.removeInteractionListener()
-        // 用户有交互了，可以播放了
-        this.playCurrent()
-      }
-
-      // 监听多种交互事件，只触发一次
-      document.addEventListener('click', this.interactionHandler, { once: true, passive: true })
-      document.addEventListener('touchstart', this.interactionHandler, { once: true, passive: true })
-      document.addEventListener('keydown', this.interactionHandler, { once: true, passive: true })
-    },
-
-    removeInteractionListener() {
-      if (this.interactionHandler) {
-        document.removeEventListener('click', this.interactionHandler)
-        document.removeEventListener('touchstart', this.interactionHandler)
-        document.removeEventListener('keydown', this.interactionHandler)
-        this.interactionHandler = null
-      }
-    },
-
     togglePlay() {
       if (this.isPlaying) {
         if (this.isFading) return
@@ -222,10 +153,11 @@ export default {
       if (playPromise !== undefined) {
         playPromise.then(() => {
           this.isPlaying = true
-          this.hasAutoPlayed = true
           this.fadeIn(audio)
           this.saveState()
-        }).catch(() => {})
+        }).catch(() => {
+          this.$message.info('背景音乐暂时无法播放')
+        })
       }
     },
 
@@ -522,7 +454,7 @@ export default {
 @media (max-width: 768px) {
   .bgm-player {
     left: @spacing-md;
-    bottom: @spacing-md;
+    bottom: max(@spacing-md, env(safe-area-inset-bottom));
   }
 }
 </style>

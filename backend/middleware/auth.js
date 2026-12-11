@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken')
+const { get } = require('../db')
 
 if (!process.env.JWT_SECRET) {
   console.error('FATAL: JWT_SECRET 未配置，请在 .env 文件中设置')
@@ -11,22 +12,29 @@ function verifyToken(token) {
   return jwt.verify(token, JWT_SECRET)
 }
 
+async function getRequestUser(ctx) {
+  const token = /^Bearer (\S+)$/i.exec(ctx.headers.authorization || '')?.[1]
+  if (!token) return null
+
+  let id
+  try {
+    id = verifyToken(token).id
+  } catch {
+    return null
+  }
+  return get('SELECT id, username, role, gender FROM users WHERE id = ?', [id])
+}
+
 // 验证用户登录
 async function auth(ctx, next) {
-  const token = ctx.headers.authorization?.replace('Bearer ', '')
-  if (!token) {
+  const user = await getRequestUser(ctx)
+  if (!user) {
     ctx.status = 401
-    ctx.body = { code: 401, message: '请先登录' }
+    ctx.body = { code: 401, message: '请重新登录' }
     return
   }
-  try {
-    const decoded = jwt.verify(token, JWT_SECRET)
-    ctx.state.user = decoded
-    await next()
-  } catch (err) {
-    ctx.status = 401
-    ctx.body = { code: 401, message: '登录已过期，请重新登录' }
-  }
+  ctx.state.user = user
+  await next()
 }
 
 // 验证管理员权限
@@ -49,4 +57,4 @@ function generateToken(user) {
   )
 }
 
-module.exports = { auth, admin, generateToken, verifyToken }
+module.exports = { auth, admin, generateToken, getRequestUser }

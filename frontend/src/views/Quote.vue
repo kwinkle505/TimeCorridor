@@ -109,7 +109,6 @@
 
 <script>
 import { mapState } from 'vuex'
-import html2canvas from 'html2canvas'
 import { quotes, getDailyQuote, getRandomQuote, quoteGradients } from '@/utils/quotes'
 
 export default {
@@ -206,6 +205,7 @@ export default {
 
         this.$message.info('正在生成图片...')
 
+        const { default: html2canvas } = await import('html2canvas')
         const canvas = await html2canvas(card, {
           backgroundColor: null,
           scale: 2,

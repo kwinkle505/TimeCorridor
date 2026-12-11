@@ -4,6 +4,7 @@
  */
 import Vue from 'vue'
 import { capsuleApi } from '@/api'
+import { capsuleDate } from '@/utils/capsules'
 
 const CAPSULE_COLORS = ['#FFD93D', '#6BCB77', '#4D96FF', '#FF9F9F', '#A0E7E5', '#E6E6FA', '#FBE7C6', '#B4F8C8']
 
@@ -11,6 +12,7 @@ const state = {
   capsules: [],
   publicCapsules: [],
   publicTotal: 0,
+  publicYears: [],
   loading: false,
   publicLoading: false
 }
@@ -36,9 +38,14 @@ const mutations = {
   SET_CAPSULES(state, capsules) {
     state.capsules = capsules
   },
-  SET_PUBLIC_CAPSULES(state, { list, total }) {
+  SET_PUBLIC_CAPSULES(state, { list, total, years }) {
     state.publicCapsules = list
-    state.publicTotal = total || 0
+    state.publicTotal = total
+    state.publicYears = years
+  },
+  UPDATE_PUBLIC_LIKE(state, { id, likes, liked }) {
+    const index = state.publicCapsules.findIndex(item => item.id === id)
+    if (index !== -1) Vue.set(state.publicCapsules, index, { ...state.publicCapsules[index], likes, _liked: liked })
   },
   ADD_CAPSULE(state, capsule) {
     state.capsules.unshift(capsule)
@@ -60,6 +67,8 @@ const mutations = {
   }
 }
 
+let publicRequest = 0
+
 const actions = {
   /**
    * 从后端获取我的胶囊列表
@@ -74,7 +83,7 @@ const actions = {
         name: c.name || '无标题胶囊',
         items: typeof c.items === 'string' ? JSON.parse(c.items) : (c.items || []),
         sealDate: c.created_at,
-        openDate: c.open_date || null,
+        openDate: c.open_date?.slice(0, 10) || null,
         isPublic: !!c.is_public,
         isOpened: !!c.opened,
         opened: !!c.opened,
@@ -95,16 +104,17 @@ const actions = {
    * 获取公开胶囊列表（陈列馆）
    */
   async loadPublicCapsules({ commit }, params = {}) {
+    const request = ++publicRequest
     commit('SET_PUBLIC_LOADING', true)
     try {
-      const res = await capsuleApi.getPublicCapsules(params)
-      const data = res.data || {}
+      const data = await capsuleApi.getPublicCapsules(params)
+      if (request !== publicRequest) return
       const list = (data.list || []).map(c => ({
         id: c.id,
         name: c.name || '无标题胶囊',
         items: c.items ? (typeof c.items === 'string' ? JSON.parse(c.items) : c.items) : [],
         sealDate: c.created_at,
-        openDate: c.open_date || null,
+        openDate: c.open_date?.slice(0, 10) || null,
         isPublic: !!c.is_public,
         isOpened: !!c.opened,
         opened: !!c.opened,
@@ -114,14 +124,12 @@ const actions = {
         likes: c.likes || 0,
         createTime: c.created_at
       }))
-      commit('SET_PUBLIC_CAPSULES', { list, total: data.total || 0 })
+      commit('SET_PUBLIC_CAPSULES', { list, total: data.total || 0, years: data.years || [] })
       return list
     } catch (err) {
-      console.error('获取公开胶囊失败:', err)
-      commit('SET_PUBLIC_CAPSULES', { list: [], total: 0 })
-      return []
+      if (request === publicRequest) throw err
     } finally {
-      commit('SET_PUBLIC_LOADING', false)
+      if (request === publicRequest) commit('SET_PUBLIC_LOADING', false)
     }
   },
 
@@ -132,7 +140,7 @@ const actions = {
     const rawDate = payload.openDate
     let openDateStr = null
     if (rawDate) {
-      const d = new Date(rawDate)
+      const d = capsuleDate(rawDate)
       if (isNaN(d.getTime())) throw new Error('开启日期无效')
       openDateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     }
@@ -147,7 +155,7 @@ const actions = {
     const newCapsule = {
       id: result.id,
       name: payload.name || '无标题胶囊',
-      items: payload.items || [],
+      items: [],
       sealDate: new Date().toISOString(),
       openDate: openDateStr,
       isPublic: payload.isPublic || false,
@@ -166,24 +174,10 @@ const actions = {
    */
   async likeCapsule({ commit, state }, id) {
     try {
-      const result = await capsuleApi.toggleLike(id)
-      const capsule = state.capsules.find(item => item.id == id)
-      if (capsule) {
-        const delta = result.liked ? 1 : -1
-        const updated = { ...capsule, likes: Math.max(0, (capsule.likes || 0) + delta), _liked: result.liked }
-        commit('UPDATE_CAPSULE', updated)
-      }
-      // 同步更新 publicCapsules
-      const pubIdx = state.publicCapsules.findIndex(item => item.id == id)
-      if (pubIdx !== -1) {
-        const pub = state.publicCapsules[pubIdx]
-        const delta = result.liked ? 1 : -1
-        const updated = { ...pub, likes: Math.max(0, (pub.likes || 0) + delta), _liked: result.liked }
-        const newList = [...state.publicCapsules]
-        newList[pubIdx] = updated
-        commit('SET_PUBLIC_CAPSULES', newList)
-      }
-      return { success: true, liked: result.liked }
+      const { likes, liked } = await capsuleApi.toggleLike(id)
+      if (state.capsules.some(item => item.id === id)) commit('UPDATE_CAPSULE', { id, likes, _liked: liked })
+      commit('UPDATE_PUBLIC_LIKE', { id, likes, liked })
+      return { success: true, liked, likes }
     } catch (err) {
       return { success: false, message: err.message || '操作失败' }
     }
@@ -205,23 +199,18 @@ const actions = {
    * 开启胶囊
    */
   async openCapsule({ commit, state }, id) {
-    try {
-      const result = await capsuleApi.openCapsule(id)
-      const capsule = state.capsules.find(item => item.id == id)
-      if (capsule) {
-        const updated = {
-          ...capsule,
-          isOpened: true,
-          opened: true,
-          openTime: new Date().toISOString()
-        }
-        commit('UPDATE_CAPSULE', updated)
-        return updated
-      }
-    } catch (err) {
-      console.error('开启胶囊失败:', err)
-      return null
+    const result = await capsuleApi.openCapsule(id)
+    const capsule = state.capsules.find(item => item.id === id)
+    const updated = {
+      ...capsule,
+      id,
+      name: result.name,
+      items: typeof result.items === 'string' ? JSON.parse(result.items) : (result.items || []),
+      isOpened: true,
+      opened: true
     }
+    commit('UPDATE_CAPSULE', updated)
+    return updated
   }
 }
 

@@ -1,6 +1,6 @@
 /**
  * Vuex Store 入口
- * 引入并注册 9 个业务模块
+ * 引入并注册业务模块
  */
 
 import Vue from 'vue'
@@ -13,7 +13,6 @@ import treehole from './modules/treehole'
 import capsule from './modules/capsule'
 import wall from './modules/wall'
 import challenge from './modules/challenge'
-import badges from './modules/badges'
 import settings from './modules/settings'
 import stats from './modules/stats'
 
@@ -27,7 +26,6 @@ export default new Vuex.Store({
     capsule,     // 胶囊模块
     wall,        // 留言墙模块
     challenge,   // 挑战模块
-    badges,      // 徽章模块
     settings,    // 设置模块
     stats        // 统计模块
   }

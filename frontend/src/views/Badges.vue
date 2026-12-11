@@ -5,28 +5,35 @@
       <p class="page-subtitle">每一枚徽章都是一段珍贵的回忆</p>
 
       <template v-if="isLoggedIn">
-        <div class="badges-progress">
-          <div class="progress-text">已获得 <strong>{{ earnedCount }}</strong> / {{ badgeList.length }} 枚徽章</div>
-          <el-progress :percentage="progressPercent" :stroke-width="12" color="#D4926A" />
+        <p v-if="loading" class="badge-status" role="status">正在加载徽章…</p>
+        <div v-else-if="error" class="badge-status" role="alert">
+          <p>{{ error }}</p>
+          <el-button @click="loadBadges">重试</el-button>
         </div>
-
-        <div class="badges-grid">
-          <div
-            v-for="badge in badgeList"
-            :key="badge.id"
-            class="badge-card card"
-            :class="{ earned: isEarned(badge.id), unearned: !isEarned(badge.id) }"
-          >
-            <div class="badge-icon">{{ badge.icon }}</div>
-            <h4 class="badge-name">{{ badge.name }}</h4>
-            <p class="badge-condition">{{ getProgressText(badge.id) }}</p>
-            <p class="badge-desc">{{ badge.description }}</p>
-            <div v-if="!isEarned(badge.id)" class="badge-progress">
-              <el-progress :percentage="getProgress(badge.id)" :show-text="true" :stroke-width="4" />
-            </div>
-            <div v-else class="badge-earned-tag">✨ 已获得</div>
+        <template v-else>
+          <div class="badges-progress">
+            <div class="progress-text">已获得 <strong>{{ earnedCount }}</strong> / {{ badges.length }} 枚徽章</div>
+            <el-progress :percentage="progressPercent" :stroke-width="12" color="#D4926A" />
           </div>
-        </div>
+
+          <div class="badges-grid">
+            <div
+              v-for="badge in badges"
+              :key="badge.id"
+              class="badge-card card"
+              :class="{ earned: badge.earned }"
+            >
+              <div class="badge-icon">{{ badge.icon }}</div>
+              <h4 class="badge-name">{{ badge.name }}</h4>
+              <p v-if="!badge.earned" class="badge-condition">{{ badge.current }} / {{ badge.target }}</p>
+              <p class="badge-desc">{{ badge.description }}</p>
+              <div v-if="!badge.earned" class="badge-progress">
+                <el-progress :percentage="badge.percentage" :show-text="true" :stroke-width="4" />
+              </div>
+              <div v-else class="badge-earned-tag">✨ 已获得</div>
+            </div>
+          </div>
+        </template>
       </template>
 
       <div v-else class="auth-tip">
@@ -37,47 +44,40 @@
 </template>
 
 <script>
-import { mapState, mapGetters } from 'vuex'
-import { badgeList, getBadgeProgress } from '@/utils/badges'
+import { mapGetters } from 'vuex'
+import { badgeList } from '@/utils/badges'
+import { userApi } from '@/api'
 
 export default {
   name: 'Badges',
   data() {
-    return {
-      badgeList: badgeList
-    }
+    return { progress: {}, loading: true, error: '' }
   },
   computed: {
-    ...mapState('badges', ['badges']),
     ...mapGetters('auth', ['isLoggedIn']),
-    earnedCount() { return this.badges.length },
-    progressPercent() { return Math.round((this.earnedCount / this.badgeList.length) * 100) },
-    allProgressData() {
-      return getBadgeProgress({
-        letterCount: (this.$store.state.letter.letters || []).length,
-        treeholeMessageCount: (this.$store.state.treehole.messages || []).length,
-        capsuleOpenedCount: 0,
-        wallLikeGivenCount: 0,
-        challengeCurrentStreak: this.$store.state.challenge.checkInDays || 0,
-        quoteCollectedCount: (this.$store.state.settings.collectedQuotes || []).length,
-        totalVisitDays: 1,
-        capsuleCount: (this.$store.state.capsule.capsules || []).length,
-        wallMessageCount: (this.$store.state.wall.messages || []).length,
-        challengeCheckInCount: (this.$store.state.challenge.records || []).length,
-        earnedBadges: this.badges
+    earnedCount() { return this.badges.filter(badge => badge.earned).length },
+    progressPercent() { return Math.round((this.earnedCount / badgeList.length) * 100) },
+    badges() {
+      return badgeList.map(badge => {
+        const { current = 0, target = 1, earned = false } = this.progress[badge.id] || {}
+        return { ...badge, current, target, earned, percentage: Math.round(100 * current / target) }
       })
     }
   },
+  mounted() {
+    this.loadBadges()
+  },
   methods: {
-    isEarned(id) { return this.badges.includes(id) },
-    getProgress(id) {
-      var item = this.allProgressData.find(function(b) { return b.id === id })
-      return item ? item.progress : 0
-    },
-    getProgressText(id) {
-      var item = this.allProgressData.find(function(b) { return b.id === id })
-      if (!item) return ''
-      return item.current + '/' + item.target
+    async loadBadges() {
+      this.loading = true
+      this.error = ''
+      try {
+        this.progress = await userApi.syncBadges()
+      } catch (err) {
+        this.error = err.message || '无法加载徽章'
+      } finally {
+        this.loading = false
+      }
     }
   }
 }
@@ -85,6 +85,7 @@ export default {
 
 <style lang="less" scoped>
 .badges-page { padding: 48px 0 80px; }
+.badge-status { text-align: center; padding: 30px 0; }
 .badges-progress { max-width: 500px; margin: 0 auto 48px; text-align: center; }
 .progress-text { font-size: 16px; margin-bottom: 12px; color: @text-color; strong { font-size: 24px; color: @accent-color; font-family: @font-family-en; } }
 .badges-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; max-width: 900px; margin: 0 auto; }

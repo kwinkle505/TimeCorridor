@@ -3,6 +3,13 @@
  * 清空所有数据并重新植入样例数据
  * 用法：node seed.js
  */
+const { loadEnv } = require('./config')
+loadEnv()
+if (process.env.NODE_ENV === 'production') {
+  console.error('生产模式下禁用演示数据脚本')
+  process.exit(1)
+}
+
 const sqlite3 = require('sqlite3').verbose()
 const path = require('path')
 const bcrypt = require('bcryptjs')

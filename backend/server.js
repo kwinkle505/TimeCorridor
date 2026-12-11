@@ -2,37 +2,14 @@ const Koa = require('koa')
 const Router = require('koa-router')
 const bodyParser = require('koa-bodyparser')
 const cors = require('@koa/cors')
-const path = require('path')
-const fs = require('fs')
+const { loadEnv, runtimeConfig } = require('./config')
+const { serveFrontend } = require('./middleware/frontend')
 
-// 加载 .env 配置（轻量实现，不依赖 dotenv 包）
-function loadEnv() {
-  const envPath = path.join(__dirname, '.env')
-  if (!fs.existsSync(envPath)) {
-    console.log('[配置] 未找到 .env 文件，使用环境变量或默认值')
-    return
-  }
-  try {
-    const lines = fs.readFileSync(envPath, 'utf-8').split('\n')
-    for (const line of lines) {
-      const trimmed = line.trim()
-      if (!trimmed || trimmed.startsWith('#')) continue
-      const eqIdx = trimmed.indexOf('=')
-      if (eqIdx === -1) continue
-      const key = trimmed.substring(0, eqIdx).trim()
-      const value = trimmed.substring(eqIdx + 1).trim()
-      if (key && !(key in process.env)) {
-        process.env[key] = value
-      }
-    }
-    console.log('[配置] 已加载 .env 文件')
-  } catch (err) {
-    console.warn('[配置] 加载 .env 失败:', err.message)
-  }
-}
 loadEnv()
-
-const app = new Koa()
+const config = runtimeConfig()
+const frontend = config.frontendDist ? serveFrontend(config.frontendDist) : null
+const { ready, get, db } = require('./db')
+const app = new Koa({ proxy: config.trustProxy, maxIpsCount: 1 })
 const router = new Router()
 
 // 全局错误处理
@@ -45,38 +22,23 @@ app.use(async (ctx, next) => {
       code: err.status || 500,
       message: err.expose ? err.message : '服务器内部错误'
     }
-    console.error('[Error]', err)
+    if (ctx.status >= 500) console.error('[Error]', err.message)
   }
 })
 
-// 安全响应头
+// 错误和成功响应使用同一组响应头。
 app.use(async (ctx, next) => {
-  await next()
   ctx.set('X-Content-Type-Options', 'nosniff')
   ctx.set('X-Frame-Options', 'DENY')
-  ctx.set('X-XSS-Protection', '1; mode=block')
   ctx.set('Referrer-Policy', 'no-referrer')
-  if (ctx.protocol === 'https') {
-    ctx.set('Strict-Transport-Security', 'max-age=31536000')
-  }
+  if (ctx.secure) ctx.set('Strict-Transport-Security', 'max-age=31536000')
+  await next()
 })
-
-process.on('unhandledRejection', (err) => {
-  console.error('[FATAL] Unhandled Rejection:', err)
-})
-process.on('uncaughtException', (err) => {
-  console.error('[FATAL] Uncaught Exception:', err)
-})
-
-// CORS 配置：从环境变量读取允许的源，开发环境默认允许 localhost
-const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:8080,http://localhost:5173')
-  .split(',')
-  .map(o => o.trim())
-  .filter(Boolean)
 
 app.use(cors({
-  origin: (origin) => {
-    if (!origin || allowedOrigins.includes(origin)) return origin
+  origin: (ctx) => {
+    const origin = ctx.get('Origin')
+    if (!origin || config.allowedOrigins.includes(origin)) return origin
     return null
   },
   exposeHeaders: ['Content-Length'],
@@ -85,14 +47,22 @@ app.use(cors({
   credentials: true
 }))
 app.use(bodyParser({
-  jsonLimit: '2mb',
+  jsonLimit: '3mb',
   formLimit: '56kb',
   textLimit: '2mb'
 }))
 
 // 健康检查
 router.get('/api/health', async (ctx) => {
-  ctx.body = { code: 200, message: '服务正常运行', time: new Date().toISOString() }
+  ctx.set('Cache-Control', 'no-store')
+  try {
+    const users = await get('SELECT name FROM sqlite_master WHERE name = ?', ['users'])
+    if (!users) throw new Error('数据库尚未初始化')
+    ctx.body = { code: 200, message: '服务正常运行', time: new Date().toISOString() }
+  } catch {
+    ctx.status = 503
+    ctx.body = { code: 503, message: '数据库暂时不可用' }
+  }
 })
 
 // 路由
@@ -104,6 +74,7 @@ const capsuleRoutes = require('./routes/capsule')
 const wallRoutes = require('./routes/wall')
 const quoteRoutes = require('./routes/quote')
 const challengeRoutes = require('./routes/challenge')
+const journalRoutes = require('./routes/journal')
 const adminRoutes = require('./routes/admin')
 const migrateRoutes = require('./routes/migrate')
 const aiRoutes = require('./routes/ai')
@@ -117,35 +88,50 @@ app.use(capsuleRoutes.routes()).use(capsuleRoutes.allowedMethods())
 app.use(wallRoutes.routes()).use(wallRoutes.allowedMethods())
 app.use(quoteRoutes.routes()).use(quoteRoutes.allowedMethods())
 app.use(challengeRoutes.routes()).use(challengeRoutes.allowedMethods())
+app.use(journalRoutes.routes()).use(journalRoutes.allowedMethods())
 app.use(adminRoutes.routes()).use(adminRoutes.allowedMethods())
 app.use(migrateRoutes.routes()).use(migrateRoutes.allowedMethods())
 app.use(aiRoutes.routes()).use(aiRoutes.allowedMethods())
 app.use(statsRoutes.routes()).use(statsRoutes.allowedMethods())
 app.use(router.routes()).use(router.allowedMethods())
 
-const PORT = process.env.PORT || 3000
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`后端服务已启动: http://localhost:${PORT}`)
-  console.log('API 文档:')
-  console.log('  POST   /api/auth/register       注册')
-  console.log('  POST   /api/auth/login          登录')
-  console.log('  GET    /api/user/profile        获取个人信息')
-  console.log('  PUT    /api/user/profile        更新个人信息')
-  console.log('  PUT    /api/user/password       修改密码')
-  console.log('  POST   /api/letters             创建信件')
-  console.log('  GET    /api/letters/my          我的信件')
-  console.log('  GET    /api/letters/public      公开信件（故事墙）')
-  console.log('  DELETE /api/letters/:id         删除信件')
-  console.log('  POST   /api/treehole            发送树洞')
-  console.log('  GET    /api/treehole/my         我的树洞')
-  console.log('  POST   /api/capsules            创建胶囊')
-  console.log('  GET    /api/capsules/my         我的胶囊')
-  console.log('  POST   /api/wall                发布留言')
-  console.log('  GET    /api/wall                留言列表')
-  console.log('  POST   /api/challenges          打卡')
-  console.log('  GET    /api/admin/users         用户列表（管理员）')
-  console.log('  GET    /api/admin/stats         统计数据（管理员）')
-  console.log('  GET    /api/admin/letters       所有信件（管理员）')
-  console.log('  POST   /api/ai/reply            AI 生成回信')
-  console.log('  POST   /api/ai/treehole         AI 树洞回复')
+if (frontend) app.use(frontend)
+app.use(ctx => {
+  if (ctx.path === '/api' || ctx.path.startsWith('/api/')) ctx.throw(404, '接口不存在')
 })
+
+async function start() {
+  await ready
+  const server = app.listen(config.port, config.host)
+  await new Promise((resolve, reject) => {
+    server.once('listening', resolve)
+    server.once('error', reject)
+  })
+  console.log(`时空回廊已启动，端口 ${config.port}`)
+
+  let stopping = false
+  function stop() {
+    if (stopping) return
+    stopping = true
+    server.close(() => {
+      db.close(err => {
+        if (err) {
+          console.error('关闭数据库失败:', err.message)
+          process.exitCode = 1
+        }
+      })
+    })
+    setTimeout(() => server.closeAllConnections(), 20000).unref()
+  }
+  process.on('SIGINT', stop)
+  process.on('SIGTERM', stop)
+}
+
+if (require.main === module) {
+  start().catch(err => {
+    console.error('启动失败:', err.message)
+    process.exit(1)
+  })
+}
+
+module.exports = app

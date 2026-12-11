@@ -79,6 +79,9 @@
 - 8 枚成就徽章
 
 ### 个人足迹
+- 在时光信箱查看原信与回信。选择定时投递时，按服务器日历日期开放原信，站内信箱显示待查看提示
+- 在情绪日记按日期记录心情和正文，支持按月查看和修改
+- 在年度回顾按年查看信件、日记、树洞、胶囊与打卡统计
 - 统计写信、树洞、打卡数据
 - 管理收藏和胶囊
 - 数据导入 / 导出
@@ -139,8 +142,10 @@ TimeCorridor/
 
 ### 环境要求
 
-- Node.js >= 16.x
+- Node.js 22 或更新版本，生产推荐本项目验证过的 Node.js 24 LTS
 - npm
+
+生产启动、SQLite 快照备份、恢复验证与 Vue 3 迁移计划见 [部署文档](docs/deploy.md)。
 
 ### 安装 & 运行
 
@@ -174,8 +179,8 @@ cp .env.example .env
 
 | 变量 | 说明 | 必填 |
 |------|------|------|
-| `PORT` | 后端端口，默认 3000 | 否 |
-| `JWT_SECRET` | JWT 加密密钥，生产环境务必修改 | 是 |
+| `PORT` | 后端端口，默认 3001。更改后需同步设置前端开发环境的 `VUE_APP_API_PROXY_TARGET` | 否 |
+| `JWT_SECRET` | JWT 签名密钥，生产模式要求至少 32 字节 | 是 |
 | `DEEPSEEK_API_KEY` | DeepSeek API Key | 否 |
 | `SILICONFLOW_API_KEY` | SiliconFlow API Key（备用） | 否 |
 
@@ -198,7 +203,7 @@ node scripts/create-admin.js <用户名> <密码>
 #### 6. 启动服务
 
 ```bash
-# 终端 1：启动后端（端口 3000）
+# 终端 1：启动后端（端口 3001）
 cd backend
 npm start
 

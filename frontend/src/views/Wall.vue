@@ -26,8 +26,8 @@
             <div class="type-selector">
               <el-tag v-for="t in messageTypes" :key="t.value" :type="selectedType === t.value ? 'primary' : 'info'" @click="selectedType = t.value" class="type-tag">{{ t.label }}</el-tag>
             </div>
-            <p class="limit-hint">今日还可发布 {{ remaining }} 条</p>
-            <el-button type="primary" @click="publishMessage" :disabled="!newMessage.trim() || remaining <= 0">发布留言</el-button>
+            <p v-if="remaining !== null" class="limit-hint">今日还可发布 {{ remaining }} 条</p>
+            <el-button type="primary" @click="publishMessage" :loading="publishing" :disabled="!newMessage.trim() || remaining === 0">发布留言</el-button>
           </div>
           <div v-else class="auth-tip-small">
             <i class="el-icon-lock" />
@@ -54,6 +54,7 @@
 
 <script>
 import { mapState, mapActions, mapGetters } from 'vuex'
+import { wallApi } from '@/api'
 
 export default {
   name: 'Wall',
@@ -66,6 +67,9 @@ export default {
         remind: '提醒',
         share: '分享',
         question: '提问',
+        reflect: '感悟',
+        thanks: '感恩',
+        memory: '回忆',
         mood: '心情'
       },
       messageTypes: [
@@ -75,23 +79,40 @@ export default {
         { label: '❓ 提问', value: 'question' }
       ],
       randomMessage: null,
-      todayCount: 0
+      remaining: null,
+      publishing: false
     }
   },
-  mounted() {
-    this.$store.dispatch('wall/initData')
+  async mounted() {
+    await this.$store.dispatch('wall/initData')
     this.refreshRandom()
   },
   computed: {
     ...mapGetters('auth', ['isLoggedIn']),
     ...mapState('wall', ['messages']),
     currentUser() { return this.isLoggedIn ? this.$store.state.auth.user : null },
-    remaining() { return Math.max(0, 3 - this.todayCount) },
     hotMessages() {
       return [...this.messages].sort((a, b) => (b.likes || 0) - (a.likes || 0)).slice(0, 5)
     }
   },
+  watch: {
+    currentUser: {
+      immediate: true,
+      handler() { this.loadQuota() }
+    }
+  },
   methods: {
+    async loadQuota() {
+      const userId = this.currentUser?.id
+      this.remaining = null
+      if (!userId) return
+      try {
+        const { remaining } = await wallApi.getMyQuota()
+        if (this.currentUser?.id === userId) this.remaining = remaining
+      } catch {
+        // 发布时由服务器执行每日限额检查。
+      }
+    },
     ...mapActions('wall', ['saveMessage', 'likeMessage']),
     refreshRandom() {
       if (this.messages.length) {
@@ -110,12 +131,21 @@ export default {
       }
     },
     async publishMessage() {
-      if (!this.newMessage.trim() || this.remaining <= 0) return
-      await this.saveMessage({ content: this.newMessage.trim(), type: this.selectedType })
-      this.newMessage = ''
-      this.todayCount++
-      this.$message.success('留言已发布')
-      this.refreshRandom()
+      if (!this.newMessage.trim() || this.remaining === 0 || this.publishing) return
+      this.publishing = true
+      const content = this.newMessage
+      try {
+        const { remaining } = await this.saveMessage({ content, type: this.selectedType })
+        if (this.newMessage === content) this.newMessage = ''
+        this.remaining = remaining
+        this.$message.success('留言已发布')
+        this.refreshRandom()
+      } catch (err) {
+        this.$message.error(err.message || '发布失败，请重试')
+        await this.loadQuota()
+      } finally {
+        this.publishing = false
+      }
     }
   }
 }

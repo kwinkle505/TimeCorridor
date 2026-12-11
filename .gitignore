@@ -28,6 +28,9 @@ build/
 *.sqlite
 *.sqlite3
 *.db
+*.sqlite-*
+*.sqlite3-*
+*.db-*
 
 # =========================
 # IDE / Editor

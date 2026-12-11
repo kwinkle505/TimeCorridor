@@ -1,13 +1,14 @@
 const Router = require('koa-router')
 const { run, get, all, transaction } = require('../db')
-const { auth, verifyToken } = require('../middleware/auth')
-const { validateId, validatePagination, validateString, validateArray, toBoolean, handleValidationError } = require('../utils/validate')
+const { auth, getRequestUser } = require('../middleware/auth')
+const { validateId, validatePagination, validateString, validateArray, validateDate, getLocalDateString, toBoolean, handleValidationError } = require('../utils/validate')
+const { describeLetter, countUnreadDeliveries } = require('../services/letterDelivery')
 
 const router = new Router({ prefix: '/api/letters' })
 
 // 创建信件
 router.post('/', auth, async (ctx) => {
-  const { recipient, salutation, content, moods, types, reply, isPublic, writeDate } = ctx.request.body
+  const { recipient, salutation, content, moods, types, reply, isPublic, writeDate, deliverOn } = ctx.request.body
   const userId = ctx.state.user.id
 
   try {
@@ -15,13 +16,16 @@ router.post('/', auth, async (ctx) => {
     const validRecipient = validateString(recipient, { required: false, max: 100, field: '收件人' })
     const validSalutation = validateString(salutation, { required: false, max: 50, field: '称呼' })
     const validReply = validateString(reply, { required: false, max: 5000, field: 'AI回信' })
+    const deliveryDate = validateDate(deliverOn)
+    if (deliveryDate && deliveryDate <= getLocalDateString()) ctx.throw(400, '投递日期必须在今天之后')
+    if (deliveryDate && toBoolean(isPublic)) ctx.throw(400, '定时信须先设为私密')
 
     const result = await run(`
-      INSERT INTO letters (user_id, recipient, salutation, content, moods, types, reply, is_public, write_date)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `, [userId, validRecipient || '', validSalutation || '', validContent, JSON.stringify(validateArray(moods)), JSON.stringify(validateArray(types)), validReply || '', toBoolean(isPublic) ? 1 : 0, writeDate || ''])
+      INSERT INTO letters (user_id, recipient, salutation, content, moods, types, reply, is_public, write_date, deliver_on)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `, [userId, validRecipient || '', validSalutation || '', validContent, JSON.stringify(validateArray(moods)), JSON.stringify(validateArray(types)), deliveryDate ? '' : (validReply || ''), toBoolean(isPublic) ? 1 : 0, writeDate || '', deliveryDate])
 
-    ctx.body = { code: 200, message: '保存成功', data: { id: result.lastID } }
+    ctx.body = { code: 200, message: '保存成功', data: { id: result.lastID, deliverOn: deliveryDate } }
   } catch (err) {
     if (!handleValidationError(ctx, err)) throw err
   }
@@ -30,11 +34,68 @@ router.post('/', auth, async (ctx) => {
 // 获取我的信件
 router.get('/my', auth, async (ctx) => {
   const { page, size, offset } = validatePagination(ctx, { page: 1, size: 100, maxSize: 200 })
+  const keyword = String(ctx.query.q || '').trim().slice(0, 100)
+  const visibility = ctx.query.visibility
+  const today = getLocalDateString()
+  const where = ['user_id = ?']
+  const params = [ctx.state.user.id]
+
+  if (visibility === 'public' || visibility === 'private') {
+    where.push('is_public = ?')
+    params.push(visibility === 'public' ? 1 : 0)
+  }
+  if (visibility === 'scheduled') {
+    where.push('deliver_on > ?')
+    params.push(today)
+  } else if (visibility === 'unread') {
+    where.push('deliver_on <= ? AND read_at IS NULL')
+    params.push(today)
+  }
+  if (keyword) {
+    where.push(`instr(lower(COALESCE(recipient, '') ||
+      CASE WHEN deliver_on IS NULL OR deliver_on <= ? THEN ' ' || COALESCE(salutation, '') || ' ' ||
+      content || ' ' || COALESCE(reply, '') ELSE '' END), lower(?)) > 0`)
+    params.push(today, keyword)
+  }
+  const filter = where.join(' AND ')
   const letters = await all(`
-    SELECT * FROM letters WHERE user_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?
-  `, [ctx.state.user.id, size, offset])
-  const { total } = await get('SELECT COUNT(*) as total FROM letters WHERE user_id = ?', [ctx.state.user.id])
-  ctx.body = { code: 200, data: { list: letters, total, page, size } }
+    SELECT * FROM letters WHERE ${filter} ORDER BY julianday(created_at) DESC, id DESC LIMIT ? OFFSET ?
+  `, [...params, size, offset])
+  const { total } = await get(`SELECT COUNT(*) as total FROM letters WHERE ${filter}`, params)
+  ctx.set('Cache-Control', 'no-store')
+  ctx.body = { code: 200, data: { list: letters.map(letter => describeLetter(letter, today)), total, page, size } }
+})
+
+router.get('/my/:id', auth, async (ctx) => {
+  const id = validateId(ctx)
+  if (!id) return
+  const letter = await get('SELECT * FROM letters WHERE id = ? AND user_id = ?', [id, ctx.state.user.id])
+  if (!letter) ctx.throw(404, '信件不存在')
+  ctx.set('Cache-Control', 'no-store')
+  ctx.body = { code: 200, data: describeLetter(letter) }
+})
+
+router.get('/deliveries', auth, async (ctx) => {
+  const unread = await countUnreadDeliveries(get, ctx.state.user.id, getLocalDateString())
+  ctx.set('Cache-Control', 'no-store')
+  ctx.body = { code: 200, data: { unread } }
+})
+
+router.post('/:id/read', auth, async (ctx) => {
+  const id = validateId(ctx)
+  if (!id) return
+  const userId = ctx.state.user.id
+  const today = getLocalDateString()
+  const unread = await transaction(async ({ get, run }) => {
+    const letter = await get('SELECT deliver_on FROM letters WHERE id = ? AND user_id = ?', [id, userId])
+    if (!letter) ctx.throw(404, '信件不存在')
+    if (letter.deliver_on && letter.deliver_on > today) ctx.throw(409, '信件尚未送达')
+    if (letter.deliver_on) {
+      await run('UPDATE letters SET read_at = CURRENT_TIMESTAMP WHERE id = ? AND read_at IS NULL', [id])
+    }
+    return countUnreadDeliveries(get, userId, today)
+  })
+  ctx.body = { code: 200, data: { unread } }
 })
 
 // 获取公开信件（故事墙）
@@ -72,7 +133,7 @@ router.get('/public', async (ctx) => {
 })
 
 // 获取单封信件详情
-// 规则：公开信所有人可见；私密信仅作者本人和管理员可见
+// 公开信所有人可见，私密信仅作者本人可见
 router.get('/:id', async (ctx) => {
   const id = validateId(ctx)
   if (!id) return
@@ -90,53 +151,28 @@ router.get('/:id', async (ctx) => {
     return
   }
 
-  // 公开信：所有人可见
-  if (letter.is_public === 1 || letter.is_public === true) {
-    ctx.body = { code: 200, data: letter }
-    return
+  if (!letter.is_public && (await getRequestUser(ctx))?.id !== letter.user_id) {
+    ctx.throw(404, '信件不存在')
   }
+  if (!letter.is_public) ctx.set('Cache-Control', 'no-store')
 
-  // 私密信：需要登录
-  const token = ctx.headers.authorization?.replace('Bearer ', '')
-  if (!token) {
-    ctx.status = 404
-    ctx.body = { code: 404, message: '信件不存在' }
-    return
-  }
-
-  // 验证 token
-  let user = null
-  try {
-    user = verifyToken(token)
-  } catch (err) {
-    ctx.status = 404
-    ctx.body = { code: 404, message: '信件不存在' }
-    return
-  }
-
-  // 作者本人或管理员可见
-  if (letter.user_id !== user.id && user.role !== 'admin') {
-    ctx.status = 404
-    ctx.body = { code: 404, message: '信件不存在' }
-    return
-  }
-
-  ctx.body = { code: 200, data: letter }
+  ctx.body = { code: 200, data: describeLetter(letter) }
 })
 
 // 更新信件公开状态
 router.put('/:id/public', auth, async (ctx) => {
   const id = validateId(ctx)
   if (!id) return
-
-  const letter = await get('SELECT * FROM letters WHERE id = ?', [id])
-  if (!letter || letter.user_id !== ctx.state.user.id) {
-    ctx.status = 403
-    ctx.body = { code: 403, message: '无权操作' }
-    return
-  }
-  await run('UPDATE letters SET is_public = 1 WHERE id = ?', [id])
-  ctx.body = { code: 200, message: '已公开' }
+  // 旧版写信页未传参数时仍执行公开。
+  const { isPublic = true } = ctx.request.body || {}
+  if (typeof isPublic !== 'boolean') ctx.throw(400, '公开状态无效')
+  await transaction(async ({ get, run }) => {
+    const letter = await get('SELECT deliver_on FROM letters WHERE id = ? AND user_id = ?', [id, ctx.state.user.id])
+    if (!letter) ctx.throw(403, '无权操作')
+    if (isPublic && letter.deliver_on > getLocalDateString()) ctx.throw(409, '信件送达后才能公开')
+    await run('UPDATE letters SET is_public = ? WHERE id = ?', [Number(isPublic), id])
+  })
+  ctx.body = { code: 200, message: isPublic ? '已公开' : '已设为私密', data: { isPublic } }
 })
 
 // 删除信件
@@ -150,14 +186,14 @@ router.delete('/:id', auth, async (ctx) => {
     ctx.body = { code: 404, message: '信件不存在' }
     return
   }
-  if (letter.user_id !== ctx.state.user.id && ctx.state.user.role !== 'admin') {
+  if (letter.user_id !== ctx.state.user.id) {
     ctx.status = 403
     ctx.body = { code: 403, message: '无权删除' }
     return
   }
-  await transaction(async () => {
-    await run('DELETE FROM letters WHERE id = ?', [id])
+  await transaction(async ({ run }) => {
     await run('DELETE FROM letter_likes WHERE letter_id = ?', [id])
+    await run('DELETE FROM letters WHERE id = ?', [id])
   })
   ctx.body = { code: 200, message: '删除成功' }
 })
@@ -183,7 +219,9 @@ router.post('/:id/like', auth, async (ctx) => {
   }
 
   try {
-    const result = await transaction(async () => {
+    const result = await transaction(async ({ get, run }) => {
+      const current = await get('SELECT id FROM letters WHERE id = ? AND is_public = 1', [letterId])
+      if (!current) ctx.throw(404, '公开信件不存在')
       const existing = await get(
         'SELECT id FROM letter_likes WHERE user_id = ? AND letter_id = ?',
         [userId, letterId]
@@ -204,6 +242,7 @@ router.post('/:id/like', auth, async (ctx) => {
     })
     ctx.body = { code: 200, message: result.liked ? '共鸣成功' : '已取消共鸣', data: result }
   } catch (e) {
+    if (e.status) throw e
     ctx.status = 400
     ctx.body = { code: 400, message: '操作失败，请稍后重试' }
   }

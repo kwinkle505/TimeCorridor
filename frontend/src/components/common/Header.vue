@@ -1,641 +1,273 @@
 <template>
-  <header
-    class="app-header"
-    :class="{ 'is-scrolled': isScrolled, 'is-dark': isDarkMode, 'is-hidden': isHidden }"
-  >
+  <header class="app-header" :class="{ 'header-dark': isDarkMode }" @keydown.esc="closeMobileMenu(true)">
     <div class="header-inner">
-      <!-- Logo -->
-      <router-link to="/" class="logo-link">
-        <div class="logo-badge">
-          <span class="logo-icon">⏳</span>
-        </div>
-        <div class="logo-text-group">
-          <span class="logo-text">时空回廊</span>
-          <span class="logo-slogan">Time Corridor</span>
-        </div>
+      <router-link to="/" class="logo-link" exact>
+        <span class="logo-icon" aria-hidden="true"><i class="el-icon-time" /></span>
+        <span class="logo-text">时空回廊</span>
       </router-link>
 
-      <!-- 桌面导航 -->
-      <nav class="nav-menu desktop-only">
-        <router-link
-          v-for="item in mainNavItems"
-          :key="item.path"
-          :to="item.path"
-          class="nav-item"
-          :exact="item.path === '/'"
-          active-class="nav-item--active"
-        >
-          <span class="nav-dot"></span>
+      <nav class="desktop-nav" aria-label="主导航">
+        <router-link v-for="item in mainItems" :key="item.path" :to="item.path" class="nav-item" :exact="item.path === '/'" active-class="active">
           {{ item.label }}
         </router-link>
-
-        <el-dropdown
-          class="nav-dropdown"
-          trigger="hover"
-          placement="bottom"
-        >
-          <span class="nav-item">
-            更多
-            <i class="el-icon-arrow-down el-icon--right" />
-          </span>
-          <el-dropdown-menu slot="dropdown" class="nav-dropdown-menu">
-            <el-dropdown-item
-              v-for="item in moreNavItems"
-              :key="item.path"
-            >
-              <router-link :to="item.path" class="dropdown-link">
-                {{ item.label }}
-              </router-link>
-            </el-dropdown-item>
+        <el-dropdown trigger="click" placement="bottom" @command="go">
+          <button type="button" class="nav-item menu-trigger">
+            更多 <i class="el-icon-arrow-down" aria-hidden="true" />
+          </button>
+          <el-dropdown-menu slot="dropdown">
+            <el-dropdown-item v-for="item in moreItems" :key="item.path" :command="item.path">{{ item.label }}</el-dropdown-item>
           </el-dropdown-menu>
         </el-dropdown>
       </nav>
 
-      <!-- 右侧操作区 -->
       <div class="header-actions">
-        <!-- 夜间模式 -->
-        <div class="theme-toggle" @click="toggleDarkMode(!localDarkMode)">
-          <div class="toggle-track" :class="{ 'is-dark': localDarkMode }">
-            <div class="toggle-thumb">
-              <i v-if="!localDarkMode" class="el-icon-sunny"></i>
-              <i v-else class="el-icon-moon"></i>
-            </div>
-          </div>
-        </div>
+        <button type="button" class="icon-button" aria-label="深色模式" :aria-pressed="String(isDarkMode)" @click="toggleTheme">
+          <i :class="isDarkMode ? 'el-icon-moon' : 'el-icon-sunny'" aria-hidden="true" />
+        </button>
 
-        <!-- 登录/用户 -->
-        <span v-if="!currentUser" class="login-btn desktop-only" @click="$router.push('/login')">
-          <i class="el-icon-user" />
-          <span>登录</span>
-        </span>
-        <el-dropdown v-else class="user-dropdown desktop-only" @command="handleUserCommand">
-          <span class="login-btn user-avatar">
-            <div class="avatar-circle">{{ userInitial }}</div>
-            <span>{{ currentUser.nickname || currentUser.username }}</span>
-            <i class="el-icon-arrow-down" style="font-size:12px;margin-left:4px" />
-          </span>
-          <el-dropdown-menu slot="dropdown" class="user-dropdown-menu">
-            <el-dropdown-item command="profile">
-              <i class="el-icon-user-solid"></i> 个人足迹
-            </el-dropdown-item>
-            <el-dropdown-item v-if="currentUser && currentUser.role === 'admin'" command="admin">
-              <i class="el-icon-setting"></i> 后台管理
-            </el-dropdown-item>
-            <el-dropdown-item command="logout" divided>
-              <i class="el-icon-switch-button"></i> 退出登录
-            </el-dropdown-item>
+        <router-link v-if="!currentUser" to="/login" class="login-link">登录</router-link>
+        <el-dropdown v-else class="desktop-account" trigger="click" placement="bottom-end" @command="handleAccount">
+          <button type="button" class="account-button" :aria-label="unreadDeliveries ? '账号菜单，' + unreadDeliveries + ' 封定时信待查看' : '账号菜单'">
+            <span class="avatar" aria-hidden="true">{{ userName.slice(0, 1).toUpperCase() }}</span>
+            <span class="account-name">{{ userName }}</span>
+            <span v-if="unreadDeliveries" class="delivery-indicator" aria-hidden="true">{{ unreadDeliveries }}</span>
+            <i class="el-icon-arrow-down" aria-hidden="true" />
+          </button>
+          <el-dropdown-menu slot="dropdown">
+            <el-dropdown-item command="/inbox">我的信箱<span v-if="unreadDeliveries"> · {{ unreadDeliveries }} 封待查看</span></el-dropdown-item>
+            <el-dropdown-item command="/profile">我的足迹</el-dropdown-item>
+            <el-dropdown-item v-if="currentUser.role === 'admin'" command="/admin">后台管理</el-dropdown-item>
+            <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
           </el-dropdown-menu>
         </el-dropdown>
 
-        <!-- 移动端汉堡菜单 -->
-        <button
-          class="hamburger-btn mobile-only"
-          :class="{ 'is-open': mobileMenuOpen }"
-          @click="mobileMenuOpen = !mobileMenuOpen"
-        >
-          <span class="hamburger-line" />
-          <span class="hamburger-line" />
-          <span class="hamburger-line" />
+        <button ref="menuButton" type="button" class="icon-button mobile-trigger"
+          :aria-label="mobileMenuOpen ? '关闭菜单' : (unreadDeliveries ? '打开菜单，' + unreadDeliveries + ' 封定时信待查看' : '打开菜单')" :aria-expanded="String(mobileMenuOpen)"
+          aria-controls="mobile-navigation" @click="mobileMenuOpen = !mobileMenuOpen">
+          <i :class="mobileMenuOpen ? 'el-icon-close' : 'el-icon-menu'" aria-hidden="true" />
+          <span v-if="unreadDeliveries && !mobileMenuOpen" class="delivery-indicator mobile-delivery" aria-hidden="true">{{ unreadDeliveries }}</span>
         </button>
       </div>
     </div>
 
-    <!-- 移动端菜单 -->
-    <transition name="slide-down">
-      <div v-show="mobileMenuOpen" class="mobile-menu mobile-only">
-        <router-link
-          v-for="item in [...mainNavItems, ...moreNavItems]"
-          :key="item.path"
-          :to="item.path"
-          class="mobile-nav-item"
-          @click.native="mobileMenuOpen = false"
-        >
-          {{ item.label }}
-        </router-link>
-        <router-link
-          to="/profile"
-          class="mobile-nav-item"
-          @click.native="mobileMenuOpen = false"
-        >
-          <i class="el-icon-user-solid" />
-          个人足迹
-        </router-link>
-      </div>
+    <transition name="nav-fade">
+      <div v-if="mobileMenuOpen" class="nav-scrim" aria-hidden="true" @click="closeMobileMenu(true)" />
+    </transition>
+    <transition name="nav-panel">
+      <nav v-if="mobileMenuOpen" id="mobile-navigation" class="mobile-nav" aria-label="移动端主导航">
+        <div class="mobile-grid">
+          <router-link v-for="item in mobileItems" :key="item.path" :to="item.path" class="mobile-item"
+            :exact="item.path === '/'" active-class="active" @click.native="closeMobileMenu()">
+            {{ item.label }}
+          </router-link>
+        </div>
+        <div v-if="currentUser" class="mobile-account">
+          <p class="mobile-username">{{ userName }}</p>
+          <div class="mobile-grid">
+            <router-link to="/inbox" class="mobile-item" active-class="active" @click.native="closeMobileMenu()">
+              我的信箱<span v-if="unreadDeliveries" class="delivery-indicator">{{ unreadDeliveries }}</span>
+            </router-link>
+            <router-link to="/profile" class="mobile-item" active-class="active" @click.native="closeMobileMenu()">我的足迹</router-link>
+            <router-link v-if="currentUser.role === 'admin'" to="/admin" class="mobile-item" active-class="active" @click.native="closeMobileMenu()">后台管理</router-link>
+            <button type="button" class="mobile-item logout-button" @click="handleAccount('logout')">退出登录</button>
+          </div>
+        </div>
+      </nav>
     </transition>
   </header>
 </template>
 
 <script>
-import { mapActions } from 'vuex'
+const mainItems = [
+  { label: '首页', path: '/' },
+  { label: '写信', path: '/write' },
+  { label: '树洞', path: '/treehole' },
+  { label: '时光胶囊', path: '/capsule' },
+  { label: '故事墙', path: '/stories' }
+]
+
+const moreItems = [
+  { label: '情绪日记', path: '/journal' },
+  { label: '年度回顾', path: '/review' },
+  { label: '今日句签', path: '/quote' },
+  { label: '胶囊陈列馆', path: '/gallery' },
+  { label: '留言墙', path: '/wall' },
+  { label: '每日挑战', path: '/challenge' },
+  { label: '星光收集册', path: '/badges' }
+]
 
 export default {
   name: 'AppHeader',
-
   data() {
-    return {
-      isScrolled: false,
-      isHidden: false,
-      lastScrollY: 0,
-      mobileMenuOpen: false,
-      localDarkMode: false,
-      mainNavItems: [
-        { label: '首页', path: '/' },
-        { label: '写信', path: '/write' },
-        { label: '故事墙', path: '/stories' },
-        { label: '树洞', path: '/treehole' },
-        { label: '句签', path: '/quote' }
-      ],
-      moreNavItems: [
-        { label: '时光胶囊', path: '/capsule' },
-        { label: '胶囊陈列馆', path: '/gallery' },
-        { label: '留言墙', path: '/wall' },
-        { label: '每日挑战', path: '/challenge' },
-        { label: '星光收集册', path: '/badges' }
-      ]
-    };
+    return { mobileMenuOpen: false, mainItems, moreItems }
   },
-
   computed: {
-    isDarkMode() {
-      return this.$store.state.settings?.darkMode || false;
-    },
-    currentUser() {
-      return this.$store.state.auth.user || null;
-    },
-    userInitial() {
-      if (!this.currentUser) return '';
-      const name = this.currentUser.nickname || this.currentUser.username || '';
-      return name.charAt(0).toUpperCase();
-    }
+    isDarkMode() { return this.$store.state.settings.darkMode },
+    currentUser() { return this.$store.state.auth.user },
+    unreadDeliveries() { return this.currentUser ? this.$store.state.letter.unreadDeliveries : 0 },
+    userName() { return this.currentUser?.nickname || this.currentUser?.username || '' },
+    mobileItems() { return [...this.mainItems, ...this.moreItems] }
   },
-
   watch: {
-    isDarkMode: {
-      immediate: true,
-      handler(val) {
-        this.localDarkMode = val;
-      }
-    },
-    '$route'() {
-      this.mobileMenuOpen = false;
-    }
+    '$route.fullPath'() { this.closeMobileMenu() },
+    '$route.path': 'refreshDeliveries',
+    currentUser: 'refreshDeliveries'
   },
-
   mounted() {
-    window.addEventListener('scroll', this.handleScroll, { passive: true });
-    this.handleScroll();
+    window.addEventListener('resize', this.handleResize)
+    window.addEventListener('focus', this.refreshDeliveries)
+    this.refreshDeliveries()
   },
-
   beforeDestroy() {
-    window.removeEventListener('scroll', this.handleScroll);
+    window.removeEventListener('resize', this.handleResize)
+    window.removeEventListener('focus', this.refreshDeliveries)
   },
-
   methods: {
-    handleScroll() {
-      const currentY = window.scrollY;
-      this.isScrolled = currentY > 20;
-      // 向下滚动超过100px时隐藏导航栏
-      if (currentY > this.lastScrollY && currentY > 100) {
-        this.isHidden = true;
-      } else {
-        this.isHidden = false;
-      }
-      this.lastScrollY = currentY;
+    refreshDeliveries() {
+      if (this.currentUser) this.$store.dispatch('letter/refreshDeliveries')
     },
-    handleUserCommand(cmd) {
-      if (cmd === 'profile') {
-        if (this.$route.path !== '/profile') this.$router.push('/profile');
-      } else if (cmd === 'admin') {
-        if (this.$route.path !== '/admin') this.$router.push('/admin');
-      } else if (cmd === 'logout') {
-        this.$store.dispatch('auth/logout');
-        this.$message.success('已退出登录');
-      }
+    go(path) {
+      if (this.$route.path !== path) this.$router.push(path)
     },
-    toggleDarkMode(val) {
-      this.localDarkMode = val;
-      this.$store.commit('settings/SET_DARK_MODE', val);
+    closeMobileMenu(restoreFocus = false) {
+      if (!this.mobileMenuOpen) return
+      this.mobileMenuOpen = false
+      if (restoreFocus) this.$refs.menuButton?.focus()
+    },
+    handleResize() {
+      if (this.mobileMenuOpen && this.$refs.menuButton?.offsetWidth === 0) this.closeMobileMenu()
+    },
+    toggleTheme() {
+      this.$store.dispatch('settings/toggleTheme')
+    },
+    handleAccount(command) {
+      if (command === 'logout') {
+        this.$store.dispatch('auth/logout')
+        window.location.replace('/')
+        return
+      }
+      this.go(command)
     }
   }
-};
+}
 </script>
 
 <style lang="less" scoped>
-@import '~@/assets/styles/variables.less';
-
 .app-header {
-  position: fixed;
+  --nav-height: 68px;
+  --nav-bg: #fffaf3;
+  --nav-ink: #312922;
+  --nav-muted: #62554a;
+  --nav-line: #e9dfd3;
+  --nav-accent: #92452f;
+  --nav-hover: #f4e9df;
+  position: sticky;
   top: 0;
-  left: 0;
-  right: 0;
   z-index: @z-fixed;
-  height: @header-height;
-  background: transparent;
-  transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1), 
-              background 0.4s ease,
-              box-shadow 0.4s ease;
+  background: var(--nav-bg);
+  color: var(--nav-ink);
+  border-bottom: 1px solid var(--nav-line);
+}
 
-  &.is-scrolled {
-    background: rgba(255, 255, 255, 0.85);
-    backdrop-filter: blur(20px) saturate(180%);
-    -webkit-backdrop-filter: blur(20px) saturate(180%);
-    box-shadow: 0 1px 3px rgba(30, 58, 95, 0.06), 
-                0 4px 12px rgba(30, 58, 95, 0.04);
-    height: @header-height-scrolled;
-  }
-
-  &.is-hidden {
-    transform: translateY(-100%);
-  }
-
-  &.is-dark {
-    .logo-text, .logo-slogan { color: @dark-text-color; }
-    .nav-item { color: rgba(255, 255, 255, 0.85); }
-    .nav-item:hover, .nav-item--active { color: @accent-light; }
-    .hamburger-line { background: @dark-text-color; }
-    .login-btn { color: rgba(255, 255, 255, 0.85); }
-    .login-btn:hover { color: @accent-light; }
-    
-    &.is-scrolled {
-      background: rgba(18, 24, 36, 0.85);
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2), 
-                  0 4px 12px rgba(0, 0, 0, 0.15);
-    }
-  }
+.header-dark {
+  --nav-bg: #20242d;
+  --nav-ink: #f2e8dc;
+  --nav-muted: #c0b4a7;
+  --nav-line: #3b3d48;
+  --nav-accent: #ecab89;
+  --nav-hover: #2c303b;
 }
 
 .header-inner {
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  max-width: @max-content-width;
-  height: 100%;
-  margin: 0 auto;
-  padding: 0 @spacing-24;
-}
-
-// Logo 区域
-.logo-link {
-  display: flex;
   align-items: center;
-  gap: @spacing-12;
-  text-decoration: none;
-  transition: @transition-base;
-
-  &:hover {
-    opacity: 0.85;
-    transform: scale(1.02);
-  }
+  gap: 16px;
+  min-height: var(--nav-height);
+  max-width: 1180px;
+  padding: 0 @spacing-24;
+  margin: 0 auto;
 }
 
-.logo-badge {
-  width: 40px;
-  height: 40px;
-  background: @gradient-warm;
-  border-radius: @radius-md;
+.logo-link { display: inline-flex; align-items: center; gap: 9px; color: var(--nav-ink); white-space: nowrap; }
+.logo-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; color: var(--nav-accent); background: var(--nav-hover); font-size: 18px; }
+.logo-text { font-size: 18px; font-weight: 700; letter-spacing: 0.06em; }
+.desktop-nav, .header-actions { display: flex; align-items: center; gap: 5px; }
+.nav-item, .icon-button, .account-button, .login-link {
+  min-height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: @shadow-accent;
-  transition: @transition-bounce;
-
-  .logo-icon {
-    font-size: 22px;
-    line-height: 1;
-  }
-}
-
-.logo-text-group {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.2;
-}
-
-.logo-text {
-  font-family: @font-family-display;
-  font-size: 18px;
-  font-weight: 700;
-  color: @text-color-deep;
-  letter-spacing: 2px;
-}
-
-.logo-slogan {
-  font-size: 10px;
-  color: @text-muted;
-  font-weight: 400;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-}
-
-// 桌面导航
-.nav-menu {
-  display: flex;
-  align-items: center;
-  gap: @spacing-8;
-}
-
-.nav-item {
-  font-family: @font-family-cn;
+  gap: 7px;
+  padding: 0 11px;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  color: var(--nav-muted);
+  white-space: nowrap;
+  font: inherit;
   font-size: 14px;
-  font-weight: 500;
-  color: @text-secondary;
-  text-decoration: none;
-  padding: @spacing-8 @spacing-12;
-  position: relative;
-  transition: @transition-base;
   cursor: pointer;
-  border-radius: @radius-sm;
-  display: flex;
-  align-items: center;
-  gap: @spacing-6;
-
-  .nav-dot {
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: @accent-color;
-    opacity: 0;
-    transform: scale(0);
-    transition: @transition-bounce;
-  }
-
-  &:hover {
-    color: @accent-color;
-    background: rgba(232, 155, 108, 0.06);
-
-    .nav-dot {
-      opacity: 1;
-      transform: scale(1);
-    }
-  }
-
-  &--active {
-    color: @accent-color;
-    background: rgba(232, 155, 108, 0.08);
-    font-weight: 600;
-
-    .nav-dot {
-      opacity: 1;
-      transform: scale(1);
-    }
-  }
+  transition: color 160ms ease, background-color 160ms ease;
 }
 
-.dropdown-link {
-  display: block;
-  color: inherit;
-  text-decoration: none;
-  padding: @spacing-8 @spacing-16;
-}
+.nav-item.active, .mobile-item.active { color: var(--nav-accent); background: var(--nav-hover); font-weight: 700; }
+.nav-item:hover, .account-button:hover, .icon-button:hover, .login-link:hover, .mobile-item:hover { color: var(--nav-accent); background: var(--nav-hover); }
+.icon-button { width: 44px; padding: 0; font-size: 19px; }
+.login-link { font-weight: 600; color: var(--nav-accent); }
+.avatar { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--nav-hover); color: var(--nav-accent); font-weight: 700; }
+.account-name { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+.delivery-indicator { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; margin-left: 4px; padding: 0 4px; border-radius: 999px; color: var(--nav-accent); background: var(--nav-hover); font-size: 11px; font-weight: 700; }
+.mobile-trigger { position: relative; }
+.mobile-delivery { position: absolute; top: 0; right: 0; }
+.mobile-trigger, .mobile-nav, .nav-scrim { display: none; }
 
-// 右侧操作区
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: @spacing-16;
-}
-
-// 主题切换
-.theme-toggle {
-  cursor: pointer;
-  padding: 4px;
-
-  .toggle-track {
-    width: 44px;
-    height: 24px;
-    background: @bg-color-cool;
-    border-radius: @radius-full;
-    border: 1px solid @border-color;
-    position: relative;
-    transition: @transition-base;
-
-    &.is-dark {
-      background: @primary-light;
-      border-color: @primary-light;
-
-      .toggle-thumb {
-        transform: translateX(20px);
-        background: @accent-light;
-
-        i {
-          color: @primary-dark;
-        }
-      }
-    }
+@media (max-width: @screen-md) {
+  .app-header { --nav-height: 60px; }
+  .header-inner { padding-inline: 14px; }
+  .desktop-nav, .desktop-account { display: none; }
+  .mobile-trigger { display: flex; }
+  .nav-scrim {
+    display: block;
+    position: fixed;
+    inset: var(--nav-height) 0 0;
+    background: rgba(28, 23, 19, 0.33);
   }
-
-  .toggle-thumb {
-    width: 20px;
-    height: 20px;
-    background: @accent-color;
-    border-radius: 50%;
+  .mobile-nav {
+    display: block;
     position: absolute;
-    top: 1px;
-    left: 1px;
-    transition: @transition-bounce;
+    inset: 100% 0 auto;
+    max-height: calc(100vh - var(--nav-height));
+    max-height: calc(100dvh - var(--nav-height));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 14px 16px max(16px, env(safe-area-inset-bottom));
+    background: var(--nav-bg);
+    border-bottom: 1px solid var(--nav-line);
+    box-shadow: @shadow-md;
+  }
+  .mobile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 10px; }
+  .mobile-item {
     display: flex;
     align-items: center;
-    justify-content: center;
-
-    i {
-      font-size: 11px;
-      color: #fff;
-      transition: @transition-fast;
-    }
-  }
-}
-
-.login-btn {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: @text-secondary;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: @transition-base;
-  padding: @spacing-6 @spacing-12;
-  border-radius: @radius-sm;
-
-  &:hover { 
-    color: @accent-color; 
-    background: rgba(232, 155, 108, 0.06);
-  }
-
-  &.user-avatar {
-    gap: 8px;
-  }
-}
-
-.avatar-circle {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: @gradient-warm;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  font-weight: 700;
-  color: #fff;
-}
-
-// 汉堡菜单
-.hamburger-btn {
-  display: none;
-  flex-direction: column;
-  justify-content: center;
-  gap: 5px;
-  width: 32px;
-  height: 32px;
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 4px;
-
-  .hamburger-line {
-    display: block;
-    width: 100%;
-    height: 2px;
-    background: @text-color-deep;
-    border-radius: 2px;
-    transition: @transition-base;
-  }
-
-  &.is-open {
-    .hamburger-line:nth-child(1) {
-      transform: translateY(7px) rotate(45deg);
-    }
-    .hamburger-line:nth-child(2) {
-      opacity: 0;
-    }
-    .hamburger-line:nth-child(3) {
-      transform: translateY(-7px) rotate(-45deg);
-    }
-  }
-}
-
-// 移动端菜单
-.mobile-menu {
-  position: absolute;
-  top: @header-height;
-  left: 0;
-  right: 0;
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(20px);
-  padding: @spacing-16;
-  box-shadow: @shadow-lg;
-  border-top: 1px solid @border-color-light;
-}
-
-.is-dark .mobile-menu {
-  background: rgba(18, 24, 36, 0.95);
-  border-top-color: @dark-border-color;
-  box-shadow: @shadow-dark-lg;
-
-  .mobile-nav-item {
-    color: rgba(255, 255, 255, 0.8);
-    border-bottom-color: rgba(255, 255, 255, 0.06);
-
-    &:hover {
-      color: @accent-light;
-      background: rgba(232, 155, 108, 0.08);
-    }
-  }
-}
-
-.mobile-nav-item {
-  display: block;
-  padding: @spacing-16;
-  color: @text-color;
-  text-decoration: none;
-  font-size: 15px;
-  font-weight: 500;
-  border-bottom: 1px solid @border-color-light;
-  transition: @transition-base;
-  border-radius: @radius-sm;
-
-  &:hover {
-    color: @accent-color;
-    background: rgba(232, 155, 108, 0.05);
-  }
-
-  &:last-child {
-    border-bottom: none;
-  }
-}
-
-// 下拉菜单样式
-.nav-dropdown-menu, .user-dropdown-menu {
-  border-radius: @radius-md;
-  box-shadow: @shadow-lg;
-  border: 1px solid @border-color-light;
-  padding: @spacing-8 0;
-
-  .el-dropdown-menu__item {
-    padding: @spacing-12 @spacing-20;
+    min-height: 44px;
+    border: 0;
+    border-radius: 8px;
+    padding: 0 10px;
+    color: var(--nav-ink);
+    background: none;
+    font: inherit;
     font-size: 14px;
-    transition: @transition-fast;
-
-    i {
-      margin-right: @spacing-8;
-      font-size: 14px;
-    }
-
-    &:hover {
-      background: rgba(232, 155, 108, 0.08);
-      color: @accent-color;
-    }
+    text-align: left;
+    cursor: pointer;
   }
+  .mobile-account { margin-top: 12px; border-top: 1px solid var(--nav-line); padding-top: 10px; }
+  .mobile-username { padding: 0 10px 5px; font-size: 13px; color: var(--nav-muted); overflow-wrap: anywhere; }
+  .logout-button { color: var(--nav-accent); }
 }
 
-// 动画
-.slide-down-enter-active,
-.slide-down-leave-active {
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.slide-down-enter,
-.slide-down-leave-to {
-  opacity: 0;
-  transform: translateY(-10px);
-}
-
-// 响应式
-@media (max-width: @screen-sm) {
-  .desktop-only {
-    display: none !important;
-  }
-
-  .mobile-only {
-    display: flex !important;
-  }
-
-  .hamburger-btn {
-    display: flex;
-  }
-
-  .mobile-menu {
-    display: block;
-  }
-
-  .header-inner {
-    padding: 0 @spacing-16;
-  }
-
-  .logo-badge {
-    width: 36px;
-    height: 36px;
-  }
-
-  .logo-slogan {
-    display: none;
-  }
-}
-
-@media (min-width: 769px) {
-  .mobile-only {
-    display: none !important;
-  }
-}
+.nav-panel-enter-active, .nav-panel-leave-active { transition: opacity 170ms ease, transform 170ms ease; }
+.nav-fade-enter-active, .nav-fade-leave-active { transition: opacity 170ms ease; }
+.nav-panel-enter, .nav-panel-leave-to { opacity: 0; transform: translateY(-6px); }
+.nav-fade-enter, .nav-fade-leave-to { opacity: 0; }
 </style>

@@ -1,22 +1,23 @@
 <template>
   <div class="letter-form">
     <el-steps :active="currentStep" finish-status="success" class="form-steps" align-center>
-      <el-step title="选择收信对象" />
-      <el-step title="选择信件类型" />
+      <el-step title="收件人" />
+      <el-step title="信件类型" />
       <el-step title="写信" />
-      <el-step title="确认提交" />
+      <el-step title="确认" />
     </el-steps>
 
     <!-- 步骤1：选择收信对象 -->
     <div v-show="currentStep === 0" class="step-content">
       <h3 class="step-title">你想给谁写信？</h3>
       <div class="recipient-cards">
-        <div v-for="item in recipients" :key="item.value"
+        <button v-for="item in recipients" :key="item.value" type="button"
           class="recipient-card" :class="{ active: form.recipient === item.value }"
+          :aria-pressed="String(form.recipient === item.value)"
           @click="form.recipient = item.value">
           <span class="recipient-icon">{{ item.icon }}</span>
           <span class="recipient-label">{{ item.label }}</span>
-        </div>
+        </button>
       </div>
     </div>
 
@@ -24,11 +25,12 @@
     <div v-show="currentStep === 1" class="step-content">
       <h3 class="step-title">这封信是为了什么？（可多选，至少选1个）</h3>
       <div class="type-tags">
-        <span v-for="t in letterTypes" :key="t.value"
+        <button v-for="t in letterTypes" :key="t.value" type="button"
           class="custom-tag" :class="{ checked: form.types.includes(t.value) }"
+          :aria-pressed="String(form.types.includes(t.value))"
           @click="toggleType(t.value)">
           {{ t.label }}
-        </span>
+        </button>
       </div>
     </div>
 
@@ -45,15 +47,27 @@
         </el-form-item>
         <el-form-item label="情绪标签（可多选）">
           <div class="mood-tags">
-            <span v-for="mood in moodOptions" :key="mood"
+            <button v-for="mood in moodOptions" :key="mood" type="button"
               class="custom-tag" :class="{ checked: form.moods.includes(mood) }"
+              :aria-pressed="String(form.moods.includes(mood))"
               @click="toggleMood(mood)">
               {{ mood }}
-            </span>
+            </button>
           </div>
         </el-form-item>
-        <el-form-item>
-          <el-switch v-model="form.isPublic" active-text="公开到故事墙" inactive-text="仅自己可见" />
+        <el-form-item label="投递方式">
+          <el-radio-group v-model="form.deliveryMode" @change="changeDeliveryMode">
+            <el-radio label="immediate">立即回信</el-radio>
+            <el-radio label="scheduled">定时投递</el-radio>
+          </el-radio-group>
+          <p v-if="form.deliveryMode === 'scheduled'" class="delivery-hint">仅保存原信，到期投递到你的站内信箱。</p>
+        </el-form-item>
+        <el-form-item v-if="form.deliveryMode === 'scheduled'" label="投递日期">
+          <el-date-picker v-model="form.deliverOn" type="date" value-format="yyyy-MM-dd"
+            aria-label="投递日期" placeholder="选择未来日期" :picker-options="deliveryDateOptions" />
+        </el-form-item>
+        <el-form-item v-else>
+          <el-switch v-model="form.isPublic" active-text="公开原信和回信" inactive-text="仅自己可见" />
         </el-form-item>
         <el-form-item label="写信日期">
           <el-input :value="form.writeDate" disabled />
@@ -63,14 +77,15 @@
 
     <!-- 步骤4：确认 -->
     <div v-show="currentStep === 3" class="step-content">
-      <h3 class="step-title">确认寄出这封信</h3>
+      <h3 class="step-title">确认信件内容</h3>
       <div class="confirm-card">
         <p><strong>收信对象：</strong>{{ form.recipient }}</p>
         <p><strong>信件类型：</strong>{{ typeLabels.join('、') }}</p>
         <p><strong>称呼：</strong>{{ form.salutation }}</p>
         <p><strong>正文：</strong>{{ form.content.slice(0, 100) }}{{ form.content.length > 100 ? '...' : '' }}</p>
         <p><strong>情绪标签：</strong>{{ form.moods.join('、') || '未选择' }}</p>
-        <p><strong>是否公开：</strong>{{ form.isPublic ? '是' : '否' }}</p>
+        <p v-if="form.deliveryMode === 'scheduled'"><strong>站内投递日期：</strong>{{ form.deliverOn }} · 仅自己可见</p>
+        <p v-else><strong>是否公开：</strong>{{ form.isPublic ? '是' : '否' }}</p>
         <p><strong>日期：</strong>{{ form.writeDate }}</p>
       </div>
     </div>
@@ -79,12 +94,17 @@
     <div class="form-actions">
       <el-button v-if="currentStep > 0" @click="currentStep--">上一步</el-button>
       <el-button v-if="currentStep < 3" type="primary" :disabled="!canNext" @click="currentStep++">下一步</el-button>
-      <el-button v-if="currentStep === 3" type="primary" size="large" class="btn-pulse" @click="handleSubmit">📨 寄往2036年</el-button>
+      <el-button v-if="currentStep === 3" type="primary" size="large" @click="handleSubmit">
+        {{ form.deliveryMode === 'scheduled' ? '保存定时信' : '保存并生成回信' }}
+      </el-button>
     </div>
   </div>
 </template>
 
 <script>
+import { formatDate } from '@/utils/helpers'
+import DatePicker from '@/plugins/datePicker'
+
 function getTodayDate() {
   var d = new Date()
   return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日'
@@ -96,12 +116,15 @@ function createForm() {
     salutation: '亲爱的我',
     content: '',
     moods: [],
-    isPublic: true,
+    isPublic: false,
+    deliveryMode: 'immediate',
+    deliverOn: null,
     writeDate: getTodayDate()
   }
 }
 
 export default {
+  components: { ElDatePicker: DatePicker },
   name: 'LetterForm',
   data() {
     return {
@@ -125,10 +148,17 @@ export default {
     }
   },
   computed: {
+    deliveryDateOptions() {
+      return {
+        disabledDate: date => formatDate(date, 'YYYY-MM-DD') <= formatDate(new Date(), 'YYYY-MM-DD')
+      }
+    },
     canNext() {
       if (this.currentStep === 0) return !!this.form.recipient
       if (this.currentStep === 1) return this.form.types.length > 0
-      if (this.currentStep === 2) return this.form.content.trim().length > 0
+      if (this.currentStep === 2) {
+        return !!this.form.content.trim() && (this.form.deliveryMode !== 'scheduled' || !!this.form.deliverOn)
+      }
       return true
     },
     typeLabels() {
@@ -140,6 +170,10 @@ export default {
     }
   },
   methods: {
+    changeDeliveryMode(mode) {
+      if (mode === 'scheduled') this.form.isPublic = false
+      else this.form.deliverOn = null
+    },
     toggleType(v) {
       var i = this.form.types.indexOf(v)
       if (i > -1) this.form.types.splice(i, 1)
@@ -183,5 +217,19 @@ export default {
 .confirm-card p { font-size: 14px; color: @text-color; line-height: 2.2; margin: 0; }
 .confirm-card strong { color: @primary-color; }
 .form-actions { display: flex; justify-content: center; gap: 16px; margin-top: 32px; padding-top: 24px; border-top: 1px solid @border-color; }
-@media (max-width: 768px) { .letter-form { padding: 16px; } .form-actions { flex-direction: column; } .form-actions .el-button { width: 100%; } }
+.recipient-card, .custom-tag { font-family: inherit; }
+.custom-tag { min-height: 40px; }
+.confirm-card { overflow-wrap: anywhere; }
+.form-actions .el-button { margin-left: 0; white-space: normal; min-height: 44px; }
+@media (max-width: @screen-sm) {
+  .letter-form { padding: 16px; }
+  .step-content { min-height: 0; }
+  .form-steps { margin-bottom: 22px; }
+  .form-steps ::v-deep .el-step__title { font-size: 12px; line-height: 1.4; padding: 5px 2px; }
+  .recipient-card { padding: 18px 8px; }
+  .form-actions { margin-top: 20px; padding-top: 16px; gap: 8px; }
+  .form-actions .el-button { flex: 1 1 auto; padding-inline: 10px; }
+  .write-form ::v-deep .el-date-editor { width: 100%; max-width: 320px; }
+}
+.delivery-hint { color: @text-secondary; line-height: 1.6; }
 </style>

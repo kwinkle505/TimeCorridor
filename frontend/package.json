@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "时空回廊 - Time Corridor 情感治愈平台",
   "private": true,
+  "engines": { "node": ">=22" },
   "scripts": {
     "serve": "vue-cli-service serve",
     "build": "vue-cli-service build",

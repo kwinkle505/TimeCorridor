@@ -36,4 +36,6 @@ function rateLimit({ windowMs = 60000, max = 10, keyFn = null }) {
   }
 }
 
-module.exports = { rateLimit }
+const aiLimit = rateLimit({ max: 10, keyFn: ctx => ctx.state.user.id })
+
+module.exports = { rateLimit, aiLimit }

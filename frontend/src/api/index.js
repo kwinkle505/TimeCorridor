@@ -38,7 +38,7 @@ api.interceptors.response.use(response => {
     return Promise.reject(res)
   }
 }, error => {
-  console.error('[API Request Error]', error)
+  if (error.response?.data?.message) error.message = error.response.data.message
   // 401 未授权，清除 token 跳转到登录
   if (error.response && error.response.status === 401) {
     storage.remove(TOKEN_KEY)
@@ -62,6 +62,11 @@ export const authApi = {
 export const userApi = {
   // 获取用户信息和统计数据
   getProfile: () => api.get('/api/user/profile'),
+  recordVisit: () => api.post('/api/user/visit'),
+  syncBadges: () => api.post('/api/user/badges/sync'),
+  getAnnualReview: (year) => api.get('/api/user/annual-review', { params: { year } }),
+  exportData: () => api.get('/api/user/data'),
+  clearData: (password) => api.delete('/api/user/data', { data: { password } }),
   // 更新用户信息
   updateProfile: (data) => api.put('/api/user/profile', data),
   // 修改密码
@@ -73,7 +78,10 @@ export const letterApi = {
   // 创建信件
   createLetter: (data) => api.post('/api/letters', data),
   // 获取我的信件列表
-  getMyLetters: () => api.get('/api/letters/my'),
+  getMyLetters: (params) => api.get('/api/letters/my', { params }),
+  getMyLetter: (id) => api.get(`/api/letters/my/${id}`),
+  getDeliveries: () => api.get('/api/letters/deliveries'),
+  markDeliveredRead: (id) => api.post(`/api/letters/${id}/read`),
   // 获取公开信件（故事墙）
   getPublicLetters: (params) => api.get('/api/letters/public', { params }),
   // 获取单封信件详情
@@ -81,7 +89,7 @@ export const letterApi = {
   // 删除信件
   deleteLetter: (id) => api.delete(`/api/letters/${id}`),
   // 更新信件公开状态
-  updatePublic: (id) => api.put(`/api/letters/${id}/public`),
+  updatePublic: (id, isPublic = true) => api.put(`/api/letters/${id}/public`, { isPublic }),
   // 共鸣 / 取消共鸣
   toggleLike: (id) => api.post(`/api/letters/${id}/like`),
   // 批量获取共鸣状态
@@ -116,6 +124,7 @@ export const capsuleApi = {
 
 // 留言墙 API
 export const wallApi = {
+  getMyQuota: () => api.get('/api/wall/my/quota'),
   // 发布留言
   postMessage: (data) => api.post('/api/wall', data),
   // 获取留言列表
@@ -135,7 +144,15 @@ export const quoteApi = {
 }
 
 // 挑战打卡 API
+export const journalApi = {
+  getMonth: (month) => api.get('/api/journal', { params: { month } }),
+  createEntry: (entry) => api.post('/api/journal', entry),
+  updateEntry: (id, entry) => api.put(`/api/journal/${id}`, entry),
+  deleteEntry: (id) => api.delete(`/api/journal/${id}`)
+}
+
 export const challengeApi = {
+  getOverview: () => api.get('/api/challenges/overview'),
   // 打卡
   checkIn: (data) => api.post('/api/challenges', data),
   // 获取我的打卡记录

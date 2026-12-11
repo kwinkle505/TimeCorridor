@@ -5,14 +5,12 @@
 
 const Router = require('koa-router')
 const { auth } = require('../middleware/auth')
-const { rateLimit } = require('../middleware/rateLimit')
+const { aiLimit } = require('../middleware/rateLimit')
 const { get } = require('../db')
 const { generateLetterReply, generateTreeholeReply } = require('../services/ai')
 const { validateString, validateArray, handleValidationError } = require('../utils/validate')
 
 const router = new Router({ prefix: '/api/ai' })
-
-const aiLimit = rateLimit({ windowMs: 60000, max: 10, keyFn: (ctx) => 'ai_' + ctx.state.user.id })
 
 /**
  * 生成信件 AI 回信

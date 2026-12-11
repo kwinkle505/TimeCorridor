@@ -1,6 +1,7 @@
 const Router = require('koa-router')
-const { db, run, get, all, transaction } = require('../db')
+const { run, get, all, transaction } = require('../db')
 const { admin } = require('../middleware/auth')
+const { clearUserContent } = require('../services/userData')
 const { validateId, validatePagination } = require('../utils/validate')
 
 const router = new Router({ prefix: '/api/admin' })
@@ -58,83 +59,14 @@ router.delete('/users/:id', admin, async (ctx) => {
     return
   }
 
-  // 检查用户是否存在
-  const user = await get('SELECT id, username FROM users WHERE id = ?', [userId])
-  if (!user) {
-    ctx.status = 404
-    ctx.body = { code: 404, message: '用户不存在' }
-    return
-  }
-
-  try {
-    // 开启事务
-    await new Promise((resolve, reject) => {
-      db.run('BEGIN', (err) => err ? reject(err) : resolve())
-    })
-
-    // ========== 第一步：删除点赞/共鸣关联记录 ==========
-    // 1. 信件共鸣：用户点的 + 用户信件收到的
-    await run(`
-      DELETE FROM letter_likes
-      WHERE user_id = ?
-         OR letter_id IN (SELECT id FROM letters WHERE user_id = ?)
-    `, [userId, userId])
-
-    // 2. 胶囊点赞：用户点的 + 用户胶囊收到的
-    await run(`
-      DELETE FROM capsule_likes
-      WHERE user_id = ?
-         OR capsule_id IN (SELECT id FROM capsules WHERE user_id = ?)
-    `, [userId, userId])
-
-    // 3. 留言墙点赞：用户点的 + 用户留言收到的
-    await run(`
-      DELETE FROM wall_likes
-      WHERE user_id = ?
-         OR message_id IN (SELECT id FROM wall_messages WHERE user_id = ?)
-    `, [userId, userId])
-
-    // ========== 第二步：删除用户内容 ==========
-    // 4. 用户的信件
-    await run('DELETE FROM letters WHERE user_id = ?', [userId])
-
-    // 5. 用户的胶囊
-    await run('DELETE FROM capsules WHERE user_id = ?', [userId])
-
-    // 6. 用户的留言
-    await run('DELETE FROM wall_messages WHERE user_id = ?', [userId])
-
-    // 7. 用户的树洞消息
-    await run('DELETE FROM treehole_messages WHERE user_id = ?', [userId])
-
-    // 8. 用户的打卡记录
-    await run('DELETE FROM challenge_records WHERE user_id = ?', [userId])
-
-    // 9. 用户的句签收藏
-    await run('DELETE FROM quote_favorites WHERE user_id = ?', [userId])
-
-    // ========== 第三步：删除用户本身 ==========
+  const deleted = await transaction(async ({ get, run }) => {
+    if (!await get('SELECT id FROM users WHERE id = ?', [userId])) return false
+    await clearUserContent(run, userId)
     await run('DELETE FROM users WHERE id = ?', [userId])
-
-    // 提交事务
-    await new Promise((resolve, reject) => {
-      db.run('COMMIT', (err) => err ? reject(err) : resolve())
-    })
-
-    ctx.body = { code: 200, message: '删除成功' }
-  } catch (err) {
-    // 出错回滚
-    console.error('删除用户失败，事务回滚:', err)
-    try {
-      await new Promise((resolve) => {
-        db.run('ROLLBACK', () => resolve())
-      })
-    } catch (rollbackErr) {
-      console.error('事务回滚失败:', rollbackErr)
-    }
-    ctx.status = 500
-    ctx.body = { code: 500, message: '删除失败，请稍后重试' }
-  }
+    return true
+  })
+  if (!deleted) ctx.throw(404, '用户不存在')
+  ctx.body = { code: 200, message: '删除成功' }
 })
 
 // 获取统计数据（管理员）
@@ -171,7 +103,7 @@ router.get('/stats', admin, async (ctx) => {
   }
 })
 
-// 获取所有信件（管理员）
+// 获取可审核的公开信件（管理员）
 router.get('/letters', admin, async (ctx) => {
   const { page, size, offset } = validatePagination(ctx, { page: 1, size: 20, maxSize: 100 })
 
@@ -179,11 +111,12 @@ router.get('/letters', admin, async (ctx) => {
     SELECT l.*, u.username, u.nickname
     FROM letters l
     JOIN users u ON l.user_id = u.id
+    WHERE l.is_public = 1
     ORDER BY l.created_at DESC
     LIMIT ? OFFSET ?
   `, [size, offset])
 
-  const { total } = await get('SELECT COUNT(*) as total FROM letters')
+  const { total } = await get('SELECT COUNT(*) as total FROM letters WHERE is_public = 1')
 
   ctx.body = {
     code: 200,
@@ -196,9 +129,11 @@ router.delete('/letters/:id', admin, async (ctx) => {
   const id = validateId(ctx)
   if (!id) return
 
-  await transaction(async () => {
-    await run('DELETE FROM letters WHERE id = ?', [id])
+  await transaction(async ({ get, run }) => {
+    const letter = await get('SELECT id FROM letters WHERE id = ? AND is_public = 1', [id])
+    if (!letter) ctx.throw(404, '公开信件不存在')
     await run('DELETE FROM letter_likes WHERE letter_id = ?', [id])
+    await run('DELETE FROM letters WHERE id = ?', [id])
   })
   ctx.body = { code: 200, message: '删除成功' }
 })

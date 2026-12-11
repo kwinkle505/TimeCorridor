@@ -1,7 +1,8 @@
 const Router = require('koa-router')
-const { run, get, all } = require('../db')
+const { all, transaction } = require('../db')
 const { auth } = require('../middleware/auth')
 const { getLocalDateString } = require('../utils/validate')
+const { getChallengeProgress } = require('../services/challengeProgress')
 
 const router = new Router({ prefix: '/api/challenges' })
 
@@ -12,7 +13,7 @@ router.post('/', auth, async (ctx) => {
   const today = getLocalDateString()
   const recordContent = note || content || ''
 
-  if (!recordContent.trim()) {
+  if (typeof recordContent !== 'string' || !recordContent.trim()) {
     ctx.status = 400
     ctx.body = { code: 400, message: '打卡内容不能为空' }
     return
@@ -24,23 +25,25 @@ router.post('/', auth, async (ctx) => {
     return
   }
 
-  // 检查今天是否已打卡
-  const existing = await get(`
-    SELECT id FROM challenge_records WHERE user_id = ? AND date = ?
-  `, [ctx.state.user.id, today])
+  const userId = ctx.state.user.id
+  const result = await transaction(async ({ get, run, all }) => {
+    const existing = await get('SELECT id FROM challenge_records WHERE user_id = ? AND date = ?', [userId, today])
+    if (existing) ctx.throw(400, '今日已打卡')
+    const { lastID } = await run('INSERT INTO challenge_records (user_id, date, content) VALUES (?, ?, ?)', [userId, today, recordContent.trim()])
+    const rows = await all('SELECT date FROM challenge_records WHERE user_id = ?', [userId])
+    return { id: lastID, date: today, content: recordContent.trim(), progress: getChallengeProgress(rows, today) }
+  })
 
-  if (existing) {
-    ctx.status = 400
-    ctx.body = { code: 400, message: '今日已打卡' }
-    return
-  }
+  ctx.body = { code: 200, message: '打卡成功', data: result }
+})
 
-  const result = await run(`
-    INSERT INTO challenge_records (user_id, date, content)
-    VALUES (?, ?, ?)
-  `, [ctx.state.user.id, today, recordContent])
-
-  ctx.body = { code: 200, message: '打卡成功', data: { id: result.lastID, date: today, content: recordContent } }
+router.get('/overview', auth, async (ctx) => {
+  const records = await all(
+    'SELECT id, date, content FROM challenge_records WHERE user_id = ? ORDER BY date DESC, id DESC',
+    [ctx.state.user.id]
+  )
+  ctx.set('Cache-Control', 'no-store')
+  ctx.body = { code: 200, data: { records, progress: getChallengeProgress(records) } }
 })
 
 // 获取我的打卡记录

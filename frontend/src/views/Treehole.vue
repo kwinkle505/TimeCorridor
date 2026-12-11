@@ -15,7 +15,7 @@
       <div style="text-align:center;margin:8px 0">
         <el-button type="text" size="small" @click="pickHint">💡 不知道说什么？</el-button>
       </div>
-      <el-button type="primary" :disabled="!canSubmit" @click="handleSubmit" style="width:100%;border-radius:24px;padding:12px 0">🌿 丢进树洞</el-button>
+      <el-button type="primary" :loading="sending" :disabled="!canSubmit || loading || clearing" @click="handleSubmit" style="width:100%;border-radius:24px;padding:12px 0">🌿 丢进树洞</el-button>
     </div>
     <div v-else class="auth-tip-small">
       <i class="el-icon-lock" />
@@ -24,7 +24,7 @@
     </div>
 
     <!-- 对话区 -->
-    <div ref="chatBox" class="chat-area" v-if="messages.length > 0">
+    <div ref="chatBox" class="chat-area" v-if="currentUser && messages.length > 0">
       <div v-for="msg in messages" :key="msg.id" class="chat-msg" :class="msg.type">
         <!-- 用户消息 -->
         <template v-if="msg.type === 'user'">
@@ -38,15 +38,15 @@
           <div class="ai-avatar">🤖</div>
           <div class="bubble ai-bubble">
             <p>{{ msg.content }}</p>
-            <div v-if="msg.song" class="song-tip">🎵 {{ msg.song.name }} - {{ msg.song.artist }}：{{ msg.song.reason }}</div>
+            <div v-if="msg.song" class="song-tip">🎵 {{ msg.song.name }}<span v-if="msg.song.artist"> - {{ msg.song.artist }}</span><span v-if="msg.song.reason"> · {{ msg.song.reason }}</span></div>
           </div>
         </template>
       </div>
     </div>
 
-    <div class="treehole-footer">
+    <div v-if="currentUser" class="treehole-footer">
       <span>树洞里已有 <strong>{{ userCount }}</strong> 个秘密</span>
-      <el-button v-if="currentUser" type="text" size="small" @click="clearHistory">清空历史</el-button>
+      <el-button v-if="currentUser" type="text" size="small" :disabled="sending || clearing || loading" @click="clearHistory">清空历史</el-button>
     </div>
   </div>
 </template>
@@ -74,15 +74,19 @@ export default {
     return {
       emotions: emotions,
       form: { content: '', emotion: '' },
+      sending: false,
+      clearing: false,
       placeholder: '今天发生了什么？一句话告诉我...'
     }
   },
   mounted() {
-    this.$store.dispatch('treehole/initData')
+    this.$store.dispatch('treehole/initData').catch(err => {
+      this.$message.error(err.message || '无法加载树洞历史')
+    })
   },
   computed: {
      ...mapGetters('auth', ['isLoggedIn']),
-     ...mapState('treehole', ['messages']),
+     ...mapState('treehole', ['messages', 'loading']),
      currentUser() { return this.isLoggedIn ? this.$store.state.auth.user : null },
      canSubmit: function() { return this.form.content.trim() && this.form.emotion },
     userCount: function() { return this.messages.filter(function(m) { return m.type === 'user' }).length }
@@ -93,24 +97,43 @@ export default {
     }
   },
   methods: {
-    handleSubmit: function() {
-      if (!this.canSubmit) return
-      var content = this.form.content.trim()
-      var emotion = this.form.emotion.replace(/^[^\u4e00-\u9fa5]+/, '')
-      this.$store.dispatch('treehole/saveMessage', { content: content, emotion: emotion })
-      this.form.content = ''
-      this.form.emotion = ''
-      this.placeholder = '今天发生了什么？一句话告诉我...'
+    async handleSubmit() {
+      if (!this.canSubmit || this.sending || this.clearing || this.loading) return
+      const { content, emotion } = this.form
+      this.sending = true
+      try {
+        await this.$store.dispatch('treehole/saveMessage', { content: content.trim(), emotion })
+        if (this.form.content === content && this.form.emotion === emotion) {
+          this.form = { content: '', emotion: '' }
+        }
+        this.placeholder = '今天发生了什么？一句话告诉我...'
+      } catch (err) {
+        this.$message.error(err.message || '发送失败，请重试')
+      } finally {
+        this.sending = false
+      }
     },
     pickHint: function() {
       this.placeholder = hints[Math.floor(Math.random() * hints.length)]
     },
-    clearHistory: function() {
-      this.$confirm('确定要清空所有对话记录吗？此操作不可恢复。', '提示', {
-        confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning'
-      }).then(function() {
-        this.$store.dispatch('treehole/clearMessages')
-      }.bind(this)).catch(function() {})
+    async clearHistory() {
+      if (this.sending || this.clearing || this.loading) return
+      try {
+        await this.$confirm('确定要清空所有对话记录吗？此操作不可恢复。', '提示', {
+          confirmButtonText: '清空', cancelButtonText: '取消', type: 'warning'
+        })
+      } catch {
+        return
+      }
+      this.clearing = true
+      try {
+        await this.$store.dispatch('treehole/clearMessages')
+        this.$message.success('树洞历史已清空')
+      } catch (err) {
+        this.$message.error(err.message || '清空失败，请重试')
+      } finally {
+        this.clearing = false
+      }
     },
     scrollBottom: function() {
       var box = this.$refs.chatBox
@@ -131,6 +154,12 @@ export default {
 .chat-msg { display: flex; margin-bottom: 16px; gap: 10px; animation: fadeIn 0.3s ease-out; }
 .chat-msg.user { justify-content: flex-end; }
 .bubble { max-width: 75%; padding: 12px 16px; border-radius: @border-radius-md; font-size: 14px; line-height: 1.6; }
+.bubble p { overflow-wrap: anywhere; }
+@media (max-width: @screen-sm) {
+  .treehole-page .input-area { padding: 14px; }
+  .treehole-page .chat-area { padding: 8px; max-height: min(480px, 52dvh); }
+  .treehole-page .bubble { max-width: 86%; padding: 9px 12px; }
+}
 .user-bubble { background: @accent-color; color: #fff; border-bottom-right-radius: 4px; }
 .ai-bubble { background: @card-bg; color: @text-color; border-bottom-left-radius: 4px; box-shadow: @shadow-card; }
 .ai-avatar { width: 36px; height: 36px; border-radius: 50%; background: @bg-color; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }

@@ -178,8 +178,7 @@ async function callSingleAPI(prompt, url, key, model, name) {
 
   console.log('[AI] ' + name + ' 响应状态:', response.status)
   if (!response.ok) {
-    const text = await response.text().catch(() => '')
-    throw new Error(name + ' 请求失败: ' + response.status + ' ' + text.substring(0, 200))
+    throw new Error(name + ' 请求失败，HTTP ' + response.status)
   }
 
   const data = await response.json()
@@ -187,7 +186,6 @@ async function callSingleAPI(prompt, url, key, model, name) {
     ? data.choices[0].message.content.trim()
     : null
 
-  console.log('[AI] ' + name + ' 返回内容:', reply ? reply.substring(0, 100) + '...' : '空')
   return reply
 }
 

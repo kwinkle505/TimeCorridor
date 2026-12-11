@@ -1051,6 +1051,14 @@ function getMatchedKeywords(content) {
 }
 
 // ==================== 8. 主生成函数 ====================
+export function getFutureDate() {
+  const date = new Date()
+  const year = date.getFullYear() + 10
+  const month = date.getMonth()
+  const day = Math.min(date.getDate(), new Date(year, month + 1, 0).getDate())
+  return year + '年' + (month + 1) + '月' + day + '日'
+}
+
 export function generateReply(content, recipient, moods, types) {
   // 语气分析
   var tone = analyzeTone(content)
@@ -1091,7 +1099,7 @@ export function generateReply(content, recipient, moods, types) {
   if (tone.length === 'short') {
     parts.push(pickRandom(moodStyle.closers))
     parts.push('')
-    parts.push('—— ' + signer + '，于2036年7月10日')
+    parts.push('—— ' + signer + '，于' + getFutureDate())
     return parts.join('\n')
   }
 
@@ -1123,7 +1131,7 @@ export function generateReply(content, recipient, moods, types) {
 
   // 落款
   parts.push('')
-  parts.push('—— ' + signer + '，于2036年7月10日')
+  parts.push('—— ' + signer + '，于' + getFutureDate())
 
   return parts.join('\n')
 }

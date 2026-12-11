@@ -1,5 +1,5 @@
 <template>
-  <div class="write-page">
+  <div class="write-page container">
     <h1 class="page-title">✉️ 写一封信</h1>
     <p class="page-subtitle">把此刻的心情寄给十年后</p>
 
@@ -12,52 +12,52 @@
 
     <template v-else>
       <LetterForm
-        v-if="!showLoading && !showReply"
+        v-show="!showLoading && !savedLetter"
         ref="letterForm"
         @submit="handleSubmit"
       />
 
-      <div v-if="showLoading" class="loading-section">
-        <div class="loading-box">
+      <div v-if="showLoading" class="loading-section" role="status" aria-live="polite">
+        <div class="loading-box card">
+          <i class="el-icon-loading" aria-hidden="true" />
           <p class="loading-text">{{ loadingText }}</p>
-          <el-progress :percentage="loadingProgress" :stroke-width="8" color="#D4926A" style="max-width:400px;margin:24px auto" :show-text="false" />
-          <div class="loading-dots"><span></span><span></span><span></span></div>
         </div>
       </div>
 
       <LetterReply
-        v-if="showReply && replyText"
+        v-if="savedLetter && replyText"
         :replyText="replyText"
+        :letter-id="savedLetter && savedLetter.id"
         @share="handleShare"
         @reset="handleReset"
       />
+      <div v-else-if="savedLetter && savedLetter.deliverOn" class="delivery-receipt card" role="status">
+        <h2>定时信已封存</h2>
+        <p>{{ savedLetter.deliverOn }} 投递到你的时光信箱。</p>
+        <div class="delivery-receipt-actions">
+          <router-link class="el-button el-button--primary" :to="{ name: 'Inbox', query: { letter: String(savedLetter.id) } }">查看投递安排</router-link>
+          <el-button @click="handleReset">再写一封</el-button>
+        </div>
+      </div>
     </template>
   </div>
 </template>
 
 <script>
 import { mapActions, mapGetters } from 'vuex'
-import { generateReply as generateTemplateReply, getGreeting, getSigner } from '@/utils/replyTemplates'
+import { generateReply as generateTemplateReply, getGreeting, getSigner, getFutureDate } from '@/utils/replyTemplates'
 import { letterApi, aiApi } from '@/api'
 import LetterForm from '@/components/letter/LetterForm.vue'
 import LetterReply from '@/components/letter/LetterReply.vue'
 
-const loadingTexts = [
-  '时光正在折叠...', '未来的你正在提笔...', '信号穿越了十年...',
-  '时空隧道已连接...', '时光邮差正在赶来...', '星辰正在见证这份约定...'
-]
-
 async function generateAIReply(content, recipient, moods, types) {
-  console.log('[AI] ========== 开始生成回信（后端API）==========')
   const greeting = getGreeting(recipient)
   const signer = getSigner(recipient)
-  console.log('[AI] 收信人:', recipient, '| 情绪:', moods, '| 类型:', types)
   let body = ''
   try {
     const res = await aiApi.generateReply({ content, recipient, moods, types })
     if (res && res.reply) {
       body = res.reply
-      console.log('[AI] 后端 API 调用成功，返回长度:', body.length)
     }
   } catch (err) {
     console.error('[AI] 后端 API 调用失败，将降级到模板引擎:', err.message)
@@ -80,14 +80,14 @@ async function generateAIReply(content, recipient, moods, types) {
   }
   while (lines.length > 0) {
     const last = lines[lines.length - 1].trim()
-    if (last === '' || /^[—–-]+.*(年|月|日|你|我|爸妈|朋友|爱人)/.test(last) || /2036/.test(last)) {
+    if (last === '' || /^[—–-]+.*(年|月|日|你|我|爸妈|朋友|爱人)/.test(last)) {
       lines.pop()
     } else {
       break
     }
   }
   const cleanBody = lines.join('\n').trim()
-  return greeting + '\n\n' + cleanBody + '\n\n—— ' + signer + '，于2036年7月10日'
+  return greeting + '\n\n' + cleanBody + '\n\n—— ' + signer + '，于' + getFutureDate()
 }
 
 export default {
@@ -96,91 +96,67 @@ export default {
   data() {
     return {
       showLoading: false,
-      showReply: false,
-      loadingProgress: 0,
       loadingText: '',
       replyText: '',
-      currentFormData: null,
-      timers: []
+      savedLetter: null,
+      sharing: false
     }
   },
   computed: {
     ...mapGetters('auth', ['isLoggedIn']),
     currentUser() { return this.isLoggedIn ? this.$store.state.auth.user : null }
   },
-  beforeDestroy() { this.timers.forEach(t => clearInterval(t)) },
   methods: {
     ...mapActions('letter', ['saveLetter']),
 
     async handleSubmit(formData) {
-      this.currentFormData = formData
+      if (this.showLoading) return
       this.showLoading = true
-      this.loadingProgress = 0
-      this.loadingText = loadingTexts[Math.floor(Math.random() * loadingTexts.length)]
-
-      const duration = 3000 + Math.random() * 2000
-      const step = 100 / (duration / 50)
-      const progressTimer = setInterval(() => {
-        this.loadingProgress = Math.min(99, this.loadingProgress + step)
-      }, 50)
-      this.timers.push(progressTimer)
-
-      const textTimer = setInterval(() => {
-        this.loadingText = loadingTexts[Math.floor(Math.random() * loadingTexts.length)]
-      }, 800)
-      this.timers.push(textTimer)
-
-      await new Promise(resolve => setTimeout(resolve, duration))
-      clearInterval(progressTimer)
-      this.loadingProgress = 100
-
-      const reply = await generateAIReply(formData.content, formData.recipient, formData.moods, formData.types)
-      this.replyText = reply
-
-      var user = this.$store.state.auth.user
-      var authorName = user ? (user.nickname || user.username) : '匿名'
-      var saved = await this.saveLetter({
-        recipient: formData.recipient,
-        salutation: formData.salutation,
-        content: formData.content,
-        moods: formData.moods,
-        types: formData.types,
-        writeDate: formData.writeDate,
-        reply,
-        author: authorName,
-        isPublic: formData.isPublic || false,
-        createTime: new Date().toISOString()
-      })
-      if (saved && saved.id) {
-        formData._savedId = saved.id
+      this.loadingText = formData.deliverOn ? '正在封存信件…' : '正在生成回信…'
+      try {
+        const { content, recipient, moods, types } = formData
+        const reply = formData.deliverOn ? '' : await generateAIReply(content, recipient, moods, types)
+        this.loadingText = '正在保存信件…'
+        this.savedLetter = await this.saveLetter({ ...formData, reply })
+        if (!this.savedLetter) throw new Error('保存信件失败，请重试')
+        this.replyText = reply
+      } catch (err) {
+        this.$message.error(err.message || '保存信件失败，请重试')
+      } finally {
+        this.showLoading = false
       }
-
-      this.timers.forEach(t => clearInterval(t))
-      this.timers = []
-      await new Promise(resolve => setTimeout(resolve, 300))
-      this.showLoading = false
-      this.showReply = true
     },
 
     async handleShare() {
-      if (!this.currentFormData) return
-      var letterId = this.currentFormData._savedId
-      if (letterId) {
-        try {
-          await letterApi.updatePublic(letterId)
-        } catch (e) {
-          console.error('公开信件失败:', e)
-        }
+      const letter = this.savedLetter
+      if (!letter?.id || this.sharing) return
+      if (letter.isPublic) {
+        this.$message.info('这封信已在故事墙公开')
+        return
       }
-      this.$message.success('已分享到故事墙，谢谢你愿意分享温暖')
+      this.sharing = true
+      try {
+        try {
+          await this.$confirm('公开后，访客可以阅读原信和回信。确定公开吗？', '分享到故事墙', {
+            confirmButtonText: '公开信件', cancelButtonText: '取消', type: 'warning'
+          })
+        } catch {
+          return
+        }
+        await letterApi.updatePublic(letter.id)
+        letter.isPublic = true
+        this.$message.success('已分享到故事墙')
+      } catch (err) {
+        this.$message.error(err.message || '分享失败，请重试')
+      } finally {
+        this.sharing = false
+      }
     },
 
     handleReset() {
-      this.showReply = false
       this.showLoading = false
       this.replyText = ''
-      this.currentFormData = null
-      this.loadingProgress = 0
+      this.savedLetter = null
       if (this.$refs.letterForm && this.$refs.letterForm.resetForm) {
         this.$refs.letterForm.resetForm()
       }
@@ -190,18 +166,14 @@ export default {
 </script>
 
 <style lang="less" scoped>
-.write-page { padding: 48px 0 80px; }
-.loading-section { max-width: 500px; margin: 80px auto; }
-.loading-box { text-align: center; padding: 60px 40px; }
-.loading-text { font-size: 18px; color: @secondary-color; margin-bottom: 8px; }
-.loading-dots { display: flex; justify-content: center; gap: 8px; margin-top: 24px;
-  span { width: 8px; height: 8px; border-radius: 50%; background: @secondary-color; animation: dotBounce 1.4s ease-in-out infinite;
-    &:nth-child(2) { animation-delay: 0.2s; }
-    &:nth-child(3) { animation-delay: 0.4s; }
-  }
-}
-@keyframes dotBounce {
-  0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
-  40% { transform: scale(1); opacity: 1; }
-}
+.write-page { padding-block: 48px 80px; }
+.loading-section { max-width: 500px; margin: 32px auto; }
+.loading-box { text-align: center; padding: 40px 20px; }
+.loading-box > i { font-size: 23px; color: @accent-color; }
+.loading-text { font-size: 17px; margin-top: 10px; }
+.delivery-receipt { max-width: 570px; text-align: center; margin: 32px auto; }
+.delivery-receipt p { margin: 12px 0 18px; }
+.delivery-receipt-actions { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.delivery-receipt-actions .el-button { margin-left: 0; }
+@media (max-width: @screen-sm) { .write-page { padding-top: 30px; padding-bottom: 50px; } }
 </style>

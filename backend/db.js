@@ -1,11 +1,14 @@
 const sqlite3 = require('sqlite3').verbose()
 const path = require('path')
+const fs = require('node:fs')
+const { databasePath } = require('./config')
 
-const dbPath = path.join(__dirname, 'data.sqlite')
+const dbPath = databasePath()
+fs.mkdirSync(path.dirname(dbPath), { recursive: true })
 const db = new sqlite3.Database(dbPath)
+db.configure('busyTimeout', 5000)
 
-// Promisify helper
-function run(sql, params = []) {
+function runStatement(sql, params = []) {
   return new Promise((resolve, reject) => {
     db.run(sql, params, function(err) {
       if (err) reject(err)
@@ -14,7 +17,7 @@ function run(sql, params = []) {
   })
 }
 
-function get(sql, params = []) {
+function getRow(sql, params = []) {
   return new Promise((resolve, reject) => {
     db.get(sql, params, (err, row) => {
       if (err) reject(err)
@@ -23,7 +26,7 @@ function get(sql, params = []) {
   })
 }
 
-function all(sql, params = []) {
+function getRows(sql, params = []) {
   return new Promise((resolve, reject) => {
     db.all(sql, params, (err, rows) => {
       if (err) reject(err)
@@ -32,21 +35,35 @@ function all(sql, params = []) {
   })
 }
 
-// 事务辅助
-async function transaction(callback) {
-  await run('BEGIN')
-  try {
-    const result = await callback({ run, get, all })
-    await run('COMMIT')
-    return result
-  } catch (err) {
-    await run('ROLLBACK')
-    throw err
-  }
+// 整个事务独占连接，避免并发请求把语句插入别人的事务。
+let pending = Promise.resolve()
+function enqueue(operation) {
+  const result = pending.then(operation)
+  pending = result.catch(() => {})
+  return result
+}
+
+const run = (sql, params) => enqueue(() => runStatement(sql, params))
+const get = (sql, params) => enqueue(() => getRow(sql, params))
+const all = (sql, params) => enqueue(() => getRows(sql, params))
+
+function transaction(callback) {
+  return enqueue(async () => {
+    await runStatement('BEGIN IMMEDIATE')
+    try {
+      const result = await callback({ run: runStatement, get: getRow, all: getRows })
+      await runStatement('COMMIT')
+      return result
+    } catch (err) {
+      await runStatement('ROLLBACK')
+      throw err
+    }
+  })
 }
 
 // 初始化表
 async function initTables() {
+  await get('PRAGMA journal_mode = WAL')
   // 用户表
   await run(`
     CREATE TABLE IF NOT EXISTS users (
@@ -144,6 +161,40 @@ async function initTables() {
     )
   `)
 
+  await run(`
+    CREATE TABLE IF NOT EXISTS user_visit_days (
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      date TEXT NOT NULL,
+      PRIMARY KEY (user_id, date)
+    )
+  `)
+
+  await run(`
+    CREATE TABLE IF NOT EXISTS journal_entries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      entry_date TEXT NOT NULL,
+      mood TEXT NOT NULL,
+      content TEXT NOT NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE (user_id, entry_date)
+    )
+  `)
+
+  const letterColumns = new Set((await all('PRAGMA table_info(letters)')).map(column => column.name))
+  if (!letterColumns.has('deliver_on')) await run('ALTER TABLE letters ADD COLUMN deliver_on TEXT')
+  if (!letterColumns.has('read_at')) await run('ALTER TABLE letters ADD COLUMN read_at DATETIME')
+
+  await run(`
+    CREATE TABLE IF NOT EXISTS user_badges (
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      badge_id TEXT NOT NULL,
+      earned_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (user_id, badge_id)
+    )
+  `)
+
   // 给 users 表增加 gender 字段（兼容旧数据库）
   try {
     await run("ALTER TABLE users ADD COLUMN gender TEXT DEFAULT 'secret'")
@@ -207,6 +258,7 @@ async function initTables() {
   // ========== 索引 ==========
   const indexes = [
     'CREATE INDEX IF NOT EXISTS idx_letters_user_id ON letters(user_id)',
+    'CREATE INDEX IF NOT EXISTS idx_letters_delivery ON letters(user_id, deliver_on, read_at) WHERE deliver_on IS NOT NULL',
     'CREATE INDEX IF NOT EXISTS idx_letters_public ON letters(is_public)',
     'CREATE INDEX IF NOT EXISTS idx_capsules_user_id ON capsules(user_id)',
     'CREATE INDEX IF NOT EXISTS idx_capsules_public ON capsules(is_public)',
@@ -229,6 +281,6 @@ async function initTables() {
   console.log('数据库表初始化完成')
 }
 
-initTables().catch(console.error)
+const ready = initTables()
 
-module.exports = { db, run, get, all, transaction }
+module.exports = { db, run, get, all, transaction, ready }

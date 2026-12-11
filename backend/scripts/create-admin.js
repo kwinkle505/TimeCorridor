@@ -9,9 +9,10 @@
  *   ADMIN_USERNAME=admin ADMIN_PASSWORD=mypassword node scripts/create-admin.js
  */
 
-const path = require('path')
+const { loadEnv } = require('../config')
+loadEnv()
 const bcrypt = require('bcryptjs')
-const { run, get } = require('../db')
+const { run, get, ready } = require('../db')
 
 async function createAdmin() {
   // 从命令行参数或环境变量获取
@@ -41,6 +42,7 @@ async function createAdmin() {
   }
 
   // 检查是否已存在
+  await ready
   const existing = await get('SELECT id FROM users WHERE username = ?', [username])
   if (existing) {
     console.error(`错误: 用户 "${username}" 已存在`)

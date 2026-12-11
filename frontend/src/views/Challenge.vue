@@ -6,7 +6,10 @@
 
       <div class="challenge-header">
         <div class="today-info">{{ todayDate }}</div>
-        <div class="streak-info">🔥 连续打卡 <strong>{{ checkInDays }}</strong> 天</div>
+        <div v-if="progress" class="streak-info">
+          连续打卡 <strong>{{ progress.currentStreak }}</strong> 天
+          <span class="streak-best">最长 {{ progress.longestStreak }} 天</span>
+        </div>
       </div>
 
       <div class="challenge-card card">
@@ -14,12 +17,15 @@
         <h3 class="challenge-title">{{ todayTask.title }}</h3>
         <p class="challenge-desc">{{ todayTask.desc }}</p>
         <div v-if="currentUser">
+          <p v-if="error" class="challenge-error" role="alert">
+            {{ error }} <el-button type="text" @click="loadProgress">重试</el-button>
+          </p>
           <el-input
             v-if="!isCheckedIn"
             v-model="noteText"
             type="textarea"
             :rows="3"
-            :placeholder="notePlaceholder"
+            placeholder="写下今天的打卡内容…"
             class="note-input"
             maxlength="500"
             show-word-limit
@@ -31,7 +37,8 @@
           <el-button
             :type="isCheckedIn ? 'success' : 'primary'"
             size="large"
-            :disabled="isCheckedIn || !canCheckIn"
+            :disabled="isCheckedIn || !canCheckIn || loading || !progress"
+            :loading="submitting"
             @click="handleCheckIn"
             class="checkin-btn"
           >
@@ -45,13 +52,29 @@
         </div>
       </div>
 
-      <div class="calendar-section">
-        <h3 class="section-title">📅 本月打卡日历</h3>
+      <div v-if="progress" class="calendar-section">
+        <div class="calendar-toolbar">
+          <el-button size="small" icon="el-icon-arrow-left" aria-label="上个月" @click="changeMonth(-1)" />
+          <h3 class="section-title">{{ monthLabel }}打卡日历</h3>
+          <el-button size="small" icon="el-icon-arrow-right" aria-label="下个月" :disabled="isCurrentMonth" @click="changeMonth(1)" />
+        </div>
         <div class="calendar-grid">
-          <div v-for="day in calendarDays" :key="day.date" class="calendar-day" :class="{ checked: day.checked, today: day.isToday }">
-            <span class="day-number">{{ day.day }}</span>
-            <span v-if="day.checked" class="day-check">✓</span>
-          </div>
+          <span v-for="day in weekdays" :key="day" class="weekday">{{ day }}</span>
+          <template v-for="day in calendarDays">
+            <span v-if="!day.date" :key="day.key" />
+            <button v-else :key="day.date" type="button" class="calendar-day" :disabled="!day.record"
+              :class="{ checked: day.record, today: day.date === today, selected: day.date === selectedDate }"
+              :aria-label="day.date + (day.record ? '，查看打卡记录' : '，未打卡')"
+              :aria-pressed="day.record ? String(day.date === selectedDate) : null"
+              @click="selectedDate = day.date">
+              <span>{{ day.day }}</span>
+              <span v-if="day.record" class="day-check" aria-hidden="true">✓</span>
+            </button>
+          </template>
+        </div>
+        <div v-if="selectedRecord" class="calendar-note card" aria-live="polite">
+          <h4>{{ selectedRecord.date }} 打卡</h4>
+          <p>{{ selectedRecord.content }}</p>
         </div>
       </div>
 
@@ -66,12 +89,18 @@
 
 <script>
 import { mapState, mapActions, mapGetters } from 'vuex'
+import { formatDate } from '@/utils/helpers'
 
 export default {
   name: 'Challenge',
   data() {
     return {
       noteText: '',
+      submitting: false,
+      error: '',
+      displayedMonth: '',
+      selectedDate: '',
+      weekdays: ['日', '一', '二', '三', '四', '五', '六'],
       weekTasks: [
         { day: 1, icon: '💌', title: '写一句感谢自己的话', desc: '今天你最想感谢自己的一件事是什么？把它写下来。' },
         { day: 2, icon: '😊', title: '回忆一件今天让你笑的事', desc: '哪怕只是一个微笑的瞬间，也值得被记住。' },
@@ -84,60 +113,79 @@ export default {
     }
   },
   mounted() {
-    this.$store.dispatch('challenge/initData')
+    this.loadProgress()
+    window.addEventListener('focus', this.loadProgress)
+  },
+  beforeDestroy() {
+    window.removeEventListener('focus', this.loadProgress)
   },
   computed: {
     ...mapGetters('auth', ['isLoggedIn']),
-    ...mapState('challenge', ['records', 'checkInDays', 'lastCheckInDate']),
+    ...mapState('challenge', ['records', 'progress', 'loading']),
     currentUser() { return this.isLoggedIn ? this.$store.state.auth.user : null },
-    todayDate() {
-      const now = new Date()
-      return `${now.getFullYear()}年${now.getMonth()+1}月${now.getDate()}日`
-    },
+    today() { return this.progress?.today || formatDate(new Date(), 'YYYY-MM-DD') },
+    todayDate() { return formatDate(this.today + 'T00:00:00', 'YYYY年MM月DD日') },
+    canCheckIn() { return this.noteText.trim().length >= 5 },
+    isCheckedIn() { return !!this.progress?.checkedInToday },
+    todayNote() { return this.recordsByDate.get(this.today)?.content || '' },
+    selectedRecord() { return this.recordsByDate.get(this.selectedDate) },
+    month() { return this.displayedMonth || this.today.slice(0, 7) },
+    monthLabel() { return formatDate(this.month + '-01T00:00:00', 'YYYY年MM月') },
+    isCurrentMonth() { return this.month >= this.today.slice(0, 7) },
     todayTask() {
-      const day = new Date().getDay()
-      return this.weekTasks.find(t => t.day === day) || this.weekTasks[0]
+      const day = new Date(this.today + 'T00:00:00').getDay()
+      return this.weekTasks.find(task => task.day === day)
     },
-    notePlaceholder() {
-      return '写下你的' + this.todayTask.title.replace('写', '').replace('回忆', '回忆') + '...'
-    },
-    canCheckIn() {
-      return this.noteText.trim().length >= 5
-    },
-    isCheckedIn() {
-      if (!this.lastCheckInDate) return false
-      const last = new Date(this.lastCheckInDate)
-      const today = new Date()
-      return last.getFullYear() === today.getFullYear() && last.getMonth() === today.getMonth() && last.getDate() === today.getDate()
-    },
-    todayNote() {
-      if (!this.records || !this.records.length) return ''
-      const todayStr = `${new Date().getFullYear()}-${String(new Date().getMonth()+1).padStart(2,'0')}-${String(new Date().getDate()).padStart(2,'0')}`
-      const todayRecord = this.records.find(r => r.date === todayStr)
-      return todayRecord ? todayRecord.content : ''
+    recordsByDate() {
+      const dates = new Map()
+      for (const record of this.records) {
+        if (!dates.has(record.date)) dates.set(record.date, record)
+      }
+      return dates
     },
     calendarDays() {
-      const now = new Date()
-      const year = now.getFullYear()
-      const month = now.getMonth()
-      const daysInMonth = new Date(year, month + 1, 0).getDate()
-      const firstDay = new Date(year, month, 1).getDay()
-      const days = []
-      for (let i = 0; i < firstDay; i++) days.push({ date: '', day: '', checked: false, isToday: false })
-      for (let i = 1; i <= daysInMonth; i++) {
-        const dateStr = `${year}-${String(month+1).padStart(2,'0')}-${String(i).padStart(2,'0')}`
-        const checked = this.records.some(r => r.date === dateStr)
-        const isToday = i === now.getDate()
-        days.push({ date: dateStr, day: i, checked, isToday })
+      const first = new Date(this.month + '-01T00:00:00')
+      const count = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()
+      const days = Array.from({ length: first.getDay() }, (_, index) => ({ key: 'empty-' + index }))
+      for (let day = 1; day <= count; day++) {
+        const date = this.month + '-' + String(day).padStart(2, '0')
+        days.push({ date, day, record: this.recordsByDate.get(date) })
       }
       return days
     }
   },
   methods: {
-    ...mapActions('challenge', ['checkIn']),
+    ...mapActions('challenge', ['checkIn', 'initData']),
+    async loadProgress() {
+      if (this.loading || this.submitting) return
+      this.error = ''
+      try {
+        await this.initData()
+      } catch (err) {
+        this.error = err.message || '无法加载打卡记录'
+      }
+    },
+    changeMonth(delta) {
+      if (delta > 0 && this.isCurrentMonth) return
+      const month = new Date(this.month + '-01T00:00:00')
+      month.setMonth(month.getMonth() + delta)
+      this.displayedMonth = formatDate(month, 'YYYY-MM')
+      this.selectedDate = ''
+    },
     async handleCheckIn() {
-      await this.checkIn({ task: this.todayTask.title, note: this.noteText })
-      this.$message.success('打卡成功！继续保持')
+      if (this.submitting || this.loading || !this.progress || !this.canCheckIn || this.isCheckedIn) return
+      this.submitting = true
+      try {
+        const { today, currentStreak } = await this.checkIn(this.noteText.trim())
+        this.noteText = ''
+        this.selectedDate = today
+        this.displayedMonth = ''
+        this.$message.success(`打卡成功，已连续打卡 ${currentStreak} 天`)
+      } catch (err) {
+        this.$message.error(err.message || '打卡失败，请重试')
+      } finally {
+        this.submitting = false
+      }
     }
   }
 }
@@ -148,6 +196,8 @@ export default {
 .challenge-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 32px; flex-wrap: wrap; gap: 8px; }
 .today-info { font-size: 16px; color: @text-secondary; }
 .streak-info { font-size: 16px; color: @accent-color; strong { font-size: 24px; font-family: @font-family-en; } }
+.streak-best { color: @text-secondary; margin-left: 10px; font-size: 14px; }
+.challenge-error { color: @danger-color; }
 .challenge-card { max-width: 500px; margin: 0 auto 48px; text-align: center; padding: 48px 32px; }
 .challenge-icon { font-size: 56px; margin-bottom: 16px; }
 .challenge-title { font-size: 22px; font-weight: 600; margin-bottom: 12px; color: @primary-color; }
@@ -158,12 +208,18 @@ export default {
 .note-content { font-size: 15px; color: @text-color; line-height: 1.8; }
 .checkin-btn { padding: 14px 48px; font-size: 16px; border-radius: 28px; }
 .calendar-section { max-width: 600px; margin: 0 auto 48px; }
+.calendar-toolbar { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .section-title { font-size: 18px; text-align: center; margin-bottom: 20px; color: @primary-color; }
 .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
-.calendar-day { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; border-radius: @border-radius-sm; background: @card-bg; position: relative; font-size: 14px; color: @text-color; }
+.weekday { text-align: center; color: @text-secondary; padding-bottom: 5px; font-size: 13px; }
+.calendar-day { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; border-radius: @border-radius-sm; border: 1px solid transparent; background: @card-bg; position: relative; font-size: 14px; color: @text-color; }
+.calendar-day:enabled { cursor: pointer; }
+.calendar-day.selected { outline: 2px solid @accent-color; outline-offset: 2px; }
 .calendar-day.checked { background: @success-color; color: #fff; }
 .calendar-day.today { border: 2px solid @accent-color; }
 .day-check { position: absolute; bottom: 2px; right: 2px; font-size: 10px; }
 .badges-entry { text-align: center; }
+.calendar-note { margin-top: 16px; padding: 16px; }
+.calendar-note p { margin-top: 8px; overflow-wrap: anywhere; white-space: pre-wrap; }
 @media (max-width: @screen-sm) { .challenge-header { flex-direction: column; text-align: center; } }
 </style>

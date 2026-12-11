@@ -94,7 +94,7 @@
           </el-tab-pane>
 
           <!-- 信件管理 -->
-          <el-tab-pane label="信件管理" name="letters">
+          <el-tab-pane label="公开信件管理" name="letters">
             <div class="tab-header">
               <el-button type="primary" icon="el-icon-refresh" @click="loadLetters">刷新</el-button>
             </div>
@@ -148,8 +148,19 @@
 <script>
 import { mapGetters } from 'vuex'
 import { adminApi } from '@/api'
+import Vue from 'vue'
+import Table from 'element-ui/lib/table'
+import TableColumn from 'element-ui/lib/table-column'
+import Loading from 'element-ui/lib/loading'
+import 'element-ui/lib/theme-chalk/table.css'
+import 'element-ui/lib/theme-chalk/table-column.css'
+import 'element-ui/lib/theme-chalk/tooltip.css'
+import 'element-ui/lib/theme-chalk/loading.css'
+
+Vue.use(Loading.directive)
 
 export default {
+  components: { ElTable: Table, ElTableColumn: TableColumn },
   name: 'AdminPage',
   data() {
     return {
