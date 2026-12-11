@@ -9,8 +9,13 @@ fs.mkdirSync(path.dirname(dbPath), { recursive: true })
 const db = new DatabaseSync(dbPath, { enableForeignKeyConstraints: false })
 db.exec('PRAGMA busy_timeout = 5000')
 
+function bindingValue(value) {
+  return typeof value === 'boolean' ? Number(value) : value ?? null
+}
+
 function bindings(params) {
-  return params.map(value => typeof value === 'boolean' ? Number(value) : value ?? null)
+  if (Array.isArray(params)) return params.map(bindingValue)
+  return [Object.fromEntries(Object.entries(params).map(([name, value]) => [name, bindingValue(value)]))]
 }
 
 function runStatement(sql, params = []) {
