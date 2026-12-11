@@ -2,7 +2,6 @@
  * 胶囊模块 (capsule)
  * 管理用户的时间胶囊，通过后端 API 操作
  */
-import Vue from 'vue'
 import { capsuleApi } from '@/api'
 import { capsuleDate } from '@/utils/capsules'
 
@@ -45,7 +44,7 @@ const mutations = {
   },
   UPDATE_PUBLIC_LIKE(state, { id, likes, liked }) {
     const index = state.publicCapsules.findIndex(item => item.id === id)
-    if (index !== -1) Vue.set(state.publicCapsules, index, { ...state.publicCapsules[index], likes, _liked: liked })
+    if (index !== -1) state.publicCapsules[index] = { ...state.publicCapsules[index], likes, _liked: liked }
   },
   ADD_CAPSULE(state, capsule) {
     state.capsules.unshift(capsule)
@@ -53,7 +52,7 @@ const mutations = {
   UPDATE_CAPSULE(state, updatedCapsule) {
     const index = state.capsules.findIndex(item => item.id == updatedCapsule.id)
     if (index !== -1) {
-      Vue.set(state.capsules, index, { ...state.capsules[index], ...updatedCapsule })
+      state.capsules[index] = { ...state.capsules[index], ...updatedCapsule }
     }
   },
   DELETE_CAPSULE(state, id) {

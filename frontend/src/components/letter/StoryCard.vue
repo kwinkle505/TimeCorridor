@@ -12,7 +12,7 @@
         <el-tag
           v-for="mood in letter.moods"
           :key="mood"
-          size="mini"
+          size="small"
           effect="plain"
           class="mood-tag"
         >
@@ -50,26 +50,24 @@
     <!-- 卡片底部：共鸣数 + 操作按钮 -->
     <div class="card-footer">
       <div class="resonate-section">
-        <el-button
-          type="text"
+        <el-button link
           size="small"
           class="resonate-btn"
           :class="{ 'is-resonated': letter._resonated }"
           @click="handleResonate"
         >
-          <i :class="letter._resonated ? 'el-icon-star-on' : 'el-icon-star-off'" />
+          <AppIcon :name="letter._resonated ? 'el-icon-star-on' : 'el-icon-star-off'" />
           <span>共鸣 {{ letter.likes || 0 }}</span>
         </el-button>
       </div>
       <div class="actions">
-        <el-button
-          type="text"
+        <el-button link
           size="small"
           class="view-btn"
           @click="toggleExpand"
         >
           {{ isExpanded ? '收起' : '查看详情' }}
-          <i :class="isExpanded ? 'el-icon-arrow-up' : 'el-icon-arrow-down'" />
+          <AppIcon :name="isExpanded ? 'el-icon-arrow-up' : 'el-icon-arrow-down'" />
         </el-button>
       </div>
     </div>
@@ -280,7 +278,7 @@ export default {
   overflow: hidden;
 }
 
-.expand-enter,
+.expand-enter-from,
 .expand-leave-to {
   max-height: 0;
   opacity: 0;

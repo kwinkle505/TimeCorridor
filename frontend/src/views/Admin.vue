@@ -7,7 +7,7 @@
       <!-- 无权访问 -->
       <div v-if="!isAdmin" class="card no-permission">
         <div class="permission-icon">
-          <i class="el-icon-warning-outline"></i>
+          <AppIcon name="el-icon-warning-outline" />
         </div>
         <h2>无权访问</h2>
         <p>您不是管理员，无法访问此页面。</p>
@@ -27,7 +27,7 @@
               </div>
             </div>
             <div v-else class="loading-placeholder">
-              <i class="el-icon-loading"></i> 加载中...
+              <AppIcon name="el-icon-loading" /> 加载中...
             </div>
           </el-tab-pane>
 
@@ -41,7 +41,7 @@
                 clearable
                 style="width: 260px;"
                 @clear="loadUsers"
-                @keyup.enter.native="loadUsers"
+                @keyup.enter="loadUsers"
               />
               <el-button type="primary" icon="el-icon-refresh" @click="loadUsers">刷新</el-button>
             </div>
@@ -50,28 +50,26 @@
               <el-table-column prop="username" label="用户名" width="140" />
               <el-table-column prop="nickname" label="昵称" width="140" />
               <el-table-column prop="role" label="角色" width="120">
-                <template slot-scope="{ row }">
+                <template #default="{ row }">
                   <el-tag :type="row.role === 'admin' ? 'danger' : 'info'" size="small">
                     {{ row.role === 'admin' ? '管理员' : '普通用户' }}
                   </el-tag>
                 </template>
               </el-table-column>
               <el-table-column prop="created_at" label="注册时间" width="180">
-                <template slot-scope="{ row }">
+                <template #default="{ row }">
                   {{ formatDate(row.created_at) }}
                 </template>
               </el-table-column>
               <el-table-column label="操作" min-width="180">
-                <template slot-scope="{ row }">
-                  <el-button
-                    type="text"
+                <template #default="{ row }">
+                  <el-button link
                     size="small"
                     @click="toggleRole(row)"
                   >
                     {{ row.role === 'admin' ? '设为普通用户' : '设为管理员' }}
                   </el-button>
-                  <el-button
-                    type="text"
+                  <el-button link
                     size="small"
                     style="color: #e07070;"
                     @click="deleteUser(row)"
@@ -87,7 +85,7 @@
                 layout="prev, pager, next"
                 :total="userTotal"
                 :page-size="userPageSize"
-                :current-page.sync="userPage"
+                v-model:current-page="userPage"
                 @current-change="loadUsers"
               />
             </div>
@@ -104,21 +102,20 @@
               <el-table-column prop="nickname" label="昵称" width="120" />
               <el-table-column prop="recipient" label="收信人" min-width="120" show-overflow-tooltip />
               <el-table-column prop="is_public" label="公开" width="80">
-                <template slot-scope="{ row }">
-                  <el-tag :type="row.is_public ? 'success' : 'info'" size="mini">
+                <template #default="{ row }">
+                  <el-tag :type="row.is_public ? 'success' : 'info'" size="small">
                     {{ row.is_public ? '是' : '否' }}
                   </el-tag>
                 </template>
               </el-table-column>
               <el-table-column prop="created_at" label="创建时间" width="180">
-                <template slot-scope="{ row }">
+                <template #default="{ row }">
                   {{ formatDate(row.created_at) }}
                 </template>
               </el-table-column>
               <el-table-column label="操作" width="100">
-                <template slot-scope="{ row }">
-                  <el-button
-                    type="text"
+                <template #default="{ row }">
+                  <el-button link
                     size="small"
                     style="color: #e07070;"
                     @click="deleteLetter(row)"
@@ -134,7 +131,7 @@
                 layout="prev, pager, next"
                 :total="letterTotal"
                 :page-size="letterPageSize"
-                :current-page.sync="letterPage"
+                v-model:current-page="letterPage"
                 @current-change="loadLetters"
               />
             </div>
@@ -148,19 +145,8 @@
 <script>
 import { mapGetters } from 'vuex'
 import { adminApi } from '@/api'
-import Vue from 'vue'
-import Table from 'element-ui/lib/table'
-import TableColumn from 'element-ui/lib/table-column'
-import Loading from 'element-ui/lib/loading'
-import 'element-ui/lib/theme-chalk/table.css'
-import 'element-ui/lib/theme-chalk/table-column.css'
-import 'element-ui/lib/theme-chalk/tooltip.css'
-import 'element-ui/lib/theme-chalk/loading.css'
-
-Vue.use(Loading.directive)
 
 export default {
-  components: { ElTable: Table, ElTableColumn: TableColumn },
   name: 'AdminPage',
   data() {
     return {
@@ -322,7 +308,6 @@ export default {
 </script>
 
 <style lang="less" scoped>
-@import '~@/assets/styles/variables.less';
 
 .admin-page {
   padding-bottom: @spacing-48;
@@ -372,7 +357,7 @@ export default {
   border-radius: @radius-md;
   overflow: hidden;
 
-  /deep/ .el-tabs__header {
+  :deep(.el-tabs__header) {
     background: @gradient-warm;
 
     .el-tabs__item {

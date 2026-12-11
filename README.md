@@ -2,7 +2,7 @@
 
 > 用时间治愈时间 —— 一个温暖的情感治愈平台
 
-「时空回廊」是一个全栈情感治愈 Web 应用，基于 Vue 2 + Node.js + SQLite 构建。你可以在这里给未来的自己写信、封存时光胶囊、在树洞中倾诉情绪、在故事墙里感受陌生人的温暖。
+「时空回廊」是一个全栈情感治愈 Web 应用，基于 Vue 3 + Node.js + SQLite 构建。你可以在这里给未来的自己写信、封存时光胶囊、在树洞中倾诉情绪、在故事墙里感受陌生人的温暖。
 
 ---
 
@@ -92,11 +92,11 @@
 
 | 层级 | 技术 |
 |------|------|
-| 前端 | Vue 2.7 + Vuex + Vue Router + Element UI + Less |
+| 前端 | Vue 3 + Vuex 4 + Vue Router 5 + Element Plus + Less |
 | 后端 | Koa 2 + Koa Router + JWT + bcryptjs |
 | 数据库 | SQLite3 |
 | AI 能力 | DeepSeek / SiliconFlow API |
-| 构建工具 | Vue CLI |
+| 构建工具 | Vite |
 
 ---
 
@@ -115,8 +115,8 @@ TimeCorridor/
 │   │   ├── utils/        # 工具函数
 │   │   └── views/        # 页面
 │   ├── package.json
-│   ├── babel.config.js
-│   └── vue.config.js
+│   ├── index.html
+│   └── vite.config.mjs
 │
 ├── backend/              # 后端 Node.js 项目
 │   ├── routes/           # API 路由
@@ -145,7 +145,7 @@ TimeCorridor/
 - Node.js 22.13 或更新的 LTS 版本，推荐 Node.js 24。后端使用 Node 自带的 SQLite 接口
 - npm
 
-生产启动、SQLite 快照备份、恢复验证与 Vue 3 迁移计划见 [部署文档](docs/deploy.md)。
+生产启动、SQLite 快照备份与恢复验证见 [部署文档](docs/deploy.md)。
 
 ### 安装 & 运行
 
@@ -159,13 +159,8 @@ cd TimeCorridor
 #### 2. 安装依赖
 
 ```bash
-# 前端依赖
-cd frontend
-npm install
-
-# 后端依赖
-cd ../backend
-npm install
+npm --prefix frontend ci
+npm --prefix backend ci
 ```
 
 #### 3. 配置环境变量
@@ -179,7 +174,7 @@ cp .env.example .env
 
 | 变量 | 说明 | 必填 |
 |------|------|------|
-| `PORT` | 后端端口，默认 3001。更改后需同步设置前端开发环境的 `VUE_APP_API_PROXY_TARGET` | 否 |
+| `PORT` | 后端端口，默认 3001。更改后需同步设置前端开发环境的 `VITE_API_PROXY_TARGET` | 否 |
 | `JWT_SECRET` | JWT 签名密钥，生产模式要求至少 32 字节 | 是 |
 | `DEEPSEEK_API_KEY` | DeepSeek API Key | 否 |
 | `SILICONFLOW_API_KEY` | SiliconFlow API Key（备用） | 否 |

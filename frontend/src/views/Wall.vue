@@ -12,8 +12,8 @@
             <div class="random-content">{{ randomMessage.content }}</div>
             <div class="random-type">{{ typeLabels[randomMessage.type] || randomMessage.type }}</div>
             <div class="random-actions">
-              <el-button type="text" @click="handleLike(randomMessage.id)">👍 {{ randomMessage.likes || 0 }}</el-button>
-              <el-button type="text" @click="refreshRandom">🔄 换一条</el-button>
+              <el-button link @click="handleLike(randomMessage.id)">👍 {{ randomMessage.likes || 0 }}</el-button>
+              <el-button link @click="refreshRandom">🔄 换一条</el-button>
             </div>
           </div>
         </div>
@@ -30,9 +30,9 @@
             <el-button type="primary" @click="publishMessage" :loading="publishing" :disabled="!newMessage.trim() || remaining === 0">发布留言</el-button>
           </div>
           <div v-else class="auth-tip-small">
-            <i class="el-icon-lock" />
+            <AppIcon name="el-icon-lock" />
             <span>登录后可以发布留言</span>
-            <el-button type="text" @click="$router.push('/login')">去登录</el-button>
+            <el-button link @click="$router.push('/login')">去登录</el-button>
           </div>
         </div>
       </div>

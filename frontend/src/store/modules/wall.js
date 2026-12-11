@@ -2,7 +2,6 @@
  * 留言墙模块 (wall)
  * 管理用户在留言墙的留言及点赞，通过后端 API 操作
  */
-import Vue from 'vue'
 import { wallApi } from '@/api'
 
 const state = {
@@ -35,7 +34,7 @@ const mutations = {
   UPDATE_MESSAGE(state, updatedMessage) {
     const index = state.messages.findIndex(item => item.id == updatedMessage.id)
     if (index !== -1) {
-      Vue.set(state.messages, index, { ...state.messages[index], ...updatedMessage })
+      state.messages[index] = { ...state.messages[index], ...updatedMessage }
     }
   },
   SET_LOADING(state, loading) {

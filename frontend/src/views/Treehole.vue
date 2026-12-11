@@ -4,7 +4,7 @@
     <p class="page-subtitle">说出你此刻的心情，收到一句温柔的回应</p>
 
     <div v-if="currentUser" class="input-area card">
-      <el-input v-model="form.content" :placeholder="placeholder" maxlength="50" show-word-limit @keyup.enter.native="handleSubmit" />
+      <el-input v-model="form.content" :placeholder="placeholder" maxlength="50" show-word-limit @keyup.enter="handleSubmit" />
       <div class="emotion-bar">
         <span v-for="e in emotions" :key="e.label"
           class="emotion-btn" :class="{ active: form.emotion === e.label }"
@@ -13,14 +13,14 @@
         </span>
       </div>
       <div style="text-align:center;margin:8px 0">
-        <el-button type="text" size="small" @click="pickHint">💡 不知道说什么？</el-button>
+        <el-button link size="small" @click="pickHint">💡 不知道说什么？</el-button>
       </div>
       <el-button type="primary" :loading="sending" :disabled="!canSubmit || loading || clearing" @click="handleSubmit" style="width:100%;border-radius:24px;padding:12px 0">🌿 丢进树洞</el-button>
     </div>
     <div v-else class="auth-tip-small">
-      <i class="el-icon-lock" />
+      <AppIcon name="el-icon-lock" />
       <span>登录后可以倾诉你的心事</span>
-      <el-button type="text" @click="$router.push('/login')">去登录</el-button>
+      <el-button link @click="$router.push('/login')">去登录</el-button>
     </div>
 
     <!-- 对话区 -->
@@ -46,7 +46,7 @@
 
     <div v-if="currentUser" class="treehole-footer">
       <span>树洞里已有 <strong>{{ userCount }}</strong> 个秘密</span>
-      <el-button v-if="currentUser" type="text" size="small" :disabled="sending || clearing || loading" @click="clearHistory">清空历史</el-button>
+      <el-button v-if="currentUser" link size="small" :disabled="sending || clearing || loading" @click="clearHistory">清空历史</el-button>
     </div>
   </div>
 </template>

@@ -7,7 +7,7 @@
     </div>
 
     <div v-if="!currentUser" class="auth-tip">
-      <i class="el-icon-lock" style="font-size:48px;color:#D4926A" />
+      <AppIcon name="el-icon-lock" style="font-size:48px;color:#D4926A" />
       <h2>需要登录</h2>
       <p>登录后可以封存属于自己的时光胶囊</p>
       <el-button type="primary" @click="$router.push('/login')">去登录</el-button>
@@ -44,7 +44,7 @@
                 <el-checkbox
                   v-for="(item, index) in itemTypes"
                   :key="index"
-                  :label="item.key"
+                  :value="item.key"
                   class="item-checkbox"
                 >
                   <span class="item-icon">{{ item.icon }}</span>
@@ -63,7 +63,7 @@
                     <span class="photo-remove" @click="form.photoPreview = ''; form.photoDesc = ''">✕</span>
                   </div>
                   <div v-else class="photo-placeholder" @click="$refs.photoInput.click()">
-                    <i class="el-icon-plus" style="font-size:28px;color:#999" />
+                    <AppIcon name="el-icon-plus" style="font-size:28px;color:#999" />
                     <span style="font-size:13px;color:#999;margin-top:8px">点击上传照片</span>
                   </div>
                   <input ref="photoInput" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp" style="display:none" @change="handlePhotoUpload" />
@@ -132,7 +132,7 @@
               v-model="form.openDate"
               type="date"
               placeholder="选择未来开启胶囊的日期"
-              :picker-options="datePickerOptions"
+              :disabled-date="isOpenDateDisabled"
               style="width: 100%"
             />
           </el-form-item>
@@ -155,7 +155,7 @@
               :loading="saving"
               @click="handleSubmit"
             >
-              <i class="el-icon-time"></i> 封存胶囊
+              <AppIcon name="el-icon-time" /> 封存胶囊
             </el-button>
           </el-form-item>
         </el-form>
@@ -163,17 +163,17 @@
 
       <!-- 胶囊封存凭证弹窗 -->
       <el-dialog
-        :visible.sync="certificateVisible"
+        v-model="certificateVisible"
         title="胶囊封存凭证"
         width="450px"
         :show-close="false"
         :close-on-click-modal="false"
-        custom-class="certificate-dialog"
+        class="certificate-dialog"
         center
       >
         <div class="certificate-content">
           <div class="certificate-icon">
-            <i class="el-icon-time"></i>
+            <AppIcon name="el-icon-time" />
           </div>
           <h3>"{{ submittedCapsule.name }}"</h3>
           <p class="certificate-desc">已成功封存入时光回廊</p>
@@ -200,12 +200,12 @@
           </div>
           <p class="open-date">开启日期：{{ formatDate(submittedCapsule.openDate) }}</p>
         </div>
-        <div slot="footer">
+        <template #footer>
           <el-button type="primary" @click="certificateVisible = false">确定</el-button>
-        </div>
+        </template>
       </el-dialog>
 
-      <el-dialog :visible.sync="contentVisible" :title="viewedCapsule ? viewedCapsule.name : ''" width="min(90vw, 520px)">
+      <el-dialog v-model="contentVisible" :title="viewedCapsule ? viewedCapsule.name : ''" width="min(90vw, 520px)">
         <div v-if="viewedCapsule">
           <div v-for="(item, index) in viewedCapsule.items" :key="index" class="capsule-detail-item">
             <img v-if="capsuleImage(item)" :src="capsuleImage(item)" :alt="item.content || '胶囊照片'" class="capsule-detail-photo" />
@@ -241,7 +241,7 @@
                 </span>
               </p>
               <p class="capsule-date">
-                <i class="el-icon-date"></i>
+                <AppIcon name="el-icon-date" />
                 开启日期：{{ formatDate(capsule.openDate) }}
               </p>
             </div>
@@ -255,11 +255,10 @@
                 :loading="opening"
                 @click="openCapsule(capsule)"
               >
-                <i class="el-icon-unlock"></i> 开启
+                <AppIcon name="el-icon-unlock" /> 开启
               </el-button>
               <el-button
-                v-else-if="capsule.isOpened"
-                type="text"
+                v-else-if="capsule.isOpened" link
                 size="small"
                 @click="viewCapsule(capsule)"
               >
@@ -274,7 +273,7 @@
 
         <!-- 空状态 -->
         <div v-else class="empty-capsules">
-          <i class="el-icon-time"></i>
+          <AppIcon name="el-icon-time" />
           <p>还没有封存任何胶囊</p>
           <p class="sub-text">把珍贵的记忆封存起来，等待未来开启</p>
         </div>
@@ -286,7 +285,6 @@
 <script>
 import { mapState, mapActions, mapGetters } from 'vuex';
 import { capsuleDate, capsuleImage } from '@/utils/capsules';
-import DatePicker from '@/plugins/datePicker';
 
 // 物品类型配置
 const itemTypes = [
@@ -298,7 +296,6 @@ const itemTypes = [
 ];
 
 export default {
-  components: { ElDatePicker: DatePicker },
   name: 'CapsulePage',
   data() {
     return {
@@ -356,24 +353,21 @@ export default {
   computed: {
      ...mapGetters('auth', ['isLoggedIn']),
      ...mapState('capsule', ['capsules']),
-     currentUser() { return this.isLoggedIn ? this.$store.state.auth.user : null },
-     datePickerOptions() {
-      return {
-        disabledDate: (date) => {
-          const today = new Date();
-          today.setHours(0, 0, 0, 0);
-          return date.getTime() < today.getTime();
-        }
-      };
-    }
+     currentUser() { return this.isLoggedIn ? this.$store.state.auth.user : null }
   },
-  beforeDestroy() {
+  beforeUnmount() {
     if (this.countdownTimer) {
       clearInterval(this.countdownTimer);
     }
   },
   methods: {
     ...mapActions('capsule', { saveCapsuleStore: 'saveCapsule', openCapsuleStore: 'openCapsule' }),
+
+    isOpenDateDisabled(date) {
+      const today = new Date()
+      today.setHours(0, 0, 0, 0)
+      return date < today
+    },
 
     // 提交表单
     handleSubmit() {
@@ -530,7 +524,7 @@ export default {
       var self = this;
       var reader = new FileReader();
       reader.onload = function(ev) {
-        self.$set(self.form, 'photoPreview', ev.target.result);
+        self.form.photoPreview = ev.target.result;
         self.form.photoDesc = file.name;
       };
       reader.onerror = () => this.$message.error('无法读取照片，请重新选择');
@@ -551,7 +545,7 @@ export default {
 .capsule-detail-item + .capsule-detail-item { margin-top: 16px; }
 .capsule-detail-photo { display: block; max-width: 100%; max-height: 360px; }
 @media (max-width: @screen-sm) {
-  .capsule-page ::v-deep .el-date-editor { width: 100%; max-width: 320px; }
+  .capsule-page :deep(.el-date-editor) { width: 100%; max-width: 320px; }
   .capsule-page .capsule-item { flex-wrap: wrap; gap: 8px 12px; padding: 14px; }
   .capsule-page .capsule-info { flex: 1 1 145px; overflow-wrap: anywhere; }
   .capsule-page .capsule-actions { margin-left: auto; }
@@ -614,7 +608,7 @@ export default {
     margin-right: 20px;
     margin-bottom: 10px;
 
-    /deep/ .el-checkbox__label {
+    :deep(.el-checkbox__label) {
       display: inline-flex;
       align-items: center;
       gap: 4px;

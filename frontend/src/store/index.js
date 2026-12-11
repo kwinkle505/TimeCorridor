@@ -3,8 +3,7 @@
  * 引入并注册业务模块
  */
 
-import Vue from 'vue'
-import Vuex from 'vuex'
+import { createStore } from 'vuex'
 
 // 导入各业务模块
 import auth from './modules/auth'
@@ -16,9 +15,7 @@ import challenge from './modules/challenge'
 import settings from './modules/settings'
 import stats from './modules/stats'
 
-Vue.use(Vuex)
-
-export default new Vuex.Store({
+export default createStore({
   modules: {
     auth,        // 认证模块（新增）
     letter,      // 信件模块

@@ -6,8 +6,8 @@
 
       <div class="filter-bar">
         <el-radio-group v-model="yearFilter" size="small" @change="changeYear">
-          <el-radio-button label="all">全部</el-radio-button>
-          <el-radio-button v-for="y in publicYears" :key="y" :label="y">{{ y }}</el-radio-button>
+          <el-radio-button value="all">全部</el-radio-button>
+          <el-radio-button v-for="y in publicYears" :key="y" :value="y">{{ y }}</el-radio-button>
         </el-radio-group>
       </div>
 
@@ -43,7 +43,7 @@
     </div>
 
     <!-- 详情弹窗 -->
-    <el-dialog :visible.sync="detailVisible" :title="currentCap ? currentCap.name : ''" width="500px">
+    <el-dialog v-model="detailVisible" :title="currentCap ? currentCap.name : ''" width="500px">
       <div v-if="currentCap" class="cap-detail">
         <p class="detail-seal">封存日期：{{ formatDate(currentCap.sealDate) }}</p>
         <p class="detail-open">开启日期：{{ formatDate(currentCap.openDate) }}</p>
@@ -127,8 +127,8 @@ export default {
       if (result.success) {
         // 同步更新弹窗中的 currentCap
         if (this.currentCap && this.currentCap.id == id) {
-          this.$set(this.currentCap, 'likes', result.likes)
-          this.$set(this.currentCap, '_liked', result.liked)
+          this.currentCap.likes = result.likes
+          this.currentCap._liked = result.liked
         }
         this.$message.success(result.liked ? '点赞成功' : '已取消点赞')
       } else {

@@ -124,7 +124,7 @@ export default {
 
   },
 
-  beforeDestroy() {
+  beforeUnmount() {
     this.clearFadeTimer()
     if (this.$refs.audioA) this.$refs.audioA.pause()
     if (this.$refs.audioB) this.$refs.audioB.pause()
@@ -299,7 +299,6 @@ export default {
 </script>
 
 <style lang="less" scoped>
-@import '~@/assets/styles/variables.less';
 
 .bgm-player {
   position: fixed;
@@ -408,12 +407,12 @@ export default {
 }
 
 .bgm-fade-enter-to,
-.bgm-fade-leave {
+.bgm-fade-leave-from {
   max-width: 260px;
   opacity: 1;
 }
 
-.bgm-fade-enter,
+.bgm-fade-enter-from,
 .bgm-fade-leave-to {
   max-width: 0;
   opacity: 0;
@@ -425,7 +424,7 @@ export default {
 }
 
 // 暗色模式适配
-#app.dark-mode {
+html.dark {
   .bgm-btn {
     background: @glass-bg-dark;
     border-color: @glass-border-dark;

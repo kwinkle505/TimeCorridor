@@ -1,9 +1,6 @@
-import Vue from 'vue'
-import VueRouter from 'vue-router'
+import { createRouter, createWebHistory } from 'vue-router'
 import store from '@/store'
 import { tokenStorage } from '@/api'
-
-Vue.use(VueRouter)
 
 const routes = [
   { path: '/login', name: 'Login', component: () => import('@/views/Login.vue'), meta: { title: '登录', hideHeader: true, guestOnly: true } },
@@ -23,19 +20,16 @@ const routes = [
   { path: '/profile', name: 'Profile', component: () => import('@/views/Profile.vue'), meta: { title: '我的足迹', requiresAuth: true } },
   { path: '/admin', name: 'Admin', component: () => import('@/views/Admin.vue'), meta: { title: '后台管理', requiresAuth: true, requiresAdmin: true } },
   { path: '/about', name: 'About', component: () => import('@/views/About.vue'), meta: { title: '关于我们' } },
-  { path: '*', name: 'NotFound', component: () => import('@/views/NotFound.vue') }
+  { path: '/:pathMatch(.*)*', name: 'NotFound', component: () => import('@/views/NotFound.vue') }
 ]
 
-const router = new VueRouter({
-  mode: 'history',
-  base: process.env.BASE_URL,
+const router = createRouter({
+  history: createWebHistory(import.meta.env.BASE_URL),
   routes,
-  scrollBehavior() { return { x: 0, y: 0 } }
+  scrollBehavior() { return { left: 0, top: 0 } }
 })
 
-router.beforeEach(async (to, from, next) => {
-  document.title = to.meta.title ? `${to.meta.title} · 时空回廊` : '时空回廊'
-
+router.beforeEach(to => {
   const token = tokenStorage.getToken()
 
   // 页面刷新后 Vuex 状态丢失，从 localStorage 恢复
@@ -48,20 +42,22 @@ router.beforeEach(async (to, from, next) => {
 
   // 已登录用户访问登录页 → 跳转首页
   if (to.meta.guestOnly && isLoggedIn) {
-    return next('/')
+    return '/'
   }
 
   // 需要登录但未登录 → 跳转登录页
   if (to.meta.requiresAuth && !isLoggedIn) {
-    return next({ path: '/login', query: { redirect: to.fullPath } })
+    return { path: '/login', query: { redirect: to.fullPath } }
   }
 
   // 需要管理员权限但不是管理员 → 跳转首页
   if (to.meta.requiresAdmin && user?.role !== 'admin') {
-    return next('/')
+    return '/'
   }
+})
 
-  next()
+router.afterEach((to, _from, failure) => {
+  if (!failure) document.title = to.meta.title ? `${to.meta.title} · 时空回廊` : '时空回廊'
 })
 
 export default router

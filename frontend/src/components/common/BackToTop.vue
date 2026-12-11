@@ -7,7 +7,7 @@
       aria-label="回到顶部"
       @click="scrollToTop"
     >
-      <i class="el-icon-arrow-up" />
+      <AppIcon name="el-icon-arrow-up" />
     </button>
   </transition>
 </template>
@@ -29,7 +29,7 @@ export default {
     this.handleScroll();
   },
 
-  beforeDestroy() {
+  beforeUnmount() {
     // 移除滚动监听
     window.removeEventListener('scroll', this.handleScroll);
   },
@@ -57,7 +57,6 @@ export default {
 </script>
 
 <style lang="less" scoped>
-@import '~@/assets/styles/variables.less';
 
 // 回到顶部按钮
 .back-to-top {
@@ -103,7 +102,7 @@ export default {
   transition: opacity 0.3s ease, transform 0.3s ease;
 }
 
-.fade-enter,
+.fade-enter-from,
 .fade-leave-to {
   opacity: 0;
   transform: translateY(20px);

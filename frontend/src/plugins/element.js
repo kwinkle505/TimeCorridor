@@ -1,69 +1,77 @@
-import Vue from 'vue'
-import Button from 'element-ui/lib/button'
-import Checkbox from 'element-ui/lib/checkbox'
-import CheckboxGroup from 'element-ui/lib/checkbox-group'
-import Collapse from 'element-ui/lib/collapse'
-import CollapseItem from 'element-ui/lib/collapse-item'
-import Dialog from 'element-ui/lib/dialog'
-import Dropdown from 'element-ui/lib/dropdown'
-import DropdownItem from 'element-ui/lib/dropdown-item'
-import DropdownMenu from 'element-ui/lib/dropdown-menu'
-import Form from 'element-ui/lib/form'
-import FormItem from 'element-ui/lib/form-item'
-import Input from 'element-ui/lib/input'
-import Option from 'element-ui/lib/option'
-import Pagination from 'element-ui/lib/pagination'
-import Progress from 'element-ui/lib/progress'
-import Radio from 'element-ui/lib/radio'
-import RadioButton from 'element-ui/lib/radio-button'
-import RadioGroup from 'element-ui/lib/radio-group'
-import Select from 'element-ui/lib/select'
-import Step from 'element-ui/lib/step'
-import Steps from 'element-ui/lib/steps'
-import Switch from 'element-ui/lib/switch'
-import Tabs from 'element-ui/lib/tabs'
-import TabPane from 'element-ui/lib/tab-pane'
-import Tag from 'element-ui/lib/tag'
-import Message from 'element-ui/lib/message'
-import MessageBox from 'element-ui/lib/message-box'
+import { h } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Camera, ChatDotRound,
+  CirclePlus, Close, CollectionTag, Calendar, Delete, DocumentCopy, Edit,
+  EditPen, Key, Loading, Lock, Menu, Message as MessageIcon, Microphone,
+  Moon, Notebook, Picture, Plus, Postcard, Reading, Refresh,
+  Right, Avatar, Search, Share, Star, StarFilled, Sunny,
+  Clock, Unlock, User, UserFilled, Warning
+} from '@element-plus/icons-vue'
+import 'element-plus/theme-chalk/dark/css-vars.css'
+import 'element-plus/es/components/message/style/css'
+import 'element-plus/es/components/message-box/style/css'
 
-import 'element-ui/lib/theme-chalk/base.css'
-import 'element-ui/lib/theme-chalk/button.css'
-import 'element-ui/lib/theme-chalk/checkbox.css'
-import 'element-ui/lib/theme-chalk/checkbox-group.css'
-import 'element-ui/lib/theme-chalk/collapse.css'
-import 'element-ui/lib/theme-chalk/collapse-item.css'
-import 'element-ui/lib/theme-chalk/dialog.css'
-import 'element-ui/lib/theme-chalk/dropdown.css'
-import 'element-ui/lib/theme-chalk/dropdown-item.css'
-import 'element-ui/lib/theme-chalk/dropdown-menu.css'
-import 'element-ui/lib/theme-chalk/form.css'
-import 'element-ui/lib/theme-chalk/form-item.css'
-import 'element-ui/lib/theme-chalk/input.css'
-import 'element-ui/lib/theme-chalk/option.css'
-import 'element-ui/lib/theme-chalk/pagination.css'
-import 'element-ui/lib/theme-chalk/progress.css'
-import 'element-ui/lib/theme-chalk/radio.css'
-import 'element-ui/lib/theme-chalk/radio-button.css'
-import 'element-ui/lib/theme-chalk/radio-group.css'
-import 'element-ui/lib/theme-chalk/select.css'
-import 'element-ui/lib/theme-chalk/step.css'
-import 'element-ui/lib/theme-chalk/steps.css'
-import 'element-ui/lib/theme-chalk/switch.css'
-import 'element-ui/lib/theme-chalk/tabs.css'
-import 'element-ui/lib/theme-chalk/tab-pane.css'
-import 'element-ui/lib/theme-chalk/tag.css'
-import 'element-ui/lib/theme-chalk/message.css'
-import 'element-ui/lib/theme-chalk/message-box.css'
+const icons = {
+  'el-icon-arrow-down': ArrowDown,
+  'el-icon-arrow-left': ArrowLeft,
+  'el-icon-arrow-right': ArrowRight,
+  'el-icon-arrow-up': ArrowUp,
+  'el-icon-box': Box,
+  'el-icon-camera': Camera,
+  'el-icon-chat-dot-round': ChatDotRound,
+  'el-icon-circle-plus': CirclePlus,
+  'el-icon-close': Close,
+  'el-icon-collection-tag': CollectionTag,
+  'el-icon-date': Calendar,
+  'el-icon-delete': Delete,
+  'el-icon-document-copy': DocumentCopy,
+  'el-icon-edit': Edit,
+  'el-icon-edit-outline': EditPen,
+  'el-icon-key': Key,
+  'el-icon-loading': Loading,
+  'el-icon-lock': Lock,
+  'el-icon-menu': Menu,
+  'el-icon-message': MessageIcon,
+  'el-icon-microphone': Microphone,
+  'el-icon-moon': Moon,
+  'el-icon-notebook-2': Notebook,
+  'el-icon-picture-outline': Picture,
+  'el-icon-plus': Plus,
+  'el-icon-postcard': Postcard,
+  'el-icon-reading': Reading,
+  'el-icon-refresh': Refresh,
+  'el-icon-right': Right,
+  'el-icon-s-custom': Avatar,
+  'el-icon-search': Search,
+  'el-icon-share': Share,
+  'el-icon-star-off': Star,
+  'el-icon-star-on': StarFilled,
+  'el-icon-sunny': Sunny,
+  'el-icon-time': Clock,
+  'el-icon-unlock': Unlock,
+  'el-icon-user': User,
+  'el-icon-user-solid': UserFilled,
+  'el-icon-warning-outline': Warning
+}
 
-const components = [
-  Button, Checkbox, CheckboxGroup, Collapse, CollapseItem, Dialog, Dropdown, DropdownItem,
-  DropdownMenu, Form, FormItem, Input, Option, Pagination, Progress, Radio, RadioButton,
-  RadioGroup, Select, Step, Steps, Switch, Tabs, TabPane, Tag
-]
-components.forEach(component => Vue.use(component))
+export default {
+  install(app) {
+    app.use(ElMessage).use(ElMessageBox)
 
-Vue.prototype.$message = Message
-Vue.prototype.$alert = MessageBox.alert
-Vue.prototype.$confirm = MessageBox.confirm
-Vue.prototype.$prompt = MessageBox.prompt
+    for (const [name, component] of Object.entries(icons)) {
+      app.component(name, component)
+    }
+    app.component('AppIcon', {
+      props: { name: { type: String, required: true } },
+      render() {
+        const icon = icons[this.name]
+        if (!icon) return null
+        return h('i', {
+          class: ['app-icon', { 'is-spinning': this.name === 'el-icon-loading' }],
+          'aria-hidden': 'true'
+        }, [h(icon)])
+      }
+    })
+  }
+}

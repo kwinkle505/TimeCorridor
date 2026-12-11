@@ -21,7 +21,7 @@
         <el-button native-type="submit" icon="el-icon-search">搜索</el-button>
       </form>
       <p v-if="unreadDeliveries" class="delivery-notice" role="status">
-        {{ unreadDeliveries }} 封定时信已送达。 <el-button type="text" @click="showUnread">查看待读</el-button>
+        {{ unreadDeliveries }} 封定时信已送达。 <el-button link @click="showUnread">查看待读</el-button>
       </p>
 
       <p v-if="loading" class="inbox-status" role="status">正在加载信件…</p>
@@ -31,7 +31,7 @@
       </div>
       <div v-else-if="!letters.length" class="inbox-status card">
         <p>{{ appliedKeyword || visibility ? '没有符合条件的信件' : '信箱还是空的' }}</p>
-        <el-button v-if="appliedKeyword || visibility" type="text" @click="clearFilters">查看全部信件</el-button>
+        <el-button v-if="appliedKeyword || visibility" link @click="clearFilters">查看全部信件</el-button>
         <router-link v-else to="/write">写下第一封信</router-link>
       </div>
       <ul v-else class="letter-list" aria-label="我的信件">
@@ -39,7 +39,7 @@
           <router-link :to="letterLink(letter.id)" class="letter-entry">
             <div class="letter-entry-header">
               <strong>写给{{ letter.recipient || '未来' }}</strong>
-              <el-tag size="mini" :type="letter.locked ? 'warning' : (letter.is_public ? 'success' : 'info')">
+              <el-tag size="small" :type="letter.locked ? 'warning' : (letter.is_public ? 'success' : 'info')">
                 {{ letterStatus(letter) }}
               </el-tag>
             </div>
@@ -53,7 +53,7 @@
         <el-pagination :current-page="page" :page-size="pageSize" :total="total" :pager-count="5" layout="prev, pager, next" background @current-change="changePage" />
       </div>
 
-      <el-dialog :visible="Boolean(selectedId)" title="我的信件" width="min(94vw, 640px)" @close="closeLetter">
+      <el-dialog :model-value="Boolean(selectedId)" title="我的信件" width="min(94vw, 640px)" @close="closeLetter">
         <p v-if="detailLoading" role="status">正在打开信件…</p>
         <div v-else-if="detailError" role="alert">
           <p>{{ detailError }}</p>
@@ -127,7 +127,7 @@ export default {
     this.refreshDeliveries()
     window.addEventListener('focus', this.refreshInbox)
   },
-  beforeDestroy() {
+  beforeUnmount() {
     window.removeEventListener('focus', this.refreshInbox)
   },
   methods: {

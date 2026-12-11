@@ -12,7 +12,7 @@
       <el-button type="success" icon="el-icon-edit" @click="$emit('reset')">再写一封</el-button>
     </div>
     <router-link v-if="letterId" class="inbox-link" :to="{ name: 'Inbox', query: { letter: String(letterId) } }">
-      在我的信箱中查看 <i class="el-icon-right" aria-hidden="true" />
+      在我的信箱中查看 <AppIcon name="el-icon-right" />
     </router-link>
   </div>
 </template>

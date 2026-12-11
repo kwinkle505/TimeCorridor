@@ -2,7 +2,6 @@
  * 信件模块 (letter)
  * 管理用户写给未来自己的信件，通过后端 API 操作
  */
-import Vue from 'vue'
 import { letterApi } from '@/api'
 
 const state = {
@@ -49,7 +48,7 @@ const mutations = {
   UPDATE_LETTER(state, updatedLetter) {
     const index = state.letters.findIndex(item => item.id == updatedLetter.id)
     if (index !== -1) {
-      Vue.set(state.letters, index, { ...state.letters[index], ...updatedLetter })
+      state.letters[index] = { ...state.letters[index], ...updatedLetter }
     }
   },
   DELETE_LETTER(state, id) {
@@ -61,11 +60,11 @@ const mutations = {
     if (idx !== -1) {
       const letter = state.publicLetters[idx]
       const delta = liked ? 1 : -1
-      Vue.set(state.publicLetters, idx, {
+      state.publicLetters[idx] = {
         ...letter,
         likes: Math.max(0, (letter.likes || 0) + delta),
         _resonated: liked
-      })
+      }
     }
   },
   SET_LOADING(state, loading) {

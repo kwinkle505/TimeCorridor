@@ -2,8 +2,6 @@
  * 统计模块 (stats)
  * 管理用户的全局统计数据，用于展示成就面板和徽章判定
  */
-import Vue from 'vue'
-
 import storage from '@/utils/storage'
 import { initialStats } from '@/utils/mockData'
 import { isToday, formatDate } from '@/utils/helpers'
@@ -81,7 +79,7 @@ const mutations = {
    */
   UPDATE_STAT(state, { key, value }) {
     if (Object.prototype.hasOwnProperty.call(state.stats, key)) {
-      Vue.set(state.stats, key, value)
+      state.stats[key] = value
     }
   },
 
@@ -90,7 +88,7 @@ const mutations = {
    */
   INCREMENT_STAT(state, key) {
     if (Object.prototype.hasOwnProperty.call(state.stats, key)) {
-      Vue.set(state.stats, key, (state.stats[key] || 0) + 1)
+      state.stats[key] = (state.stats[key] || 0) + 1
     }
   },
 

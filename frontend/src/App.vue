@@ -1,32 +1,37 @@
 <template>
-  <div id="app" :class="{ 'dark-mode': darkMode }">
-    <a href="#main-content" class="skip-link">跳到主要内容</a>
-    <Header v-if="!$route.meta.hideHeader" />
-    <main id="main-content" class="main-content" tabindex="-1">
-      <transition name="page">
-        <router-view :key="$route.path" />
-      </transition>
-    </main>
-    <Footer v-if="!$route.meta.hideHeader" />
-    <BackToTop />
-    <BgmPlayer />
-  </div>
+  <el-config-provider :locale="locale">
+    <div class="app-shell" :class="{ 'dark-mode': darkMode }">
+      <a href="#main-content" class="skip-link">跳到主要内容</a>
+      <AppHeader v-if="!$route.meta.hideHeader" />
+      <main id="main-content" class="main-content" tabindex="-1">
+        <router-view v-slot="{ Component, route }">
+          <transition name="page">
+            <component :is="Component" :key="route.path" />
+          </transition>
+        </router-view>
+      </main>
+      <AppFooter v-if="!$route.meta.hideHeader" />
+      <BackToTop />
+      <BgmPlayer />
+    </div>
+  </el-config-provider>
 </template>
 
 <script>
-import Header from '@/components/common/Header.vue'
-import Footer from '@/components/common/Footer.vue'
+import AppHeader from '@/components/common/Header.vue'
+import AppFooter from '@/components/common/Footer.vue'
 import BackToTop from '@/components/common/BackToTop.vue'
 import BgmPlayer from '@/components/common/BgmPlayer.vue'
 import { mapState } from 'vuex'
+import locale from 'element-plus/es/locale/lang/zh-cn'
 import { userApi } from '@/api'
 import { formatDate } from '@/utils/helpers'
 
 export default {
   name: 'App',
-  components: { Header, Footer, BackToTop, BgmPlayer },
+  components: { AppHeader, AppFooter, BackToTop, BgmPlayer },
   data() {
-    return { visitKey: '' }
+    return { locale, visitKey: '' }
   },
   computed: {
     ...mapState('settings', ['darkMode']),
@@ -44,7 +49,7 @@ export default {
     this.trackVisit()
     document.addEventListener('visibilitychange', this.trackVisit)
   },
-  beforeDestroy() {
+  beforeUnmount() {
     document.removeEventListener('visibilitychange', this.trackVisit)
   },
   methods: {
@@ -64,8 +69,7 @@ export default {
 </script>
 
 <style lang="less">
-@import '~@/assets/styles/variables.less';
-#app { 
+.app-shell {
   min-height: 100vh; 
   display: flex; 
   flex-direction: column; 
@@ -74,7 +78,7 @@ export default {
   transition: background-color 0.4s ease, color 0.4s ease; 
 }
 
-#app.dark-mode { 
+.app-shell.dark-mode {
   background-color: @dark-bg-color; 
   color: @dark-text-color; 
 }
@@ -94,5 +98,5 @@ export default {
 }
 .skip-link:focus { transform: translateY(0); }
 .page-enter-active { transition: opacity 160ms ease-out; }
-.page-enter { opacity: 0; }
+.page-enter-from { opacity: 0; }
 </style>

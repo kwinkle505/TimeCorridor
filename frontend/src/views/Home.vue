@@ -7,12 +7,12 @@
           <p>把此刻的心情写给十年后的自己。在这里写信、收到一封想象中的回信，也可以封存想留下的记忆。</p>
           <div class="hero-actions">
             <router-link to="/write" class="home-button home-button--primary">
-              <i class="el-icon-edit-outline" aria-hidden="true" />
+              <AppIcon name="el-icon-edit-outline" />
               写一封信
             </router-link>
             <router-link :to="isLoggedIn ? '/inbox' : '/stories'" class="home-button home-button--plain">
               {{ isLoggedIn ? '打开我的信箱' : '浏览故事墙' }}
-              <i class="el-icon-right" aria-hidden="true" />
+              <AppIcon name="el-icon-right" />
             </router-link>
           </div>
         </div>
@@ -29,12 +29,12 @@
         </div>
         <div class="feature-grid">
           <router-link v-for="feature in features" :key="feature.path" :to="feature.path" class="feature-link">
-            <span class="feature-icon" :class="feature.tone"><i :class="feature.icon" aria-hidden="true" /></span>
+            <span class="feature-icon" :class="feature.tone"><AppIcon :name="feature.icon" /></span>
             <span class="feature-copy">
               <strong>{{ feature.title }}</strong>
               <span>{{ feature.description }}</span>
             </span>
-            <i class="feature-arrow el-icon-arrow-right" aria-hidden="true" />
+            <AppIcon name="el-icon-arrow-right" class="feature-arrow" />
           </router-link>
         </div>
       </section>
@@ -42,7 +42,7 @@
       <section class="home-section" aria-labelledby="stories-title">
         <div class="section-heading">
           <h2 id="stories-title">最新公开来信</h2>
-          <router-link to="/stories" class="section-link">浏览故事墙 <i class="el-icon-right" aria-hidden="true" /></router-link>
+          <router-link to="/stories" class="section-link">浏览故事墙 <AppIcon name="el-icon-right" /></router-link>
         </div>
         <p v-if="storiesLoading" class="stories-status" role="status">正在加载来信…</p>
         <div v-else-if="storiesError" class="stories-status">

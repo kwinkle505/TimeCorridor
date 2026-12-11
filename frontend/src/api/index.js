@@ -4,16 +4,8 @@ import storage from '@/utils/storage'
 const TOKEN_KEY = 'tc_token'
 
 // 创建 axios 实例
-// baseURL: 动态使用当前浏览器访问的 host，替换端口为后端端口
-// 这样无论从 localhost 还是局域网 IP 访问都能正确连接后端
-function getBaseUrl() {
-  if (process.env.VUE_APP_API_URL) return process.env.VUE_APP_API_URL
-  // 开发环境：使用相对路径走 devServer 代理，避免跨域和端口不一致问题
-  return ''
-}
-
 const api = axios.create({
-  baseURL: getBaseUrl(),
+  baseURL: import.meta.env.VITE_API_URL || import.meta.env.VUE_APP_API_URL || '',
   timeout: 15000,
   headers: { 'Content-Type': 'application/json' }
 })

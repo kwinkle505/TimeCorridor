@@ -1,28 +1,30 @@
 <template>
   <header class="app-header" :class="{ 'header-dark': isDarkMode }" @keydown.esc="closeMobileMenu(true)">
     <div class="header-inner">
-      <router-link to="/" class="logo-link" exact>
-        <span class="logo-icon" aria-hidden="true"><i class="el-icon-time" /></span>
+      <router-link to="/" class="logo-link">
+        <span class="logo-icon" aria-hidden="true"><AppIcon name="el-icon-time" /></span>
         <span class="logo-text">时空回廊</span>
       </router-link>
 
       <nav class="desktop-nav" aria-label="主导航">
-        <router-link v-for="item in mainItems" :key="item.path" :to="item.path" class="nav-item" :exact="item.path === '/'" active-class="active">
+        <router-link v-for="item in mainItems" :key="item.path" :to="item.path" class="nav-item" active-class="active">
           {{ item.label }}
         </router-link>
         <el-dropdown trigger="click" placement="bottom" @command="go">
           <button type="button" class="nav-item menu-trigger">
-            更多 <i class="el-icon-arrow-down" aria-hidden="true" />
+            更多 <AppIcon name="el-icon-arrow-down" />
           </button>
-          <el-dropdown-menu slot="dropdown">
-            <el-dropdown-item v-for="item in moreItems" :key="item.path" :command="item.path">{{ item.label }}</el-dropdown-item>
-          </el-dropdown-menu>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item v-for="item in moreItems" :key="item.path" :command="item.path">{{ item.label }}</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
         </el-dropdown>
       </nav>
 
       <div class="header-actions">
         <button type="button" class="icon-button" aria-label="深色模式" :aria-pressed="String(isDarkMode)" @click="toggleTheme">
-          <i :class="isDarkMode ? 'el-icon-moon' : 'el-icon-sunny'" aria-hidden="true" />
+          <AppIcon :name="isDarkMode ? 'el-icon-moon' : 'el-icon-sunny'" />
         </button>
 
         <router-link v-if="!currentUser" to="/login" class="login-link">登录</router-link>
@@ -31,20 +33,22 @@
             <span class="avatar" aria-hidden="true">{{ userName.slice(0, 1).toUpperCase() }}</span>
             <span class="account-name">{{ userName }}</span>
             <span v-if="unreadDeliveries" class="delivery-indicator" aria-hidden="true">{{ unreadDeliveries }}</span>
-            <i class="el-icon-arrow-down" aria-hidden="true" />
+            <AppIcon name="el-icon-arrow-down" />
           </button>
-          <el-dropdown-menu slot="dropdown">
-            <el-dropdown-item command="/inbox">我的信箱<span v-if="unreadDeliveries"> · {{ unreadDeliveries }} 封待查看</span></el-dropdown-item>
-            <el-dropdown-item command="/profile">我的足迹</el-dropdown-item>
-            <el-dropdown-item v-if="currentUser.role === 'admin'" command="/admin">后台管理</el-dropdown-item>
-            <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
-          </el-dropdown-menu>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="/inbox">我的信箱<span v-if="unreadDeliveries"> · {{ unreadDeliveries }} 封待查看</span></el-dropdown-item>
+              <el-dropdown-item command="/profile">我的足迹</el-dropdown-item>
+              <el-dropdown-item v-if="currentUser.role === 'admin'" command="/admin">后台管理</el-dropdown-item>
+              <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
         </el-dropdown>
 
         <button ref="menuButton" type="button" class="icon-button mobile-trigger"
           :aria-label="mobileMenuOpen ? '关闭菜单' : (unreadDeliveries ? '打开菜单，' + unreadDeliveries + ' 封定时信待查看' : '打开菜单')" :aria-expanded="String(mobileMenuOpen)"
           aria-controls="mobile-navigation" @click="mobileMenuOpen = !mobileMenuOpen">
-          <i :class="mobileMenuOpen ? 'el-icon-close' : 'el-icon-menu'" aria-hidden="true" />
+          <AppIcon :name="mobileMenuOpen ? 'el-icon-close' : 'el-icon-menu'" />
           <span v-if="unreadDeliveries && !mobileMenuOpen" class="delivery-indicator mobile-delivery" aria-hidden="true">{{ unreadDeliveries }}</span>
         </button>
       </div>
@@ -57,18 +61,18 @@
       <nav v-if="mobileMenuOpen" id="mobile-navigation" class="mobile-nav" aria-label="移动端主导航">
         <div class="mobile-grid">
           <router-link v-for="item in mobileItems" :key="item.path" :to="item.path" class="mobile-item"
-            :exact="item.path === '/'" active-class="active" @click.native="closeMobileMenu()">
+            active-class="active" @click="closeMobileMenu()">
             {{ item.label }}
           </router-link>
         </div>
         <div v-if="currentUser" class="mobile-account">
           <p class="mobile-username">{{ userName }}</p>
           <div class="mobile-grid">
-            <router-link to="/inbox" class="mobile-item" active-class="active" @click.native="closeMobileMenu()">
+            <router-link to="/inbox" class="mobile-item" active-class="active" @click="closeMobileMenu()">
               我的信箱<span v-if="unreadDeliveries" class="delivery-indicator">{{ unreadDeliveries }}</span>
             </router-link>
-            <router-link to="/profile" class="mobile-item" active-class="active" @click.native="closeMobileMenu()">我的足迹</router-link>
-            <router-link v-if="currentUser.role === 'admin'" to="/admin" class="mobile-item" active-class="active" @click.native="closeMobileMenu()">后台管理</router-link>
+            <router-link to="/profile" class="mobile-item" active-class="active" @click="closeMobileMenu()">我的足迹</router-link>
+            <router-link v-if="currentUser.role === 'admin'" to="/admin" class="mobile-item" active-class="active" @click="closeMobileMenu()">后台管理</router-link>
             <button type="button" class="mobile-item logout-button" @click="handleAccount('logout')">退出登录</button>
           </div>
         </div>
@@ -118,7 +122,7 @@ export default {
     window.addEventListener('focus', this.refreshDeliveries)
     this.refreshDeliveries()
   },
-  beforeDestroy() {
+  beforeUnmount() {
     window.removeEventListener('resize', this.handleResize)
     window.removeEventListener('focus', this.refreshDeliveries)
   },
@@ -268,6 +272,6 @@ export default {
 
 .nav-panel-enter-active, .nav-panel-leave-active { transition: opacity 170ms ease, transform 170ms ease; }
 .nav-fade-enter-active, .nav-fade-leave-active { transition: opacity 170ms ease; }
-.nav-panel-enter, .nav-panel-leave-to { opacity: 0; transform: translateY(-6px); }
-.nav-fade-enter, .nav-fade-leave-to { opacity: 0; }
+.nav-panel-enter-from, .nav-panel-leave-to { opacity: 0; transform: translateY(-6px); }
+.nav-fade-enter-from, .nav-fade-leave-to { opacity: 0; }
 </style>

@@ -57,14 +57,14 @@
         </el-form-item>
         <el-form-item label="投递方式">
           <el-radio-group v-model="form.deliveryMode" @change="changeDeliveryMode">
-            <el-radio label="immediate">立即回信</el-radio>
-            <el-radio label="scheduled">定时投递</el-radio>
+            <el-radio value="immediate">立即回信</el-radio>
+            <el-radio value="scheduled">定时投递</el-radio>
           </el-radio-group>
           <p v-if="form.deliveryMode === 'scheduled'" class="delivery-hint">仅保存原信，到期投递到你的站内信箱。</p>
         </el-form-item>
         <el-form-item v-if="form.deliveryMode === 'scheduled'" label="投递日期">
-          <el-date-picker v-model="form.deliverOn" type="date" value-format="yyyy-MM-dd"
-            aria-label="投递日期" placeholder="选择未来日期" :picker-options="deliveryDateOptions" />
+          <el-date-picker v-model="form.deliverOn" type="date" value-format="YYYY-MM-DD"
+            aria-label="投递日期" placeholder="选择未来日期" :disabled-date="isDeliveryDateDisabled" />
         </el-form-item>
         <el-form-item v-else>
           <el-switch v-model="form.isPublic" active-text="公开原信和回信" inactive-text="仅自己可见" />
@@ -103,7 +103,6 @@
 
 <script>
 import { formatDate } from '@/utils/helpers'
-import DatePicker from '@/plugins/datePicker'
 
 function getTodayDate() {
   var d = new Date()
@@ -124,7 +123,6 @@ function createForm() {
 }
 
 export default {
-  components: { ElDatePicker: DatePicker },
   name: 'LetterForm',
   data() {
     return {
@@ -148,11 +146,6 @@ export default {
     }
   },
   computed: {
-    deliveryDateOptions() {
-      return {
-        disabledDate: date => formatDate(date, 'YYYY-MM-DD') <= formatDate(new Date(), 'YYYY-MM-DD')
-      }
-    },
     canNext() {
       if (this.currentStep === 0) return !!this.form.recipient
       if (this.currentStep === 1) return this.form.types.length > 0
@@ -170,6 +163,9 @@ export default {
     }
   },
   methods: {
+    isDeliveryDateDisabled(date) {
+      return formatDate(date, 'YYYY-MM-DD') <= formatDate(new Date(), 'YYYY-MM-DD')
+    },
     changeDeliveryMode(mode) {
       if (mode === 'scheduled') this.form.isPublic = false
       else this.form.deliverOn = null
@@ -225,11 +221,11 @@ export default {
   .letter-form { padding: 16px; }
   .step-content { min-height: 0; }
   .form-steps { margin-bottom: 22px; }
-  .form-steps ::v-deep .el-step__title { font-size: 12px; line-height: 1.4; padding: 5px 2px; }
+  .form-steps :deep(.el-step__title) { font-size: 12px; line-height: 1.4; padding: 5px 2px; }
   .recipient-card { padding: 18px 8px; }
   .form-actions { margin-top: 20px; padding-top: 16px; gap: 8px; }
   .form-actions .el-button { flex: 1 1 auto; padding-inline: 10px; }
-  .write-form ::v-deep .el-date-editor { width: 100%; max-width: 320px; }
+  .write-form :deep(.el-date-editor) { width: 100%; max-width: 320px; }
 }
 .delivery-hint { color: @text-secondary; line-height: 1.6; }
 </style>

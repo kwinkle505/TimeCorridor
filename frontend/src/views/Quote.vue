@@ -35,7 +35,7 @@
           class="action-btn"
           @click="toggleFavorite"
         >
-          <i :class="isFavorite ? 'el-icon-star-on' : 'el-icon-star-off'"></i>
+          <AppIcon :name="isFavorite ? 'el-icon-star-on' : 'el-icon-star-off'" />
           {{ isFavorite ? '已收藏' : '收藏' }}
         </el-button>
 
@@ -45,7 +45,7 @@
           class="action-btn"
           @click="saveAsImage"
         >
-          <i class="el-icon-picture-outline"></i> 保存图片
+          <AppIcon name="el-icon-picture-outline" /> 保存图片
         </el-button>
 
         <el-button
@@ -54,7 +54,7 @@
           class="action-btn"
           @click="copyQuote"
         >
-          <i class="el-icon-document-copy"></i> 复制句子
+          <AppIcon name="el-icon-document-copy" /> 复制句子
         </el-button>
 
         <el-button
@@ -63,7 +63,7 @@
           class="action-btn refresh-btn"
           @click="refreshQuote"
         >
-          <i class="el-icon-refresh"></i> 换一句
+          <AppIcon name="el-icon-refresh" /> 换一句
         </el-button>
       </div>
 
@@ -71,7 +71,7 @@
       <div v-if="collectedQuotes.length > 0" class="favorites-section">
         <div class="section-title">
           <h2>
-            <i class="el-icon-star-on"></i> 我的收藏
+            <AppIcon name="el-icon-star-on" /> 我的收藏
           </h2>
           <span class="count">共 {{ collectedQuotes.length }} 条</span>
         </div>
@@ -84,9 +84,8 @@
             <p class="favorite-text">{{ item.text }}</p>
             <div class="favorite-meta">
               <span class="favorite-source">{{ item.source }}</span>
-              <el-button
-                type="text"
-                size="mini"
+              <el-button link
+                size="small"
                 class="remove-btn"
                 @click="removeFavorite(item.index)"
               >
@@ -99,7 +98,7 @@
 
       <!-- 空收藏提示 -->
       <div v-else class="empty-favorites">
-        <i class="el-icon-star-off"></i>
+        <AppIcon name="el-icon-star-off" />
         <p>还没有收藏任何句签</p>
         <p class="sub-text">遇到喜欢的句子，点击收藏按钮保存下来吧</p>
       </div>
@@ -254,7 +253,7 @@ export default {
       try {
         document.execCommand('copy')
         this.$message.success('已复制到剪贴板')
-      } catch (err) {
+      } catch {
         this.$message.error('复制失败')
       }
       document.body.removeChild(textarea)

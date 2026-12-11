@@ -21,15 +21,15 @@
           <p class="brand-desc">写给未来的自己<br>让时间见证成长</p>
           <div class="brand-features">
             <div class="brand-feature">
-              <i class="el-icon-message"></i>
+              <AppIcon name="el-icon-message" />
               <span>寄信未来</span>
             </div>
             <div class="brand-feature">
-              <i class="el-icon-chat-dot-round"></i>
+              <AppIcon name="el-icon-chat-dot-round" />
               <span>情绪树洞</span>
             </div>
             <div class="brand-feature">
-              <i class="el-icon-time"></i>
+              <AppIcon name="el-icon-time" />
               <span>时光胶囊</span>
             </div>
           </div>
@@ -43,7 +43,7 @@
         <!-- 标题 -->
         <div class="login-header">
           <div class="header-icon">
-            <i class="el-icon-user-solid"></i>
+            <AppIcon name="el-icon-user-solid" />
           </div>
           <h2>{{ activeTab === 'login' ? '欢迎回来' : '加入我们' }}</h2>
           <p>{{ activeTab === 'login' ? '登录以开启你的时空之旅' : '注册一个账号，开始记录时光' }}</p>
@@ -55,13 +55,13 @@
             :class="['tab-item', { active: activeTab === 'login' }]"
             @click="activeTab = 'login'"
           >
-            <i class="el-icon-key"></i> 登录
+            <AppIcon name="el-icon-key" /> 登录
           </span>
           <span
             :class="['tab-item', { active: activeTab === 'register' }]"
             @click="activeTab = 'register'"
           >
-            <i class="el-icon-circle-plus"></i> 注册
+            <AppIcon name="el-icon-circle-plus" /> 注册
           </span>
         </div>
 
@@ -73,7 +73,7 @@
           :rules="loginRules"
           label-position="top"
           class="auth-form"
-          @submit.native.prevent="handleLogin"
+          @submit.prevent="handleLogin"
         >
           <el-form-item label="用户名" prop="username">
             <el-input
@@ -99,7 +99,7 @@
               class="submit-btn"
               @click="handleLogin"
             >
-              <i class="el-icon-right"></i> 登录
+              <AppIcon name="el-icon-right" /> 登录
             </el-button>
           </el-form-item>
         </el-form>
@@ -112,7 +112,7 @@
           :rules="registerRules"
           label-position="top"
           class="auth-form"
-          @submit.native.prevent="handleRegister"
+          @submit.prevent="handleRegister"
         >
           <el-form-item label="用户名" prop="username">
             <el-input
@@ -150,9 +150,9 @@
           </el-form-item>
           <el-form-item label="性别">
             <el-radio-group v-model="registerForm.gender">
-              <el-radio label="male">男</el-radio>
-              <el-radio label="female">女</el-radio>
-              <el-radio label="secret">保密</el-radio>
+              <el-radio value="male">男</el-radio>
+              <el-radio value="female">女</el-radio>
+              <el-radio value="secret">保密</el-radio>
             </el-radio-group>
           </el-form-item>
           <el-form-item>
@@ -162,7 +162,7 @@
               class="submit-btn"
               @click="handleRegister"
             >
-              <i class="el-icon-right"></i> 注册
+              <AppIcon name="el-icon-right" /> 注册
             </el-button>
           </el-form-item>
         </el-form>
@@ -308,7 +308,6 @@ export default {
 </script>
 
 <style lang="less" scoped>
-@import '~@/assets/styles/variables.less';
 
 .login-page {
   min-height: 100vh;
@@ -565,33 +564,25 @@ export default {
 }
 
 .auth-form {
-  /deep/ .el-form-item__label {
+  :deep(.el-form-item__label) {
     font-size: 13px;
     color: @text-color;
     font-weight: 500;
     padding-bottom: 6px;
   }
 
-  /deep/ .el-input__inner {
+  :deep(.el-input__wrapper) {
     border-radius: @radius-md;
-    height: 44px;
-    line-height: 44px;
-    border-color: @border-color;
+    min-height: 44px;
     transition: @transition-base;
 
-    &:focus {
-      border-color: @accent-color;
-      box-shadow: 0 0 0 3px rgba(232, 155, 108, 0.1);
+    &.is-focus {
+      box-shadow: inset 0 0 0 1px @accent-color, 0 0 0 3px rgba(232, 155, 108, 0.1);
     }
   }
 
-  /deep/ .el-input__prefix {
-    left: 14px;
+  :deep(.el-input__prefix) {
     color: @text-muted;
-  }
-
-  /deep/ .el-input--prefix .el-input__inner {
-    padding-left: 40px;
   }
 }
 

@@ -22,9 +22,9 @@
         </div>
         <div v-else class="journal-days">
           <span v-for="day in weekdays" :key="day" class="weekday">{{ day }}</span>
-          <template v-for="day in calendarDays">
-            <span v-if="!day.date" :key="day.key" />
-            <button v-else :key="day.date" type="button" class="journal-day"
+          <template v-for="day in calendarDays" :key="day.date || day.key">
+            <span v-if="!day.date" />
+            <button v-else type="button" class="journal-day"
               :class="[day.entry ? 'mood-' + day.entry.mood : '', { 'is-today': day.date === today }]"
               :disabled="day.date > today" :aria-current="day.date === today ? 'date' : null"
               :aria-label="day.date + (day.entry ? '，' + moodLabel(day.entry.mood) + '，查看日记' : '，写日记')"
@@ -46,20 +46,20 @@
           </li>
         </ul>
         <p v-else-if="!loading && !error">挑一个日期，写下当时的心情。</p>
-        <router-link class="review-link" :to="{ name: 'AnnualReview' }">查看年度回顾 <i class="el-icon-right" aria-hidden="true" /></router-link>
+        <router-link class="review-link" :to="{ name: 'AnnualReview' }">查看年度回顾 <AppIcon name="el-icon-right" /></router-link>
       </section>
     </div>
 
-    <el-dialog :visible.sync="editorOpen" :title="draft.id ? '编辑情绪日记' : '写一篇情绪日记'"
+    <el-dialog v-model="editorOpen" :title="draft.id ? '编辑情绪日记' : '写一篇情绪日记'"
       width="600px" :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving">
-      <el-form label-position="top" @submit.native.prevent="saveEntry">
+      <el-form label-position="top" @submit.prevent="saveEntry">
         <el-form-item label="日期">
-          <el-date-picker v-model="draft.date" type="date" value-format="yyyy-MM-dd" :clearable="false"
-            :disabled="saving" :picker-options="dateOptions" aria-label="日记日期" />
+          <el-date-picker v-model="draft.date" type="date" value-format="YYYY-MM-DD" :clearable="false"
+            :disabled="saving" :disabled-date="isJournalDateDisabled" aria-label="日记日期" />
         </el-form-item>
         <el-form-item label="你当时的心情">
           <el-radio-group v-model="draft.mood" class="journal-moods" :disabled="saving">
-            <el-radio v-for="mood in moods" :key="mood.value" :label="mood.value">{{ mood.label }}</el-radio>
+            <el-radio v-for="mood in moods" :key="mood.value" :value="mood.value">{{ mood.label }}</el-radio>
           </el-radio-group>
         </el-form-item>
         <el-form-item label="正文">
@@ -81,12 +81,10 @@
 import { mapState } from 'vuex'
 import { journalApi } from '@/api'
 import { formatDate } from '@/utils/helpers'
-import DatePicker from '@/plugins/datePicker'
 
 const emptyDraft = date => ({ id: null, date, mood: '', content: '' })
 
 export default {
-  components: { ElDatePicker: DatePicker },
   name: 'Journal',
   data() {
     return {
@@ -121,15 +119,15 @@ export default {
     },
     canSave() {
       return !!(this.draft.date && this.draft.mood && this.draft.content.trim())
-    },
-    dateOptions() {
-      return { disabledDate: date => formatDate(date, 'YYYY-MM-DD') > this.today }
     }
   },
   mounted() {
     this.loadMonth()
   },
   methods: {
+    isJournalDateDisabled(date) {
+      return formatDate(date, 'YYYY-MM-DD') > this.today
+    },
     moodLabel(value) {
       return this.moods.find(mood => mood.value === value)?.label || ''
     },

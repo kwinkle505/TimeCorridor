@@ -3,40 +3,32 @@
   "version": "1.0.0",
   "description": "时空回廊 - Time Corridor 情感治愈平台",
   "private": true,
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": "^22.13.0 || >=24"
+  },
   "scripts": {
-    "serve": "vue-cli-service serve",
-    "build": "vue-cli-service build",
-    "lint": "vue-cli-service lint"
+    "serve": "vite",
+    "build": "vite build",
+    "lint": "eslint ."
   },
   "dependencies": {
-    "vue": "^2.7.16",
-    "vue-router": "^3.6.5",
-    "vuex": "^3.6.2",
-    "element-ui": "^2.15.14",
+    "@element-plus/icons-vue": "^2.3.2",
     "axios": "^1.7.2",
+    "element-plus": "^2.14.9",
     "html2canvas": "^1.4.1",
     "less": "^4.2.0",
-    "less-loader": "^11.1.4"
+    "vue": "^3.5.47",
+    "vue-router": "^5.7.0",
+    "vuex": "^4.1.0"
   },
   "devDependencies": {
-    "@vue/cli-plugin-eslint": "^5.0.8",
-    "@vue/cli-service": "^5.0.8",
-    "babel-plugin-component": "^1.1.1",
-    "eslint": "^8.57.0",
-    "eslint-plugin-vue": "^9.27.0",
-    "vue-template-compiler": "^2.7.16"
-  },
-  "eslintConfig": {
-    "root": true,
-    "env": { "node": true },
-    "extends": ["plugin:vue/essential", "eslint:recommended"],
-    "parserOptions": {},
-    "rules": {
-      "vue/multi-word-component-names": "off",
-      "vue/no-reserved-component-names": "off",
-      "no-unused-vars": "warn"
-    }
-  },
-  "browserslist": ["> 1%", "last 2 versions", "not dead"]
+    "@eslint/js": "^10.0.1",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-vue": "^10.13.0",
+    "globals": "^17.15.0",
+    "unplugin-vue-components": "^32.1.0",
+    "vite": "^8.4.2",
+    "vue-eslint-parser": "^10.4.2"
+  }
 }

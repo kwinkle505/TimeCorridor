@@ -6,11 +6,11 @@
       <p>这里收藏着来自不同时空的温暖与力量</p>
       <div class="header-stats">
         <span class="stat-item">
-          <i class="el-icon-reading"></i>
+          <AppIcon name="el-icon-reading" />
           共 {{ totalCount }} 个故事
         </span>
         <span class="stat-item">
-          <i class="el-icon-star-on"></i>
+          <AppIcon name="el-icon-star-on" />
           累计 {{ totalLikes }} 次共鸣
         </span>
       </div>
@@ -23,11 +23,11 @@
         <div class="filter-group">
           <span class="filter-label">情绪：</span>
           <el-radio-group v-model="filterMood" size="small">
-            <el-radio-button label="">全部</el-radio-button>
+            <el-radio-button value="">全部</el-radio-button>
             <el-radio-button
               v-for="mood in moodOptions"
               :key="mood"
-              :label="mood"
+              :value="mood"
             >
               {{ mood }}
             </el-radio-button>
@@ -38,8 +38,8 @@
         <div class="filter-group">
           <span class="filter-label">排序：</span>
           <el-radio-group v-model="sortBy" size="small">
-            <el-radio-button label="newest">最新</el-radio-button>
-            <el-radio-button label="hottest">最热</el-radio-button>
+            <el-radio-button value="newest">最新</el-radio-button>
+            <el-radio-button value="hottest">最热</el-radio-button>
           </el-radio-group>
         </div>
 
@@ -51,7 +51,7 @@
             prefix-icon="el-icon-search"
             size="small"
             clearable
-            @keyup.enter.native="handleSearch"
+            @keyup.enter="handleSearch"
           />
         </div>
       </div>
@@ -69,7 +69,7 @@
 
       <!-- 空状态 -->
       <div v-else class="empty-state">
-        <i class="el-icon-reading"></i>
+        <AppIcon name="el-icon-reading" />
         <p>暂无符合条件的故事</p>
         <el-button type="primary" @click="resetFilters">清除筛选</el-button>
       </div>
@@ -82,7 +82,7 @@
           :pager-count="5"
           :total="filteredStories.length"
           :page-size="pageSize"
-          :current-page.sync="currentPage"
+          v-model:current-page="currentPage"
           @current-change="handlePageChange"
         />
       </div>
@@ -95,12 +95,12 @@
           class="btn-write"
           @click="$router.push('/write')"
         >
-          <i class="el-icon-edit"></i> 我也要写信
+          <AppIcon name="el-icon-edit" /> 我也要写信
         </el-button>
       </div>
 
       <!-- 详情弹窗 -->
-      <el-dialog :visible.sync="detailVisible" :title="(detailLetter && detailLetter.salutation) || '公开信件'" width="640px" top="8vh" custom-class="detail-dialog" @close="closeDetail">
+      <el-dialog v-model="detailVisible" :title="(detailLetter && detailLetter.salutation) || '公开信件'" width="640px" top="8vh" class="detail-dialog" @close="closeDetail">
         <p v-if="detailLoading" role="status">正在打开信件…</p>
         <p v-else-if="detailError" role="alert">{{ detailError }}</p>
         <div v-else-if="detailLetter" class="detail-content">
@@ -119,7 +119,7 @@
           </div>
           <div class="detail-actions" v-if="canDelete(detailLetter)">
             <el-button type="danger" size="small" plain @click="handleDelete(detailLetter.id)">
-              <i class="el-icon-delete"></i> 删除我的故事
+              <AppIcon name="el-icon-delete" /> 删除我的故事
             </el-button>
           </div>
         </div>

@@ -16,19 +16,19 @@
           <div class="social-icons">
             <div class="social-item" title="支持一下" @click="showWechat = true">
               <div class="social-icon">
-                <i class="el-icon-chat-dot-round" />
+                <AppIcon name="el-icon-chat-dot-round" />
               </div>
               <span class="social-name">支持</span>
             </div>
             <div class="social-item" title="官方微博" @click="openExternal('https://weibo.com')">
               <div class="social-icon">
-                <i class="el-icon-microphone" />
+                <AppIcon name="el-icon-microphone" />
               </div>
               <span class="social-name">微博</span>
             </div>
             <div class="social-item" title="豆瓣小站" @click="openExternal('https://www.douban.com')">
               <div class="social-icon">
-                <i class="el-icon-notebook-2" />
+                <AppIcon name="el-icon-notebook-2" />
               </div>
               <span class="social-name">豆瓣</span>
             </div>
@@ -60,7 +60,7 @@
     </div>
 
     <!-- 微信二维码弹窗 -->
-    <el-dialog :visible.sync="showWechat" title="支持一下" width="380px" center :modal-append-to-body="false">
+    <el-dialog v-model="showWechat" title="支持一下" width="380px" center>
       <div class="qrcode-box">
         <img src="/wechat-qrcode.jpg" alt="支持一下" class="qrcode-img" />
         <p class="qrcode-tip">长按或扫描二维码，感谢你的支持与鼓励</p>
@@ -101,7 +101,6 @@ export default {
 </script>
 
 <style lang="less" scoped>
-@import '~@/assets/styles/variables.less';
 
 .app-footer {
   background: @primary-dark;

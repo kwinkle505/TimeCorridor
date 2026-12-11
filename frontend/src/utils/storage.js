@@ -41,7 +41,7 @@ function getUserKey(key) {
 function safeParse(str, defaultValue) {
   try {
     return JSON.parse(str)
-  } catch (e) {
+  } catch {
     return defaultValue
   }
 }

@@ -17,10 +17,10 @@
         </div>
         <div class="user-info-row">
           <span class="info-label">性别</span>
-          <el-radio-group v-model="editGender" size="mini" @change="updateGender">
-            <el-radio-button label="male">男</el-radio-button>
-            <el-radio-button label="female">女</el-radio-button>
-            <el-radio-button label="secret">保密</el-radio-button>
+          <el-radio-group v-model="editGender" size="small" @change="updateGender">
+            <el-radio-button value="male">男</el-radio-button>
+            <el-radio-button value="female">女</el-radio-button>
+            <el-radio-button value="secret">保密</el-radio-button>
           </el-radio-group>
         </div>
       </div>
@@ -56,7 +56,7 @@
           <el-collapse-item title="收藏的句签">
             <div v-for="(fav, idx) in favorites" :key="idx" class="fav-item">
               <p class="fav-text">{{ fav.text }}</p>
-              <el-button type="text" size="mini" @click="removeFav(fav)">取消收藏</el-button>
+              <el-button link size="small" @click="removeFav(fav)">取消收藏</el-button>
             </div>
           </el-collapse-item>
         </el-collapse>

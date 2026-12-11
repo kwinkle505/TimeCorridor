@@ -91,7 +91,7 @@ export default {
         const timer = setInterval(() => {
           current += step
           if (current >= target) { current = target; clearInterval(timer) }
-          this.$set(this.statsData, i, { ...s, value: Math.floor(current) })
+          this.statsData[i] = { ...s, value: Math.floor(current) }
         }, 25)
       })
     },

@@ -18,7 +18,7 @@
         <p class="challenge-desc">{{ todayTask.desc }}</p>
         <div v-if="currentUser">
           <p v-if="error" class="challenge-error" role="alert">
-            {{ error }} <el-button type="text" @click="loadProgress">重试</el-button>
+            {{ error }} <el-button link @click="loadProgress">重试</el-button>
           </p>
           <el-input
             v-if="!isCheckedIn"
@@ -46,9 +46,9 @@
           </el-button>
         </div>
         <div v-else class="auth-tip-small">
-          <i class="el-icon-lock" />
+          <AppIcon name="el-icon-lock" />
           <span>登录后可以完成今日挑战并打卡</span>
-          <el-button type="text" @click="$router.push('/login')">去登录</el-button>
+          <el-button link @click="$router.push('/login')">去登录</el-button>
         </div>
       </div>
 
@@ -60,9 +60,9 @@
         </div>
         <div class="calendar-grid">
           <span v-for="day in weekdays" :key="day" class="weekday">{{ day }}</span>
-          <template v-for="day in calendarDays">
-            <span v-if="!day.date" :key="day.key" />
-            <button v-else :key="day.date" type="button" class="calendar-day" :disabled="!day.record"
+          <template v-for="day in calendarDays" :key="day.date || day.key">
+            <span v-if="!day.date" />
+            <button v-else type="button" class="calendar-day" :disabled="!day.record"
               :class="{ checked: day.record, today: day.date === today, selected: day.date === selectedDate }"
               :aria-label="day.date + (day.record ? '，查看打卡记录' : '，未打卡')"
               :aria-pressed="day.record ? String(day.date === selectedDate) : null"
@@ -116,7 +116,7 @@ export default {
     this.loadProgress()
     window.addEventListener('focus', this.loadProgress)
   },
-  beforeDestroy() {
+  beforeUnmount() {
     window.removeEventListener('focus', this.loadProgress)
   },
   computed: {

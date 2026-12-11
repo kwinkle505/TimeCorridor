@@ -4,7 +4,7 @@
     <p class="page-subtitle">把此刻的心情寄给十年后</p>
 
     <div v-if="!currentUser" class="auth-tip">
-      <i class="el-icon-lock" style="font-size:48px;color:#D4926A" />
+      <AppIcon name="el-icon-lock" style="font-size:48px;color:#D4926A" />
       <h2>需要登录</h2>
       <p>登录后可以写一封信寄给未来的自己</p>
       <el-button type="primary" @click="$router.push('/login')">去登录</el-button>
@@ -19,7 +19,7 @@
 
       <div v-if="showLoading" class="loading-section" role="status" aria-live="polite">
         <div class="loading-box card">
-          <i class="el-icon-loading" aria-hidden="true" />
+          <AppIcon name="el-icon-loading" />
           <p class="loading-text">{{ loadingText }}</p>
         </div>
       </div>
