@@ -91,23 +91,19 @@ function buildLetterMessages(content, recipient, moods, types, gender, memory, t
 }
 
 // ==================== 树洞 Prompt 构造 ====================
-function buildTreeholePrompt(content, emotion, gender) {
-  const genderHint = gender === 'male'
-    ? '倾诉者是男性。'
-    : gender === 'female'
-      ? '倾诉者是女性。'
-      : ''
-
-  return '你是一个温柔、善解人意的树洞精灵，正在倾听一个人的心事并给予回应。\n\n' +
-    (genderHint ? genderHint + '\n' : '') +
-    '对方此刻的心情：' + (emotion || '平静') + '\n' +
-    '对方说的话：' + content + '\n\n' +
-    '要求：\n' +
-    '1. 用温暖、简洁的语言回应，像朋友一样自然\n' +
-    '2. 回信要贴合对方说的话，不要泛泛而谈\n' +
-    '3. 长度3-5行，不要太长\n' +
-    '4. 语气温柔但有力量，可以适当给一些小的建议或安慰\n' +
-    '5. 只输出回信内容，不要加任何标题、解释或标记'
+function buildTreeholeMessages(content, emotion, history) {
+  const system = [
+    '你在时空回廊的私人树洞里陪人聊天。用自然的中文，像在给熟悉的人回消息。只写你要说的话。',
+    '先听清对方最后一句。短短几个字也可以只回一句。留意之前聊到的人或事，顺着话接下去，不重复上一轮的安慰，不把猜测当成事实。',
+    '分享开心时一起开心，难受时先陪一会儿。别急着给感受下定义，别说教或保证结果。只有对方需要办法时再给具体建议。',
+    '不必每次都问问题。确实需要弄清时，只问一个对方容易回答的问题。对方想安静时就停下来。',
+    '不要假装记得对话之外的事。心情标签只是参考，以实际说的话为准。'
+  ].join('\n')
+  return [
+    { role: 'system', content: system },
+    ...history,
+    { role: 'user', content: emotion ? '心情：' + emotion + '\n' + content : content }
+  ]
 }
 
 // ==================== 降级回复（AI 全部失败时使用）====================
@@ -118,9 +114,8 @@ const fallbackReplies = {
     '收到你的信了。未来的路或许还很长，但你现在迈出的每一步，都在让明天变得不一样。'
   ],
   treehole: [
-    '我在这里，认真听你说。有时候把心事说出来，本身就是一种治愈。',
-    '谢谢你愿意告诉我这些。你不是一个人，你的感受很重要，也值得被看见。',
-    '抱抱你。无论今天有多难，太阳明天依然会升起，你也会慢慢好起来的。'
+    '这句话先放在这里吧。等你想接着说了，随时可以回来。',
+    '不用一次就说清楚。哪怕只写几个字，也可以先留在这儿。'
   ]
 }
 
@@ -133,7 +128,7 @@ function getFallbackReply(type) {
 async function callSingleAPI(messages, url, key, model, name) {
   const response = await fetch(url, {
     method: 'POST',
-    signal: messages[0].role === 'system' ? AbortSignal.timeout(20000) : undefined,
+    signal: AbortSignal.timeout(20000),
     headers: {
       'Content-Type': 'application/json',
       'Authorization': 'Bearer ' + key
@@ -217,17 +212,12 @@ async function generateLetterReply({ content, recipient, moods, types, gender, m
  * 生成树洞 AI 回复
  * @param {Object} params
  * @param {string} params.content - 用户倾诉内容
- * @param {string} params.emotion - 情绪
- * @returns {Promise<string>} 树洞回复
+ * @param {string} params.emotion - 可选心情
+ * @param {Array} params.history - 服务端读取的对话
  */
-async function generateTreeholeReply({ content, emotion, gender }) {
-  const prompt = buildTreeholePrompt(content, emotion, gender)
-  const reply = await callAI([{ role: 'user', content: prompt }])
-  if (reply) return reply
-
-  // 降级
-  console.warn('[AI] 所有 API 均失败，返回降级回复（树洞）')
-  return getFallbackReply('treehole')
+async function generateTreeholeReply({ content, emotion, history = [] }) {
+  const reply = await callAI(buildTreeholeMessages(content, emotion, history))
+  return reply ? { reply, source: 'ai' } : { reply: getFallbackReply('treehole'), source: 'template' }
 }
 
 module.exports = {

@@ -95,7 +95,7 @@ const groups = [
     title: '记录此刻',
     items: [
       { title: '情绪日记', description: '记下今天，翻看往日心情', icon: 'el-icon-notebook-2', path: '/journal', tone: 'tone-gold' },
-      { title: '情绪树洞', description: '说出心情，收到一句回应', icon: 'el-icon-chat-dot-round', path: '/treehole', tone: 'tone-sage' },
+      { title: '情绪树洞', description: '说说心事，聊一会儿', icon: 'el-icon-chat-dot-round', path: '/treehole', tone: 'tone-sage' },
       { title: '时光胶囊', description: '为一段记忆约定开启日期', icon: 'el-icon-box', path: '/capsule', tone: 'tone-clay' }
     ]
   },

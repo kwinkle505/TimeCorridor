@@ -75,3 +75,25 @@ test('timeline isolates accounts, anniversaries, sealed records and AI excerpts'
   assert.equal((await read('all', undefined, 2)).hasMore, true)
   assert.equal((await read('all', undefined, 2, 2)).list.length, 1)
 })
+
+test('treehole context excludes foreign, deleted, oversized and template turns', async () => {
+  const { readTurns } = require('../services/treeholeContext')
+  const { lastID: owner } = await run("INSERT INTO users (username, password_hash) VALUES ('talker', 'fixture')")
+  const { lastID: other } = await run("INSERT INTO users (username, password_hash) VALUES ('outsider', 'fixture')")
+  const ids = []
+  for (const [id, source] of [[owner, 'ai'], [owner, 'template'], [other, 'ai']]) {
+    const row = await run('INSERT INTO treehole_messages (user_id, content, reply, reply_source) VALUES (?, ?, ?, ?)',
+      [id, 'record-' + source, 'response-' + source, source])
+    ids.push(row.lastID)
+  }
+  assert.deepEqual(await readTurns(owner, [ids[1], ids[0]]), [
+    { role: 'user', content: 'record-ai' },
+    { role: 'assistant', content: 'response-ai' },
+    { role: 'user', content: 'record-template' }
+  ])
+  for (const input of [undefined, ids, [ids[2]], [ids[0], ids[0]], [1, 2, 3, 4, 5], ['1']]) {
+    assert.deepEqual(await readTurns(owner, input), [])
+  }
+  await run('DELETE FROM treehole_messages WHERE user_id = ?', [owner])
+  assert.deepEqual(await readTurns(owner, ids.slice(0, 2)), [])
+})

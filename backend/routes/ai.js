@@ -80,18 +80,12 @@ router.post('/treehole', auth, aiLimit, async (ctx) => {
       field: '情绪'
     })
 
-    const user = await get('SELECT gender FROM users WHERE id = ?', [ctx.state.user.id])
-
-    const reply = await generateTreeholeReply({
-      content: validContent,
-      emotion: validEmotion || '平静',
-      gender: user ? user.gender : 'secret'
-    })
+    const result = await generateTreeholeReply({ content: validContent, emotion: validEmotion })
 
     ctx.body = {
       code: 200,
       message: '生成成功',
-      data: { reply }
+      data: result
     }
   } catch (err) {
     if (handleValidationError(ctx, err)) return

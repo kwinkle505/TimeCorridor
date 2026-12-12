@@ -2,6 +2,7 @@ const Router = require('koa-router')
 const { run, all, get } = require('../db')
 const { auth } = require('../middleware/auth')
 const { aiLimit } = require('../middleware/rateLimit')
+const { readTurns } = require('../services/treeholeContext')
 const { generateTreeholeReply } = require('../services/ai')
 const { validateString, validatePagination, handleValidationError } = require('../utils/validate')
 
@@ -16,22 +17,19 @@ router.post('/', auth, aiLimit, async (ctx) => {
     const validEmotion = validateString(emotion, { required: false, max: 50, field: '情绪标签' })
     const validSong = validateString(song, { required: false, max: 200, field: '歌曲名' })
 
-    // AI 回复由服务端生成，不接受用户传入
-    const user = await get('SELECT gender FROM users WHERE id = ?', [ctx.state.user.id])
-    const reply = await generateTreeholeReply({
-      content: validContent,
-      emotion: validEmotion || '平静',
-      gender: user ? user.gender : 'secret'
+    const history = await readTurns(ctx.state.user.id, ctx.request.body.turnIds)
+    const { reply, source } = await generateTreeholeReply({
+      content: validContent, emotion: validEmotion, history
     })
 
     const createdAt = new Date().toISOString()
     const result = await run(`
-      INSERT INTO treehole_messages (user_id, content, emotion, reply, song, created_at)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `, [ctx.state.user.id, validContent, validEmotion || '', reply, validSong || '', createdAt])
+      INSERT INTO treehole_messages (user_id, content, emotion, reply, song, created_at, reply_source)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `, [ctx.state.user.id, validContent, validEmotion || '', reply, validSong || '', createdAt, source])
 
     ctx.body = { code: 200, message: '发送成功', data: {
-      id: result.lastID, content: validContent, emotion: validEmotion, reply, song: validSong, created_at: createdAt
+      id: result.lastID, content: validContent, emotion: validEmotion, reply, reply_source: source, song: validSong, created_at: createdAt
     } }
   } catch (err) {
     if (!handleValidationError(ctx, err)) throw err
@@ -40,6 +38,7 @@ router.post('/', auth, aiLimit, async (ctx) => {
 
 // 获取我的树洞消息
 router.get('/my', auth, async (ctx) => {
+  ctx.set('Cache-Control', 'no-store')
   const { page, size, offset } = validatePagination(ctx, { page: 1, size: 100, maxSize: 200 })
   const messages = await all(`
     SELECT * FROM treehole_messages WHERE user_id = ? ORDER BY julianday(created_at) DESC, id DESC LIMIT ? OFFSET ?

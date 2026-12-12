@@ -179,6 +179,11 @@ async function initTables() {
     )
   `)
 
+  const treeholeColumns = await all('PRAGMA table_info(treehole_messages)')
+  if (!treeholeColumns.some(column => column.name === 'reply_source')) {
+    await run('ALTER TABLE treehole_messages ADD COLUMN reply_source TEXT')
+  }
+
   const letterColumns = new Set((await all('PRAGMA table_info(letters)')).map(column => column.name))
   if (!letterColumns.has('deliver_on')) await run('ALTER TABLE letters ADD COLUMN deliver_on TEXT')
   if (!letterColumns.has('read_at')) await run('ALTER TABLE letters ADD COLUMN read_at DATETIME')

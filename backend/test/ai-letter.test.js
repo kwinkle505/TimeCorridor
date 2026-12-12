@@ -38,12 +38,19 @@ test('letter requests send the writing guidance and the original letter separate
   assert.ok(user.content.endsWith(content))
 })
 
-test('treehole requests keep their conversation format', async t => {
+test('treehole keeps conversation roles separate and resets without context', async t => {
   const { fetch, reply } = mockProvider(t)
-  assert.equal(await generateTreeholeReply({ content: '有点舍不得。', emotion: '平静' }), reply)
-  const request = JSON.parse(fetch.mock.calls[0].arguments[1].body)
-  assert.deepEqual(request.messages.map(message => message.role), ['user'])
-  assert.match(request.messages[0].content, /有点舍不得。/)
+  const history = [{ role: 'user', content: '旧车要送人了。' }, { role: 'assistant', content: '那辆蓝色的？' }]
+  assert.deepEqual(await generateTreeholeReply({ content: '有点舍不得。', emotion: '难过', history }), { reply, source: 'ai' })
+  await generateTreeholeReply({ content: '聊点别的。' })
+  const [first, next] = fetch.mock.calls.map(call => JSON.parse(call.arguments[1].body).messages)
+  assert.deepEqual(first.map(message => message.role), ['system', 'user', 'assistant', 'user'])
+  assert.deepEqual(first.slice(1, 3), history)
+  assert.match(first[3].content, /难过/)
+  assert.match(first[3].content, /有点舍不得。/)
+  assert.equal(next.length, 2)
+  assert.equal(next[1].content, '聊点别的。')
+  assert.doesNotMatch(JSON.stringify(next), /旧车|蓝色/)
 })
 
 test('only the selected memory is included as user context for this reply', async t => {
