@@ -1,8 +1,9 @@
 const Router = require('koa-router')
 const { run, get, all, transaction } = require('../db')
-const { auth } = require('../middleware/auth')
+const { auth, getRequestUser } = require('../middleware/auth')
 const { validateId, validatePagination, validateString, validateEnum, getLocalDateString, handleValidationError } = require('../utils/validate')
 
+const { bookmark, listPosts } = require('../services/community')
 const router = new Router({ prefix: '/api/wall' })
 
 const DAILY_LIMIT = 3
@@ -46,22 +47,22 @@ router.post('/', auth, async (ctx) => {
 })
 
 // 获取留言列表
-router.get('/', async (ctx) => {
-  const { page, size, offset } = validatePagination(ctx, { page: 1, size: 20, maxSize: 100 })
+router.get('/', async ctx => {
+  const user = await getRequestUser(ctx)
+  if (ctx.query.saved === '1' && !user) ctx.throw(401, '请先登录')
+  const pagination = validatePagination(ctx, { size: 20, maxSize: 100 })
+  if (!Number.isSafeInteger(pagination.offset)) ctx.throw(400, '页码无效')
+  ctx.set('Cache-Control', 'private, no-store')
+  ctx.body = { code: 200, data: await listPosts('wall', user?.id ?? null, ctx.query, pagination) }
+})
 
-  const messages = await all(`
-    SELECT w.id, w.content, w.type, w.likes, w.created_at
-    FROM wall_messages w
-    ORDER BY w.created_at DESC
-    LIMIT ? OFFSET ?
-  `, [size, offset])
-
-  const { total } = await get('SELECT COUNT(*) as total FROM wall_messages')
-
-  ctx.body = {
-    code: 200,
-    data: { list: messages, total, page, size }
-  }
+router.put('/:id/bookmark', auth, async ctx => {
+  const id = validateId(ctx)
+  if (!id) return
+  const saved = ctx.request.body?.saved
+  if (typeof saved !== 'boolean') ctx.throw(400, '收藏状态无效')
+  if (!await bookmark('wall', ctx.state.user.id, id, saved)) ctx.throw(404, '内容已不可见')
+  ctx.body = { code: 200, data: { saved } }
 })
 
 // 点赞留言 / 取消点赞
@@ -87,15 +88,15 @@ router.post('/:id/like', auth, async (ctx) => {
 
       if (existing) {
         await run('DELETE FROM wall_likes WHERE user_id = ? AND message_id = ?', [userId, messageId])
-        await run('UPDATE wall_messages SET likes = likes - 1 WHERE id = ?', [messageId])
-        return { liked: false }
+        await run('UPDATE wall_messages SET likes = MAX(0, likes - 1) WHERE id = ?', [messageId])
+        return { liked: false, ...(await get('SELECT likes FROM wall_messages WHERE id = ?', [messageId])) }
       } else {
         await run(
           'INSERT INTO wall_likes (user_id, message_id) VALUES (?, ?)',
           [userId, messageId]
         )
         await run('UPDATE wall_messages SET likes = likes + 1 WHERE id = ?', [messageId])
-        return { liked: true }
+        return { liked: true, ...(await get('SELECT likes FROM wall_messages WHERE id = ?', [messageId])) }
       }
     })
     ctx.body = { code: 200, message: result.liked ? '点赞成功' : '已取消点赞', data: result }

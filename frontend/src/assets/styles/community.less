@@ -1,0 +1,27 @@
+.community {
+  --edge: #e1d6ca;
+  max-width: 1120px;
+  padding-block: 40px 70px;
+  .page-subtitle { margin-bottom: 24px; }
+  .filters, .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .filters { margin: 15px 0; }
+  .filters button, .tools button, .tools a {
+    background: transparent; border: 1px solid var(--edge); color: inherit; cursor: pointer;
+    font: inherit; font-size: 14px; padding: 7px 15px; border-radius: 20px; min-height: 40px;
+  }
+  button[aria-pressed=true].choice, .tools a { color: var(--paper); background: var(--seal); border-color: var(--seal); }
+  .choice:hover { border-color: var(--seal); }
+  .tools { justify-content: space-between; }
+  .status { text-align: center; padding: 40px 0; }
+  .results { color: var(--seal); margin: 18px 0; font-size: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .paging { justify-content: center; margin-top: 24px; }
+  @media (max-width: 960px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 640px) {
+    padding-block: 24px 60px;
+    .grid { grid-template-columns: minmax(0, 1fr); }
+    .filters { gap: 6px; }
+    .filters button, .tools button, .tools a { padding-inline: 12px; }
+  }
+}
+.dark-mode .community { --edge: #45515c; }

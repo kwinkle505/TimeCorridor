@@ -4,7 +4,7 @@ const { describeLetter } = require('./letterDelivery')
 
 const contentTables = [
   'letters', 'capsules', 'wall_messages', 'treehole_messages',
-  'challenge_records', 'quote_favorites', 'user_visit_days', 'user_badges', 'journal_entries'
+  'bookmarks', 'challenge_records', 'quote_favorites', 'user_visit_days', 'user_badges', 'journal_entries'
 ]
 const likeTables = [
   ['letters', 'letter_likes', 'letter_id'],

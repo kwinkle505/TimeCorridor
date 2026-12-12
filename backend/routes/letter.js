@@ -4,6 +4,7 @@ const { auth, getRequestUser } = require('../middleware/auth')
 const { validateId, validatePagination, validateString, validateArray, validateDate, getLocalDateString, toBoolean, handleValidationError } = require('../utils/validate')
 const { describeLetter, countUnreadDeliveries } = require('../services/letterDelivery')
 
+const { bookmark, listPosts } = require('../services/community')
 const router = new Router({ prefix: '/api/letters' })
 
 // 创建信件
@@ -98,38 +99,23 @@ router.post('/:id/read', auth, async (ctx) => {
   ctx.body = { code: 200, data: { unread } }
 })
 
-// 获取公开信件（故事墙）
-router.get('/public', async (ctx) => {
-  const { page, size, offset } = validatePagination(ctx, { page: 1, size: 12, maxSize: 50 })
-  const mood = String(ctx.query.mood || '').trim().slice(0, 50)
-  const allowedSorts = ['newest', 'hot']
-  const sort = allowedSorts.includes(ctx.query.sort) ? ctx.query.sort : 'newest'
+// 获取公开信件
+router.get('/public', async ctx => {
+  const user = await getRequestUser(ctx)
+  if (ctx.query.saved === '1' && !user) ctx.throw(401, '请先登录')
+  const pagination = validatePagination(ctx, { size: 12, maxSize: 50 })
+  if (!Number.isSafeInteger(pagination.offset)) ctx.throw(400, '页码无效')
+  ctx.set('Cache-Control', 'private, no-store')
+  ctx.body = { code: 200, data: await listPosts('story', user?.id ?? null, ctx.query, pagination) }
+})
 
-  let sql = `
-    SELECT l.*, u.nickname as author_name
-    FROM letters l
-    JOIN users u ON l.user_id = u.id
-    WHERE l.is_public = 1
-  `
-  let countSql = 'SELECT COUNT(*) as total FROM letters WHERE is_public = 1'
-  const params = []
-
-  if (mood) {
-    sql += ' AND l.moods LIKE ?'
-    countSql += ' AND moods LIKE ?'
-    params.push(`%${mood}%`)
-  }
-
-  sql += sort === 'hot' ? ' ORDER BY l.id DESC' : ' ORDER BY l.created_at DESC'
-  sql += ' LIMIT ? OFFSET ?'
-
-  const letters = await all(sql, [...params, size, offset])
-  const { total } = await get(countSql, params)
-
-  ctx.body = {
-    code: 200,
-    data: { list: letters, total, page, size }
-  }
+router.put('/:id/bookmark', auth, async ctx => {
+  const id = validateId(ctx)
+  if (!id) return
+  const saved = ctx.request.body?.saved
+  if (typeof saved !== 'boolean') ctx.throw(400, '收藏状态无效')
+  if (!await bookmark('story', ctx.state.user.id, id, saved)) ctx.throw(404, '内容已不可见')
+  ctx.body = { code: 200, data: { saved } }
 })
 
 // 获取单封信件详情
@@ -138,12 +124,15 @@ router.get('/:id', async (ctx) => {
   const id = validateId(ctx)
   if (!id) return
 
+  const reader = await getRequestUser(ctx)
   const letter = await get(`
-    SELECT l.*, u.nickname as author_name
+    SELECT l.*, u.nickname as author_name,
+      EXISTS (SELECT 1 FROM bookmarks WHERE user_id = ? AND kind = 'story' AND target_id = l.id) AS saved,
+      EXISTS (SELECT 1 FROM letter_likes WHERE user_id = ? AND letter_id = l.id) AS liked
     FROM letters l
     JOIN users u ON l.user_id = u.id
     WHERE l.id = ?
-  `, [id])
+  `, [reader?.id ?? null, reader?.id ?? null, id])
 
   if (!letter) {
     ctx.status = 404
@@ -151,10 +140,10 @@ router.get('/:id', async (ctx) => {
     return
   }
 
-  if (!letter.is_public && (await getRequestUser(ctx))?.id !== letter.user_id) {
+  if (!letter.is_public && reader?.id !== letter.user_id) {
     ctx.throw(404, '信件不存在')
   }
-  if (!letter.is_public) ctx.set('Cache-Control', 'no-store')
+  ctx.set('Cache-Control', 'private, no-store')
 
   ctx.body = { code: 200, data: describeLetter(letter) }
 })
@@ -229,15 +218,15 @@ router.post('/:id/like', auth, async (ctx) => {
 
       if (existing) {
         await run('DELETE FROM letter_likes WHERE user_id = ? AND letter_id = ?', [userId, letterId])
-        await run('UPDATE letters SET likes = likes - 1 WHERE id = ?', [letterId])
-        return { liked: false }
+        await run('UPDATE letters SET likes = MAX(0, likes - 1) WHERE id = ?', [letterId])
+        return { liked: false, ...(await get('SELECT likes FROM letters WHERE id = ?', [letterId])) }
       } else {
         await run(
           'INSERT INTO letter_likes (user_id, letter_id) VALUES (?, ?)',
           [userId, letterId]
         )
         await run('UPDATE letters SET likes = likes + 1 WHERE id = ?', [letterId])
-        return { liked: true }
+        return { liked: true, ...(await get('SELECT likes FROM letters WHERE id = ?', [letterId])) }
       }
     })
     ctx.body = { code: 200, message: result.liked ? '共鸣成功' : '已取消共鸣', data: result }

@@ -77,6 +77,7 @@ export const letterApi = {
   getDeliveries: () => api.get('/api/letters/deliveries'),
   markDeliveredRead: (id) => api.post(`/api/letters/${id}/read`),
   // 获取公开信件（故事墙）
+  bookmark: (id, saved) => api.put('/api/letters/' + id + '/bookmark', { saved }),
   getPublicLetters: (params) => api.get('/api/letters/public', { params }),
   // 获取单封信件详情
   getLetter: (id) => api.get(`/api/letters/${id}`),
@@ -118,6 +119,7 @@ export const capsuleApi = {
 
 // 留言墙 API
 export const wallApi = {
+  bookmark: (id, saved) => api.put('/api/wall/' + id + '/bookmark', { saved }),
   getMyQuota: () => api.get('/api/wall/my/quota'),
   // 发布留言
   postMessage: (data) => api.post('/api/wall', data),

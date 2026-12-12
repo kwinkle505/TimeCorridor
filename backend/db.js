@@ -179,6 +179,23 @@ async function initTables() {
     )
   `)
 
+  await run(`
+    CREATE TABLE IF NOT EXISTS bookmarks (
+      user_id INTEGER NOT NULL,
+      kind TEXT NOT NULL CHECK(kind IN ('story','wall')),
+      target_id INTEGER NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY(user_id, kind, target_id)
+    )
+  `)
+  // 历史数据库未启用外键，清理规则覆盖作者、管理员及账号清空操作。
+  await run(`CREATE TRIGGER IF NOT EXISTS forget_private_story AFTER UPDATE OF is_public ON letters
+    WHEN NEW.is_public = 0 BEGIN DELETE FROM bookmarks WHERE kind='story' AND target_id=OLD.id; END`)
+  await run(`CREATE TRIGGER IF NOT EXISTS forget_deleted_story AFTER DELETE ON letters
+    BEGIN DELETE FROM bookmarks WHERE kind='story' AND target_id=OLD.id; END`)
+  await run(`CREATE TRIGGER IF NOT EXISTS forget_deleted_wall AFTER DELETE ON wall_messages
+    BEGIN DELETE FROM bookmarks WHERE kind='wall' AND target_id=OLD.id; END`)
+
   const treeholeColumns = await all('PRAGMA table_info(treehole_messages)')
   if (!treeholeColumns.some(column => column.name === 'reply_source')) {
     await run('ALTER TABLE treehole_messages ADD COLUMN reply_source TEXT')

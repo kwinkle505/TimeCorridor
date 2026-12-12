@@ -1,172 +1,149 @@
 <template>
-  <div class="wall-page">
-    <div class="container">
-      <h1 class="page-title">留言墙</h1>
-      <p class="page-subtitle">陌生人之间的匿名鼓励</p>
-
-      <div class="wall-layout">
-        <!-- 左栏：随机展示他人留言 -->
-        <div class="wall-left card">
-          <h3 class="wall-section-title">🎴 随机一条温暖</h3>
-          <div class="random-card" v-if="randomMessage">
-            <div class="random-content">{{ randomMessage.content }}</div>
-            <div class="random-type">{{ typeLabels[randomMessage.type] || randomMessage.type }}</div>
-            <div class="random-actions">
-              <el-button link @click="handleLike(randomMessage.id)">👍 {{ randomMessage.likes || 0 }}</el-button>
-              <el-button link @click="refreshRandom">🔄 换一条</el-button>
-            </div>
-          </div>
+  <div class="container community">
+    <h1 class="page-title">留言墙</h1>
+    <p class="page-subtitle">留言会公开，不显示账号。点赞只显示次数，收藏仅自己可见。</p>
+    <div class="desk">
+      <section class="sheet surprise">
+        <h2>随机遇见</h2>
+        <p v-if="drawing" role="status">正在抽取留言…</p>
+        <p v-else-if="drawError">暂时无法加载留言</p>
+        <template v-else-if="note">
+          <p class="writing">{{ note.content }}</p>
+          <small>{{ labels[note.type] || '留言' }}</small>
+          <PostActions wall :post="note" :busy="pending.has(note.id)" @react="respond" />
+        </template>
+        <p v-else>这里还没有留言，写下第一句吧。</p>
+        <button class="draw" :disabled="drawing" @click="draw(true)">{{ drawError ? '重试' : '换一条' }} ↻</button>
+      </section>
+      <section class="sheet">
+        <h2>给陌生人的一张便笺</h2>
+        <el-input v-model="content" type="textarea" :rows="3" maxlength="30" show-word-limit aria-label="留言正文" placeholder="写一句想让陌生人读到的话…" />
+        <div class="filters" aria-label="发布类型">
+          <button v-for="(label, key) in labels" :key="key" class="choice" :aria-pressed="kind === key" @click="kind = key">{{ label }}</button>
         </div>
-
-        <!-- 右栏：发布留言 -->
-        <div class="wall-right card">
-          <h3 class="wall-section-title">✍️ 留下你的温暖</h3>
-          <div v-if="currentUser">
-            <el-input v-model="newMessage" placeholder="给陌生人一句温暖的话..." maxlength="30" show-word-limit type="textarea" :rows="3" />
-            <div class="type-selector">
-              <el-tag v-for="t in messageTypes" :key="t.value" :type="selectedType === t.value ? 'primary' : 'info'" @click="selectedType = t.value" class="type-tag">{{ t.label }}</el-tag>
-            </div>
-            <p v-if="remaining !== null" class="limit-hint">今日还可发布 {{ remaining }} 条</p>
-            <el-button type="primary" @click="publishMessage" :loading="publishing" :disabled="!newMessage.trim() || remaining === 0">发布留言</el-button>
-          </div>
-          <div v-else class="auth-tip-small">
-            <AppIcon name="el-icon-lock" />
-            <span>登录后可以发布留言</span>
-            <el-button link @click="$router.push('/login')">去登录</el-button>
-          </div>
+        <div class="publish">
+          <small>{{ remaining === null ? '每天最多 3 条' : '今天还可发布 ' + remaining + ' 条' }}</small>
+          <el-button type="primary" :loading="sending" :disabled="!content.trim() || remaining === 0" @click="publish">发布留言</el-button>
         </div>
-      </div>
-
-      <!-- 热门留言 TOP5 -->
-      <div class="hot-messages" v-if="hotMessages.length">
-        <h3 class="section-title">🔥 热门留言 TOP5</h3>
-        <div class="hot-list">
-          <div v-for="(msg, idx) in hotMessages" :key="msg.id" class="hot-item card">
-            <span class="hot-rank">{{ idx + 1 }}</span>
-            <span class="hot-content">{{ msg.content }}</span>
-            <span class="hot-likes">❤️ {{ msg.likes || 0 }}</span>
-          </div>
-        </div>
+      </section>
+    </div>
+    <div class="tools">
+      <h2>墙上的留言</h2>
+      <div class="tools">
+        <button class="choice" :aria-pressed="filters.sort === 'hot'" @click="filters.sort = 'hot'">最热</button>
+        <button class="choice" :aria-pressed="filters.sort === 'newest'" @click="filters.sort = 'newest'">最新</button>
+        <button class="choice" :aria-pressed="filters.saved" @click="filters.saved = !filters.saved">我的收藏</button>
       </div>
     </div>
+    <div class="filters" aria-label="筛选留言">
+      <button v-for="(label, key) in { '': '全部', ...labels }" :key="key" class="choice" :aria-pressed="filters.type === key" @click="filters.type = key">{{ label }}</button>
+    </div>
+    <p v-if="loading" class="status">正在加载留言…</p>
+    <div v-else-if="failed" class="status">加载失败 <el-button @click="load()">重试</el-button></div>
+    <p v-else-if="!total" class="status">{{ filters.saved ? '这里还没有收藏的留言' : '还没有这类留言' }}</p>
+    <template v-else>
+      <div class="grid">
+        <article v-for="post in posts" :key="post.id" class="sheet">
+          <small>{{ labels[post.type] || '留言' }} · {{ post.created_at?.slice(0,10) }}</small>
+          <p class="writing">{{ post.content }}</p>
+          <PostActions wall :post="post" :busy="pending.has(post.id)" @react="respond" />
+        </article>
+      </div>
+      <el-pagination v-if="total > size" class="paging" layout="prev,pager,next" :pager-count="5" :current-page="page" :total="total" :page-size="size" @current-change="load" />
+    </template>
   </div>
 </template>
+<script setup>
+import { onMounted, onBeforeUnmount, reactive, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { wallApi, tokenStorage } from '@/api'
+import { useStore } from 'vuex'
+import { useCommunity } from '@/utils/useCommunity'
+import PostActions from '@/components/PostActions.vue'
+import '@/assets/styles/community.less'
 
-<script>
-import { mapState, mapActions, mapGetters } from 'vuex'
-import { wallApi } from '@/api'
-
-export default {
-  name: 'Wall',
-  data() {
-    return {
-      newMessage: '',
-      selectedType: 'encourage',
-      typeLabels: {
-        encourage: '鼓励',
-        remind: '提醒',
-        share: '分享',
-        question: '提问',
-        reflect: '感悟',
-        thanks: '感恩',
-        memory: '回忆',
-        mood: '心情'
-      },
-      messageTypes: [
-        { label: '💪 鼓励', value: 'encourage' },
-        { label: '💡 提醒', value: 'remind' },
-        { label: '📖 分享', value: 'share' },
-        { label: '❓ 提问', value: 'question' }
-      ],
-      randomMessage: null,
-      remaining: null,
-      publishing: false
-    }
-  },
-  async mounted() {
-    await this.$store.dispatch('wall/initData')
-    this.refreshRandom()
-  },
-  computed: {
-    ...mapGetters('auth', ['isLoggedIn']),
-    ...mapState('wall', ['messages']),
-    currentUser() { return this.isLoggedIn ? this.$store.state.auth.user : null },
-    hotMessages() {
-      return [...this.messages].sort((a, b) => (b.likes || 0) - (a.likes || 0)).slice(0, 5)
-    }
-  },
-  watch: {
-    currentUser: {
-      immediate: true,
-      handler() { this.loadQuota() }
-    }
-  },
-  methods: {
-    async loadQuota() {
-      const userId = this.currentUser?.id
-      this.remaining = null
-      if (!userId) return
-      try {
-        const { remaining } = await wallApi.getMyQuota()
-        if (this.currentUser?.id === userId) this.remaining = remaining
-      } catch {
-        // 发布时由服务器执行每日限额检查。
-      }
-    },
-    ...mapActions('wall', ['saveMessage', 'likeMessage']),
-    refreshRandom() {
-      if (this.messages.length) {
-        const idx = Math.floor(Math.random() * this.messages.length)
-        this.randomMessage = this.messages[idx]
-      }
-    },
-    async handleLike(id) {
-      if (!this.isLoggedIn) {
-        this.$message.info('登录后才能点赞哦')
-        return
-      }
-      var result = await this.likeMessage(id)
-      if (result) {
-        this.randomMessage = result
-      }
-    },
-    async publishMessage() {
-      if (!this.newMessage.trim() || this.remaining === 0 || this.publishing) return
-      this.publishing = true
-      const content = this.newMessage
-      try {
-        const { remaining } = await this.saveMessage({ content, type: this.selectedType })
-        if (this.newMessage === content) this.newMessage = ''
-        this.remaining = remaining
-        this.$message.success('留言已发布')
-        this.refreshRandom()
-      } catch (err) {
-        this.$message.error(err.message || '发布失败，请重试')
-        await this.loadQuota()
-      } finally {
-        this.publishing = false
-      }
-    }
-  }
+const labels = { encourage: '鼓励', remind: '提醒', share: '分享', question: '提问', reflect: '感悟', thanks: '感恩', memory: '回忆' }
+const filters = reactive({ saved: false, sort: 'hot', type: '' })
+const size = 12
+const store = useStore()
+const { posts, total, page, loading, failed, pending, load, react } = useCommunity('wall', filters, size)
+const content = ref('')
+const kind = ref('encourage')
+const sending = ref(false)
+const remaining = ref(null)
+const drawing = ref(false)
+const drawError = ref(false)
+const note = ref(null)
+let timer
+let quotaRequest = 0
+async function quota() {
+  const key = ++quotaRequest
+  try {
+    const result = await wallApi.getMyQuota()
+    if (key === quotaRequest) remaining.value = result.remaining
+  } catch { if (key === quotaRequest) remaining.value = null }
+}
+function refresh() {
+  quota()
+  clearTimeout(timer)
+  const now = new Date()
+  timer = setTimeout(refresh, new Date(now).setHours(24,0,0,100) - now.getTime())
+}
+onMounted(() => {
+  draw()
+  refresh()
+  window.addEventListener('focus', refresh)
+})
+onBeforeUnmount(() => {
+  clearTimeout(timer)
+  window.removeEventListener('focus', refresh)
+})
+async function draw(skip = false) {
+  if (drawing.value) return
+  drawing.value = true
+  drawError.value = false
+  try {
+    const data = await wallApi.getMessages({ sort: 'random', size: 1, skip: skip ? note.value?.id : undefined })
+    if (!data.list.length && skip && note.value) ElMessage.info('暂时只有这一条留言')
+    else note.value = data.list[0] || null
+  } catch { drawError.value = true }
+  finally { drawing.value = false }
+}
+async function respond(post, action) {
+  const patch = await react(post, action)
+  if (patch && note.value?.id === post.id) Object.assign(note.value, patch)
+}
+async function publish() {
+  if (!content.value.trim() || sending.value || remaining.value === 0) return
+  if (tokenStorage.getToken() !== store.state.auth.token) return ElMessage.error('账号已变化，请刷新页面')
+  sending.value = true
+  const text = content.value
+  try {
+    const result = await wallApi.postMessage({ content: text.trim(), type: kind.value })
+    quotaRequest++
+    remaining.value = result.remaining
+    if (content.value === text) content.value = ''
+    if (filters.sort === 'newest' && !filters.saved && !filters.type) load()
+    else Object.assign(filters, { sort: 'newest', saved: false, type: '' })
+    if (!note.value) draw()
+    ElMessage.success('留言已发布')
+  } catch (err) {
+    ElMessage.error(err.message || '发布失败')
+    quota()
+  } finally { sending.value = false }
 }
 </script>
-
-<style lang="less" scoped>
-.wall-page { padding: 48px 0 80px; }
-.wall-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 48px; }
-.wall-section-title { font-size: 18px; font-weight: 600; margin-bottom: 20px; color: @primary-color; }
-.random-card { text-align: center; padding: 32px 16px; }
-.random-content { font-size: 18px; line-height: 1.8; color: @text-color; margin-bottom: 12px; }
-.random-type { font-size: 13px; color: @accent-color; margin-bottom: 16px; }
-.random-actions { display: flex; justify-content: center; gap: 16px; }
-.type-selector { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
-.type-tag { cursor: pointer; }
-.limit-hint { font-size: 12px; color: @text-secondary; margin-bottom: 8px; }
-.hot-messages { margin-top: 48px; }
-.hot-list { display: flex; flex-direction: column; gap: 12px; }
-.hot-item { display: flex; align-items: center; gap: 12px; padding: 14px 20px; }
-.hot-rank { font-size: 20px; font-weight: 700; color: @accent-color; min-width: 28px; }
-.hot-content { flex: 1; font-size: 14px; color: @text-color; }
-.hot-likes { font-size: 13px; color: #F56C6C; min-width: 48px; text-align: right; }
-@media (max-width: @screen-md) { .wall-layout { grid-template-columns: 1fr; } }
+<style scoped>
+.desk { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-bottom: 36px; }
+.sheet { background: var(--paper); border: 1px solid var(--edge); padding: 20px; border-radius: 5px 5px 22px 5px; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+h2 { color: inherit; font: bold 21px/1.5 'Songti SC', SimSun, serif; }
+.sheet h2 { margin-bottom: 18px; }
+.surprise { align-items: center; justify-content: center; text-align: center; background: linear-gradient(130deg, #d3a2631a, transparent), var(--paper); }
+.writing { font: 18px/1.85 'Songti SC', SimSun, serif; white-space: pre-wrap; margin: 16px 0; }
+.grid .writing { flex: 1; }
+.surprise .writing { font-size: 22px; }
+small, .draw { color: var(--seal); }
+.draw { cursor: pointer; min-height: 42px; background: transparent; border: none; font-size: 15px; }
+.publish { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; margin-top: auto; }
+@media (max-width: 720px) { .desk { grid-template-columns: minmax(0, 1fr); } }
 </style>
