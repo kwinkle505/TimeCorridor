@@ -34,7 +34,7 @@ test('letter requests send the writing guidance and the original letter separate
   assert.match(system.content, /省掉开场评语、逐条复述和励志金句/)
   assert.match(system.content, /成败、关系走向、病痛和生死都留白/)
   assert.ok(!system.content.includes(content))
-  assert.match(user.content, /想把憋着的话说出来、想弄清楚自己在意什么/)
+  assert.equal(user.content, '收信人：自己\n\n来信正文：\n' + content)
   assert.ok(user.content.endsWith(content))
 })
 
@@ -64,16 +64,14 @@ test('only the selected memory is included as user context for this reply', asyn
   assert.ok(!JSON.stringify(next).includes(memory))
 })
 
-test('tone is scoped to the current letter and unknown values are ignored', async t => {
+test('legacy tone, style and intent fields never direct a reply', async t => {
   const { fetch } = mockProvider(t)
-  for (const tone of ['quiet', 'playful', 'direct', 'unknown-tone']) {
-    await generateLetterReply({ content: '今天有点累。', tone })
-  }
-  const rules = fetch.mock.calls.map(call => JSON.parse(call.arguments[1].body).messages[0].content)
-  assert.match(rules[0], /陪一会儿/)
-  assert.match(rules[1], /幽默/)
-  assert.match(rules[2], /坦率/)
-  assert.doesNotMatch(rules[3], /unknown-tone|陪一会儿/)
+  const content = '今天有点累。'
+  await generateLetterReply({ content, tone: 'playful', style: ['laugh'], types: ['joy'], moods: ['幸福'] })
+  await generateLetterReply({ content })
+  const [legacy, current] = fetch.mock.calls.map(call => JSON.parse(call.arguments[1].body).messages)
+  assert.deepEqual(legacy, current)
+  assert.match(current[0].content, /自己决定语气、篇幅和段落/)
 })
 
 test('an offline letter is explicitly marked as a template', async t => {
@@ -125,16 +123,4 @@ test('revise stock imagery and unsupported inferences but keep imagery from the 
   fetch.mock.mockImplementationOnce(async () => Response.json({ choices: [{ message: { content: tea } }] }))
   assert.equal((await generateLetterReply({ content: '还泡茶吗？' })).reply, tea)
   assert.equal(fetch.mock.callCount(), 7)
-})
-
-test('only approved style labels reach the self reply for this letter', async t => {
-  const { fetch } = mockProvider(t)
-  const style = ['short', 'evil-command', 'short', 'lines', 'laugh', 'pause']
-  await generateLetterReply({ content: '写完了', style })
-  await generateLetterReply({ content: '写完了', recipient: '十年后的朋友', style })
-  await generateLetterReply({ content: '下一封' })
-  const [first, friend, next] = fetch.mock.calls.map(call => JSON.parse(call.arguments[1].body).messages[0].content)
-  assert.match(first, /多用短句.*喜欢换行.*哈哈/)
-  assert.doesNotMatch(first, /evil-command|省略号/)
-  assert.doesNotMatch(friend + next, /多用短句/)
 })

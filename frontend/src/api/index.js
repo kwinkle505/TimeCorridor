@@ -52,7 +52,6 @@ export const authApi = {
 
 // 用户相关 API
 export const userApi = {
-  writingStyle: () => api.get('/api/user/writing-style'),
   replyNote: () => api.get('/api/user/reply-note'),
   saveReplyNote: note => api.put('/api/user/reply-note', { note }),
   // 获取用户信息和统计数据

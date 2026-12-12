@@ -7,18 +7,18 @@ const Router = require('koa-router')
 const { auth } = require('../middleware/auth')
 const { aiLimit } = require('../middleware/rateLimit')
 const { generateLetterReply, generateTreeholeReply } = require('../services/ai')
-const { validateString, validateArray, handleValidationError } = require('../utils/validate')
+const { validateString, handleValidationError } = require('../utils/validate')
 
 const router = new Router({ prefix: '/api/ai' })
 
 /**
  * 生成信件 AI 回信
  * POST /api/ai/reply
- * Body: { content, recipient, moods, types }
+ * Body: { content, recipient, memory, note }
  */
 router.post('/reply', auth, aiLimit, async (ctx) => {
   try {
-    const { content, recipient, moods, types } = ctx.request.body
+    const { content, recipient, memory, note } = ctx.request.body
 
     const validContent = validateString(content, {
       required: true,
@@ -31,17 +31,12 @@ router.post('/reply', auth, aiLimit, async (ctx) => {
       max: 100,
       field: '收件人'
     })
-    const validMoods = validateArray(moods).slice(0, 5)
 
     const result = await generateLetterReply({
-      style: ctx.request.body.style,
-      tone: typeof ctx.request.body.tone === 'string' ? ctx.request.body.tone : 'natural',
-      memory: validateString(ctx.request.body.memory, { max: 400, field: '本次回忆' }),
+      memory: validateString(memory, { max: 400, field: '本次回忆' }),
       content: validContent,
       recipient: validRecipient || '自己',
-      moods: validMoods,
-      types: types || [],
-      note: validateString(ctx.request.body.note, { max: 300, field: '私人便笺' })
+      note: validateString(note, { max: 300, field: '私人便笺' })
     })
 
     ctx.body = {

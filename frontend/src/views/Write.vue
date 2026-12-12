@@ -1,7 +1,7 @@
 <template>
   <div class="write-page container">
     <h1 class="page-title">{{ replyText ? '来自十年后的回信' : savedLetter ? '投递回执' : '写一封信' }}</h1>
-    <p class="page-subtitle">{{ replyText ? (source === 'ai' ? 'AI 生成 · 原信和回信已存入信箱' : '本次使用备用模板 · 原信和回信已存入信箱') : savedLetter ? '到约定的那天，再回来读它' : '现在读一封 AI 回信，或留到未来再拆开' }}</p>
+    <p class="page-subtitle">{{ replyText ? (source === 'ai' ? 'AI 生成 · 原信和回信已存入信箱' : '本次使用备用模板 · 原信和回信已存入信箱') : savedLetter ? '到约定的那天，再回来读它' : '有些话，写下来就好。' }}</p>
 
     <div v-if="!currentUser" class="auth-tip">
       <AppIcon name="el-icon-lock" style="font-size:48px;color:#D4926A" />
@@ -52,13 +52,13 @@ import { letterApi, aiApi, tokenStorage } from '@/api'
 import LetterForm from '@/components/letter/LetterForm.vue'
 import LetterReply from '@/components/letter/LetterReply.vue'
 
-async function generateAIReply(content, recipient, moods, types, memory, tone, note, style) {
+async function generateAIReply(content, recipient, memory, note) {
   const greeting = getGreeting(recipient)
   const signer = getSigner(recipient)
   let body = ''
   let source = 'template'
   try {
-    const res = await aiApi.generateReply({ content, recipient, moods, types, tone, ...(style?.length ? { style } : {}), ...(note ? { note } : {}), ...(memory ? { memory } : {}) })
+    const res = await aiApi.generateReply({ content, recipient, ...(note ? { note } : {}), ...(memory ? { memory } : {}) })
     if (res && res.reply) {
       body = res.reply
       source = res.source === 'template' ? 'template' : 'ai'
@@ -66,7 +66,7 @@ async function generateAIReply(content, recipient, moods, types, memory, tone, n
   } catch (err) {
     console.error('[AI] 后端 API 调用失败，将降级到模板引擎:', err.message)
   }
-  const fallback = () => ({ reply: generateTemplateReply(content, recipient, moods, types), source: 'template' })
+  const fallback = () => ({ reply: generateTemplateReply(content, recipient), source: 'template' })
   if (!body) return fallback()
   const lines = body.split(/\r?\n/)
   const shortGreeting = /^(?:展信安|你好|hi|hello|嘿|喂)[，,。！？!?:：]?$/i
@@ -120,7 +120,7 @@ export default {
   methods: {
     ...mapActions('letter', ['saveLetter']),
 
-    async handleSubmit(formData, memory, tone, note, style) {
+    async handleSubmit(formData, memory, note) {
       if (this.showLoading) return
       const session = this.$store.state.auth.token
       if (!session || session !== tokenStorage.getToken()) {
@@ -129,10 +129,10 @@ export default {
       }
       this.showLoading = true
       window.scrollTo(0, 0)
-      this.loadingText = formData.deliverOn ? '正在封存信件…' : '正在生成回信…'
+      this.loadingText = formData.deliverOn ? '正在封存信件…' : '正在等回信…'
       try {
-        const { content, recipient, moods, types } = formData
-        const { reply, source } = formData.deliverOn ? { reply: '', source: '' } : await generateAIReply(content, recipient, moods, types, memory, tone, note, style)
+        const { content, recipient } = formData
+        const { reply, source } = formData.deliverOn ? { reply: '', source: '' } : await generateAIReply(content, recipient, memory, note)
         if (session !== tokenStorage.getToken()) throw new Error('登录账号已变化，信件未保存')
         this.loadingText = '正在保存信件…'
         this.savedLetter = await this.saveLetter({ ...formData, reply })

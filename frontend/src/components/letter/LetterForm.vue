@@ -1,14 +1,13 @@
 <template>
   <div class="letter-form" :class="{ focused }" @keydown.esc="setFocus(false)">
     <div v-if="hasDraft || draftFailed" class="draft-status">
-      <span role="status">{{ draftFailed ? '暂存失败，离开前请先复制正文' : restored ? '已恢复本页草稿，公开、回忆和表达习惯已重置' : '已暂存于当前标签页，关闭前请寄出' }}</span>
+      <span role="status">{{ draftFailed ? '暂存失败，离开前请先复制正文' : restored ? '已恢复本页草稿，公开和回忆选项已重置' : '已暂存于当前标签页，关闭前请寄出' }}</span>
       <el-button link @click="discardDraft">丢弃草稿</el-button>
     </div>
     <el-steps :active="currentStep" finish-status="success" class="form-steps" align-center>
       <el-step title="收件人" />
-      <el-step title="信件类型" />
       <el-step title="写信" />
-      <el-step title="确认" />
+      <el-step v-if="needsReview" title="确认" />
     </el-steps>
 
     <!-- 步骤1：选择收信对象 -->
@@ -25,21 +24,7 @@
       </div>
     </div>
 
-    <!-- 步骤2：选择信件类型 -->
     <div v-show="currentStep === 1" class="step-content">
-      <h3 class="step-title" tabindex="-1">这封信是为了什么？（可多选，至少选1个）</h3>
-      <div class="type-tags">
-        <button v-for="t in letterTypes" :key="t.value" type="button"
-          class="custom-tag" :class="{ checked: form.types.includes(t.value) }"
-          :aria-pressed="String(form.types.includes(t.value))"
-          @click="toggleType(t.value)">
-          {{ t.label }}
-        </button>
-      </div>
-    </div>
-
-    <!-- 步骤3：写信 -->
-    <div v-show="currentStep === 2" class="step-content">
       <h3 class="step-title" tabindex="-1">写给{{ form.recipient }}</h3>
       <el-form label-position="top" class="write-form" @submit.prevent>
         <section class="stationery" aria-label="信纸">
@@ -60,87 +45,66 @@
           <p v-if="focused" class="focus-note">{{ draftFailed ? '暂存失败，请先复制正文' : hasDraft ? '已暂存于当前标签页' : '写下正文后自动暂存' }}</p>
         </section>
         <div v-show="!focused">
-          <el-form-item label="情绪标签（可多选）">
-            <div class="mood-tags">
-              <button v-for="mood in moodOptions" :key="mood" type="button"
-                class="custom-tag" :class="{ checked: form.moods.includes(mood) }"
-                :aria-pressed="String(form.moods.includes(mood))"
-                @click="toggleMood(mood)">
-                {{ mood }}
-              </button>
-            </div>
-          </el-form-item>
-          <el-form-item label="投递方式">
-            <el-radio-group v-model="form.deliveryMode" @change="changeDeliveryMode">
-              <el-radio value="immediate">立即回信</el-radio>
-              <el-radio value="scheduled">定时投递</el-radio>
-            </el-radio-group>
-            <p v-if="form.deliveryMode === 'scheduled'" class="delivery-hint">仅保存原信，到期投递到你的站内信箱。</p>
-            <p v-else class="delivery-hint">正文将发送给 AI 服务生成回信，请避免填写敏感信息。</p>
-          </el-form-item>
-          <el-form-item v-if="form.deliveryMode === 'immediate'" label="想听怎样的回信？">
-            <div class="mood-tags">
-              <button v-for="(label, key) in tones" :key="key" type="button" class="custom-tag"
-                :class="{ checked: tone === key }" :aria-pressed="tone === key" @click="tone = key">{{ label }}</button>
-            </div>
-          </el-form-item>
-          <el-form-item v-if="form.deliveryMode === 'scheduled'" label="投递日期">
-            <el-date-picker v-model="form.deliverOn" type="date" value-format="YYYY-MM-DD"
-              aria-label="投递日期" placeholder="选择未来日期" :disabled-date="isDeliveryDateDisabled" />
-          </el-form-item>
-          <el-form-item v-else>
-            <el-switch v-model="form.isPublic" active-text="公开原信和回信" inactive-text="仅自己可见" />
-          </el-form-item>
-          <section v-if="canUseStyle" class="memory">
-            <button type="button" class="pick-toggle" :aria-expanded="styleOpen" @click="toggleStyle">
-              像我说话 · {{ chosenStyle.length ? '已选 ' + chosenStyle.length + ' 项' : styleOpen ? '收起' : '看看我的表达习惯' }}
-            </button>
-            <p class="delivery-hint">点击后在本地分析最近 20 封写给自己的即时信。只把本次选中的习惯发给 AI，不附旧信原文。</p>
-            <p v-if="styleBusy" role="status">正在读旧信…</p>
-            <template v-if="styleOpen && styleReport">
-              <p class="delivery-hint">{{ styleReport.estimated ? '从 ' + styleReport.count + ' 封信中找到这些特点' : '还看不出明显习惯，可以自己挑' }} · 最多选三项</p>
+          <p class="delivery-hint" role="status">{{ deliveryHint }}</p>
+          <details ref="extras" class="extras">
+            <summary>投递设置与附件</summary>
+            <el-form-item label="心情标记（仅用于整理信件）">
               <div class="mood-tags">
-                <button v-for="item in styleReport.options" :key="item.key" type="button" class="custom-tag"
-                  :aria-pressed="styleKeys.includes(item.key)" :class="{ checked: styleKeys.includes(item.key) }"
-                  :disabled="styleKeys.length >= 3 && !styleKeys.includes(item.key)" @click="selectStyle(item.key)">{{ item.label }}</button>
+                <button v-for="mood in moodOptions" :key="mood" type="button"
+                  class="custom-tag" :class="{ checked: form.moods.includes(mood) }"
+                  :aria-pressed="String(form.moods.includes(mood))"
+                  @click="toggleMood(mood)">
+                  {{ mood }}
+                </button>
               </div>
-              <el-button v-if="styleKeys.length" link @click="styleKeys = []">清空选择</el-button>
-            </template>
-          </section>
-          <section v-if="form.deliveryMode === 'immediate' && !form.isPublic" class="memory">
-            <button type="button" class="pick-toggle" :aria-expanded="noteOpen" @click="toggleNote">
-              私人便笺 · {{ attachNote ? '本次附上' : noteOpen ? '收起' : '让回信更懂我' }}
-            </button>
-            <template v-if="noteOpen && noteLoaded">
-              <p class="delivery-hint">写下说话习惯或一直惦记的事。保存到账号后可反复使用，每封信单独勾选才会发给 AI，回信可能提到这些细节。</p>
-              <el-input v-model="note" type="textarea" :disabled="noteBusy" :rows="3" maxlength="300" show-word-limit
-                aria-label="私人便笺" placeholder="比如，我习惯把练琴叫作给楼下开演唱会。难过的时候，我不太爱听大道理。" @input="attachNote = false" />
-              <div>
-                <el-button link :disabled="noteBusy || !note.trim() || note.trim() === savedNote" @click="syncNote(note.trim())">保存到账号</el-button>
-                <el-button v-if="savedNote" link type="danger" :disabled="noteBusy" @click="deleteNote">删除已存便笺</el-button>
-              </div>
-              <el-checkbox v-model="attachNote" :disabled="!note.trim() || noteBusy">本次附上这段文字</el-checkbox>
-            </template>
-            <p v-else-if="noteBusy" class="delivery-hint">正在读取便笺…</p>
-          </section>
-          <section v-if="form.deliveryMode === 'immediate' && !form.isPublic" class="memory">
-            <button type="button" class="pick-toggle" :aria-expanded="picking" @click="picking = !picking">
-              {{ picking ? '收起列表' : memory ? '换一段回忆' : '为这封回信选一段回忆（可选）' }}
-            </button>
-            <p v-if="picking || memory !== null" class="delivery-hint">只把选中的摘录随本次正文发给 AI，回信可能提到其中的细节。</p>
-            <TimelineFeed v-if="picking" mode="memory" @pick="pickMemory" />
-            <template v-if="memory !== null">
-              <el-input v-model="memory" type="textarea" :rows="4" aria-label="编辑回忆摘录" maxlength="400" show-word-limit />
-              <p class="delivery-hint">可删改摘录，不会改动原记录。</p>
-              <el-button link @click="clearMemory">移除回忆</el-button>
-            </template>
-          </section>
+            </el-form-item>
+            <el-form-item label="投递方式">
+              <el-radio-group v-model="form.deliveryMode" @change="changeDeliveryMode">
+                <el-radio value="immediate">立即回信</el-radio>
+                <el-radio value="scheduled">定时投递</el-radio>
+              </el-radio-group>
+            </el-form-item>
+            <el-form-item v-if="form.deliveryMode === 'scheduled'" label="投递日期">
+              <el-date-picker v-model="form.deliverOn" type="date" value-format="YYYY-MM-DD"
+                aria-label="投递日期" placeholder="选择未来日期" :disabled-date="isDeliveryDateDisabled" />
+            </el-form-item>
+            <el-form-item v-else>
+              <el-switch v-model="form.isPublic" active-text="公开原信和回信" inactive-text="仅自己可见" />
+            </el-form-item>
+            <section v-if="form.deliveryMode === 'immediate' && !form.isPublic" class="memory">
+              <button type="button" class="pick-toggle" :aria-expanded="noteOpen" @click="toggleNote">
+                私人便笺 · {{ attachNote ? '本次附上' : noteOpen ? '收起' : '展开' }}
+              </button>
+              <template v-if="noteOpen && noteLoaded">
+                <p class="delivery-hint">写下一直惦记的事。保存到账号后可反复使用，每封信单独勾选才会发给 AI，回信可能提到这些细节。</p>
+                <el-input v-model="note" type="textarea" :disabled="noteBusy" :rows="3" maxlength="300" show-word-limit
+                  aria-label="私人便笺" placeholder="比如，我习惯把练琴叫作给楼下开演唱会。" @input="attachNote = false" />
+                <div>
+                  <el-button link :disabled="noteBusy || !note.trim() || note.trim() === savedNote" @click="syncNote(note.trim())">保存到账号</el-button>
+                  <el-button v-if="savedNote" link type="danger" :disabled="noteBusy" @click="deleteNote">删除已存便笺</el-button>
+                </div>
+                <el-checkbox v-model="attachNote" :disabled="!note.trim() || noteBusy">本次附上这段文字</el-checkbox>
+              </template>
+              <p v-else-if="noteBusy" class="delivery-hint">正在读取便笺…</p>
+            </section>
+            <section v-if="form.deliveryMode === 'immediate' && !form.isPublic" class="memory">
+              <button type="button" class="pick-toggle" :aria-expanded="picking" @click="picking = !picking">
+                {{ picking ? '收起列表' : memory ? '换一段回忆' : '附上一段回忆' }}
+              </button>
+              <p v-if="picking || memory !== null" class="delivery-hint">只把选中的摘录随本次正文发给 AI，回信可能提到其中的细节。</p>
+              <TimelineFeed v-if="picking" mode="memory" @pick="pickMemory" />
+              <template v-if="memory !== null">
+                <el-input v-model="memory" type="textarea" :rows="4" aria-label="编辑回忆摘录" maxlength="400" show-word-limit />
+                <p class="delivery-hint">可删改摘录，不会改动原记录。</p>
+                <el-button link @click="clearMemory">移除回忆</el-button>
+              </template>
+            </section>
+          </details>
         </div>
       </el-form>
     </div>
 
-    <!-- 步骤4：确认 -->
-    <div v-show="currentStep === 3" class="step-content">
+    <div v-show="currentStep === 2" class="step-content">
       <h3 class="step-title" tabindex="-1">寄出前，再读一遍</h3>
       <article class="confirm-card">
         <header class="paper-head">
@@ -149,23 +113,23 @@
         </header>
         <p v-if="form.salutation">{{ form.salutation }}</p>
         <p class="paper-body">{{ form.content }}</p>
-        <footer>{{ [...typeLabels, ...form.moods].join(' · ') }}</footer>
+        <footer v-if="form.moods.length">{{ form.moods.join(' · ') }}</footer>
       </article>
-      <aside v-if="chosenStyle.length" class="memory">本次参考的表达习惯<p class="excerpt">{{ chosenStyle.map(item => item.label).join(' · ') }}</p></aside>
       <aside v-if="includedNote" class="memory">本次发送给 AI 的私人便笺<p class="excerpt">{{ includedNote }}</p></aside>
       <aside v-if="memory" class="memory">仅本次发送给 AI 的旧记录<p class="excerpt">{{ memory }}</p></aside>
       <p v-if="form.deliveryMode === 'scheduled'" class="dispatch">{{ form.deliverOn }} 送达站内信箱 · 仅自己可见 · 不生成回信</p>
       <p v-else class="dispatch" :class="{ publishing: form.isPublic }">
-        即时回信 · {{ tones[tone] }} · {{ form.isPublic ? '原信和回信将在故事墙公开，访客可读' : '仅自己可见' }}
+        即时回信 · {{ form.isPublic ? '原信和回信将在故事墙公开，访客可读' : '仅自己可见' }}
       </p>
     </div>
 
     <!-- 操作按钮 -->
     <div v-show="!focused" class="form-actions">
       <el-button v-if="currentStep > 0" @click="currentStep--">上一步</el-button>
-      <el-button v-if="currentStep < 3" type="primary" :disabled="!canNext" @click="currentStep++">下一步</el-button>
-      <el-button v-if="currentStep === 3" type="primary" size="large" @click="handleSubmit">
-        {{ form.deliveryMode === 'scheduled' ? '保存定时信' : '保存并生成回信' }}
+      <el-button v-if="currentStep === 0" type="primary" @click="currentStep = 1">开始写信</el-button>
+      <el-button v-else-if="currentStep === 1 && needsReview" type="primary" :disabled="!canSend" @click="currentStep = 2">寄出前确认</el-button>
+      <el-button v-else type="primary" size="large" :disabled="!canSend" @click="handleSubmit">
+        {{ form.deliveryMode === 'scheduled' ? '保存定时信' : form.isPublic ? '公开并寄出' : '寄出这封信' }}
       </el-button>
     </div>
   </div>
@@ -205,11 +169,8 @@ export default {
       promptIndex: 0,
       prompts: ['今天有一件小事，我怕以后会忘记。', '如果十年后还能听见今天的声音……', '有个问题，我一直想问你。', '刚才经过一个熟悉的地方，忽然想起……'],
       memory: null, picking: false,
-      styleOpen: false, styleBusy: false, styleReport: null, styleKeys: [],
       noteOpen: false, noteLoaded: false, noteBusy: false,
       savedNote: '', note: '', attachNote: false,
-      tone: 'natural',
-      tones: { natural: '自然随信', quiet: '静静陪我', playful: '轻松一点', direct: '直说就好' },
       hasDraft: false, draftFailed: false, restored: false,
       draftKey: 'tc_letter_draft_' + this.$store.state.auth.user.id,
       form: createForm(),
@@ -219,14 +180,6 @@ export default {
         { value: '十年后的朋友', label: '朋友', greeting: '老朋友', icon: '👫' },
         { value: '十年后的爱人', label: '爱人', greeting: '亲爱的', icon: '💑' }
       ],
-      letterTypes: [
-        { value: 'comfort', label: '💔 需要安慰', display: '需要安慰' },
-        { value: 'direction', label: '🎯 需要方向', display: '需要方向' },
-        { value: 'joy', label: '🎉 分享喜悦', display: '分享喜悦' },
-        { value: 'gratitude', label: '🙏 表达感谢', display: '表达感谢' },
-        { value: 'vent', label: '😤 宣泄情绪', display: '宣泄情绪' },
-        { value: 'explore', label: '🤔 自我探索', display: '自我探索' }
-      ],
       moodOptions: ['迷茫', '期待', '遗憾', '感恩', '焦虑', '幸福', '思念', '勇敢']
     }
   },
@@ -234,9 +187,10 @@ export default {
     try {
       const draft = JSON.parse(sessionStorage.getItem(this.draftKey))
       if (draft?.content && typeof draft.content === 'string' && Array.isArray(draft.types) && Array.isArray(draft.moods)) {
-        this.form = { ...createForm(), ...draft, isPublic: false, writeDate: getTodayDate() }
+        this.form = { ...createForm(), ...draft, types: [], isPublic: false, writeDate: getTodayDate() }
         if (draft.deliverOn && draft.deliverOn <= formatDate(new Date(), 'YYYY-MM-DD')) this.form.deliverOn = null
-        this.currentStep = draft.types.length ? 2 : 1
+        this.currentStep = 1
+        this.$refs.extras.open = draft.deliveryMode === 'scheduled'
         this.hasDraft = this.restored = true
       }
     } catch {
@@ -273,33 +227,22 @@ export default {
     }
   },
   computed: {
-    canUseStyle() {
-      return this.form.recipient === '十年后的自己' && !this.form.isPublic && this.form.deliveryMode === 'immediate'
-    },
-    chosenStyle() {
-      if (!this.canUseStyle || !this.styleReport) return []
-      return this.styleReport.options.filter(item => this.styleKeys.includes(item.key))
-    },
     includedNote() {
       return this.attachNote && !this.form.isPublic && this.form.deliveryMode === 'immediate' ? this.note.trim() : ''
     },
     season() {
       return ['冬', '春', '夏', '秋'][Math.floor(((new Date().getMonth() + 1) % 12) / 3)]
     },
-    canNext() {
-      if (this.currentStep === 0) return !!this.form.recipient
-      if (this.currentStep === 1) return this.form.types.length > 0
-      if (this.currentStep === 2) {
-        return !this.noteBusy && !!this.form.content.trim() && (this.form.deliveryMode !== 'scheduled' || !!this.form.deliverOn)
-      }
-      return true
+    needsReview() {
+      return this.form.deliveryMode === 'scheduled' || this.form.isPublic || !!this.includedNote || !!this.memory?.trim()
     },
-    typeLabels() {
-      var self = this
-      return this.form.types.map(function(v) {
-        var found = self.letterTypes.find(function(t) { return t.value === v })
-        return found ? found.display : v
-      })
+    deliveryHint() {
+      if (this.form.deliveryMode === 'scheduled') return '定时投递 · 仅保存原信，到期在信箱拆开'
+      if (this.form.isPublic) return '正文将交给 AI，原信和回信将在故事墙公开'
+      return '仅自己可见 · ' + (this.needsReview ? '正文和所附内容将在确认后发给 AI' : '寄出后，AI 会读信并回信')
+    },
+    canSend() {
+      return !this.noteBusy && !!this.form.content.trim() && (this.form.deliveryMode !== 'scheduled' || !!this.form.deliverOn)
     }
   },
   methods: {
@@ -310,33 +253,6 @@ export default {
         this.$refs.bodyInput?.focus({ preventScroll: true })
         this.$el.querySelector('.stationery')?.scrollIntoView({ block: 'start' })
       })
-    },
-    async toggleStyle() {
-      if (this.styleBusy) return
-      this.styleOpen = !this.styleOpen
-      if (!this.styleOpen || this.styleReport) return
-      const session = this.$store.state.auth.token
-      this.styleBusy = true
-      try {
-        if (!session || session !== tokenStorage.getToken()) throw new Error()
-        const report = await userApi.writingStyle()
-        if (session === tokenStorage.getToken() && this.styleOpen) this.styleReport = report
-      } catch {
-        this.styleOpen = false
-        this.$message.error('暂时无法分析表达习惯，请稍后重试')
-      } finally {
-        this.styleBusy = false
-      }
-    },
-    selectStyle(key) {
-      if (this.styleKeys.includes(key)) {
-        this.styleKeys = this.styleKeys.filter(item => item !== key)
-        return
-      }
-      if (key === 'short' || key === 'flowing') {
-        this.styleKeys = this.styleKeys.filter(item => item !== 'short' && item !== 'flowing')
-      }
-      if (this.styleKeys.length < 3) this.styleKeys.push(key)
     },
     async toggleNote() {
       if (this.noteBusy) return
@@ -380,9 +296,6 @@ export default {
       this.picking = false
     },
     resetContext() {
-      this.styleKeys = []
-      this.styleOpen = false
-      this.styleReport = null
       this.attachNote = this.noteOpen = false
       this.note = this.savedNote
       this.clearMemory()
@@ -427,21 +340,16 @@ export default {
       }
       else this.form.deliverOn = null
     },
-    toggleType(v) {
-      var i = this.form.types.indexOf(v)
-      if (i > -1) this.form.types.splice(i, 1)
-      else this.form.types.push(v)
-    },
     toggleMood(m) {
       var i = this.form.moods.indexOf(m)
       if (i > -1) this.form.moods.splice(i, 1)
       else this.form.moods.push(m)
     },
     handleSubmit() {
-      this.$emit('submit', { ...this.form }, this.form.isPublic || this.form.deliverOn ? '' : this.memory?.trim(), this.tone, this.includedNote, this.chosenStyle.map(item => item.key))
+      this.$emit('submit', { ...this.form }, this.form.isPublic || this.form.deliverOn ? '' : this.memory?.trim(), this.includedNote)
     },
     resetForm() {
-      this.tone = 'natural'
+      this.$refs.extras.open = false
       this.focused = false
       this.clearDraft()
       this.currentStep = 0
@@ -468,7 +376,9 @@ export default {
 .recipient-card:hover { border-color: @secondary-color; transform: translateY(-4px); box-shadow: @shadow-hover; }
 .recipient-card.active { border-color: @accent-color; background: rgba(232, 141, 94, 0.08); }
 .recipient-card.active .recipient-label { color: #984a34; font-weight: 600; }
-.type-tags { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; max-width: 500px; margin: 0 auto; }
+.extras { margin-top: 12px; }
+.extras summary { color: var(--seal); cursor: pointer; font-size: 14px; padding: 8px 0; }
+.extras[open] summary { margin-bottom: 12px; }
 .mood-tags { display: flex; flex-wrap: wrap; gap: 10px; }
 .custom-tag { display: inline-block; padding: 8px 18px; border-radius: 20px; font-size: 14px; cursor: pointer; border: 1px solid @border-color; color: @text-color; transition: all 0.25s; user-select: none; }
 .custom-tag:hover { border-color: @accent-color; color: @accent-color; }

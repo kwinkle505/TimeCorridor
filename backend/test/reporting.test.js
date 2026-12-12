@@ -182,28 +182,3 @@ test('reply notes are exported and cleared only for the owner', async () => {
   assert.equal((await exportUserData(ids[0])).reply_notes.length, 0)
   assert.equal((await exportUserData(ids[1])).reply_notes[0].content, 'note-b')
 })
-
-test('style preview counts only own immediate self letters and never returns excerpts', async () => {
-  await ready
-  const { all } = require('../db')
-  const { writingStyle } = require('../services/writingStyle')
-  const { lastID: owner } = await run("INSERT INTO users (username, password_hash) VALUES ('voice', 'test')")
-  const { lastID: other } = await run("INSERT INTO users (username, password_hash) VALUES ('voice2', 'test')")
-  assert.equal((await writingStyle(all, owner)).estimated, false)
-  for (const [id, recipient, due] of [[owner,'朋友',null], [other,'自己',null], [owner,'自己','2099-01-01']]) {
-    await run("INSERT INTO letters (user_id, recipient, deliver_on, content) VALUES (?, ?, ?, '说实话…')", [id, recipient, due])
-  }
-  for (let n = 0; n < 2; n++) {
-    await run("INSERT INTO letters (user_id, recipient, content, reply) VALUES (?, '十年后的自己', '秘密。哈哈！', '说实话…')", [owner])
-  }
-  const report = await writingStyle(all, owner)
-  assert.equal(report.count, 2)
-  assert.deepEqual(report.options.map(item => item.key), ['short', 'laugh', 'lively'])
-  assert.doesNotMatch(JSON.stringify(report), /秘密|说实话/)
-  for (let n = 0; n < 20; n++) {
-    await run("INSERT INTO letters (user_id, recipient, content) VALUES (?, '自己', '换一种写法。')", [owner])
-  }
-  const recent = await writingStyle(all, owner)
-  assert.equal(recent.count, 20)
-  assert.deepEqual(recent.options.map(item => item.key), ['short'])
-})
