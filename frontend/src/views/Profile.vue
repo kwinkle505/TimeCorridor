@@ -2,7 +2,7 @@
   <div class="profile-page">
     <div v-if="currentUser" class="container">
       <h1 class="page-title">我的时空足迹</h1>
-      <p class="page-subtitle">记录你在时空回廊的每一步</p>
+      <p class="page-subtitle">{{ currentUser.nickname || currentUser.username }}<span v-if="profile"> · 累计来访 {{ profile.stats.visitDays }} 天</span></p>
       <div class="profile-inbox">
         <router-link class="el-button" to="/timeline">时光长廊</router-link>
         <router-link class="el-button el-button--primary" :to="{ name: 'Inbox' }">打开我的信箱</router-link>
@@ -10,23 +10,7 @@
         <router-link class="el-button" :to="{ name: 'AnnualReview' }">年度回顾</router-link>
       </div>
 
-      <!-- 用户信息 -->
-      <div class="user-info-section card" v-if="currentUser">
-        <div class="user-info-row">
-          <span class="info-label">昵称</span>
-          <span class="info-value">{{ currentUser.nickname }}</span>
-        </div>
-        <div class="user-info-row">
-          <span class="info-label">性别</span>
-          <el-radio-group v-model="editGender" size="small" @change="updateGender">
-            <el-radio-button value="male">男</el-radio-button>
-            <el-radio-button value="female">女</el-radio-button>
-            <el-radio-button value="secret">保密</el-radio-button>
-          </el-radio-group>
-        </div>
-      </div>
-
-      <!-- 统计卡片 -->
+      <Favorites :key="refreshKey" @changed="$store.dispatch('auth/fetchProfile')" />
       <div class="stats-grid">
         <div class="stat-card card" v-for="s in statCards" :key="s.label">
           <div class="stat-icon">{{ s.icon }}</div>
@@ -37,9 +21,9 @@
 
       <!-- 时间线 -->
       <div class="timeline-section" v-if="timeline.length">
-        <h3 class="section-title">📜 最近动态</h3>
+        <h3 class="section-title">最近动态</h3>
         <div class="timeline">
-          <div v-for="item in timeline.slice(0, 20)" :key="item.id" class="timeline-item">
+          <div v-for="item in timeline" :key="item.id" class="timeline-item">
             <div class="timeline-dot"></div>
             <div class="timeline-content">
               <span class="timeline-date">{{ item.date }}</span>
@@ -50,26 +34,29 @@
         </div>
       </div>
 
-      <!-- 我的收藏 -->
-      <div class="favorites-section" v-if="favorites.length">
-        <h3 class="section-title">⭐ 我的收藏</h3>
-        <el-collapse>
-          <el-collapse-item title="收藏的句签">
-            <div v-for="(fav, idx) in favorites" :key="idx" class="fav-item">
-              <p class="fav-text">{{ fav.text }}</p>
-              <el-button link size="small" @click="removeFav(fav)">取消收藏</el-button>
-            </div>
-          </el-collapse-item>
-        </el-collapse>
-      </div>
+      <section class="user-info-section card">
+        <h2 class="section-title">个人资料</h2>
+        <div class="user-info-row">
+          <span class="info-label">昵称</span>
+          <span class="info-value">{{ currentUser.nickname || currentUser.username }}</span>
+        </div>
+        <div class="user-info-row">
+          <span class="info-label">性别</span>
+          <el-radio-group v-model="editGender" aria-label="性别" @change="updateGender">
+            <el-radio-button value="male">男</el-radio-button>
+            <el-radio-button value="female">女</el-radio-button>
+            <el-radio-button value="secret">保密</el-radio-button>
+          </el-radio-group>
+        </div>
+      </section>
 
       <!-- 数据管理 -->
       <div class="data-section card">
-        <h3 class="section-title">⚙️ 数据管理</h3>
+        <h3 class="section-title">数据管理</h3>
         <div class="data-actions">
-          <el-button type="warning" plain @click="migrateOldData" :loading="migrating" :disabled="clearing || exporting">📥 导入旧数据（localStorage）</el-button>
-          <el-button type="primary" plain :loading="exporting" :disabled="clearing || migrating" @click="exportData">📤 导出账号数据</el-button>
-          <el-button type="danger" plain :loading="clearing" :disabled="exporting || migrating" @click="confirmClear">🗑️ 清空账号内容</el-button>
+          <el-button type="warning" plain @click="migrateOldData" :loading="migrating" :disabled="clearing || exporting">导入旧数据</el-button>
+          <el-button type="primary" plain :loading="exporting" :disabled="clearing || migrating" @click="exportData">导出账号数据</el-button>
+          <el-button type="danger" plain :loading="clearing" :disabled="exporting || migrating" @click="confirmClear">清空账号内容</el-button>
         </div>
         <p v-if="migrateResult" class="migrate-result">{{ migrateResult }}</p>
       </div>
@@ -79,13 +66,17 @@
 
 <script>
 import { mapState, mapGetters } from 'vuex'
+import Favorites from '@/components/Favorites.vue'
 import storage from '@/utils/storage'
 import { migrateApi, userApi } from '@/api'
 
 export default {
   name: 'Profile',
+  components: { Favorites },
   data() {
     return {
+      refreshKey: 0,
+      recent: [],
       migrating: false,
       exporting: false,
       clearing: false,
@@ -95,10 +86,7 @@ export default {
   },
   computed: {
     ...mapGetters('auth', ['isLoggedIn']),
-    ...mapState('letter', ['letters']),
-    ...mapState('capsule', ['capsules']),
     ...mapState('auth', ['profile']),
-    ...mapState('settings', ['collectedQuotes']),
     currentUser() { return this.isLoggedIn ? this.$store.state.auth.user : null },
     statCards() {
       const stats = this.profile?.stats || {}
@@ -114,18 +102,11 @@ export default {
       ]
     },
     timeline() {
-      const items = []
-      this.letters.forEach(l => {
-        items.push({ id: 'l-' + l.id, date: this.formatDate(l.created_at || l.createTime), text: `你写了一封给${l.recipient || '未来'}的信`, link: { name: 'Inbox', query: { letter: String(l.id) } } })
-      })
-      this.capsules.forEach(c => {
-        items.push({ id: 'c-' + c.id, date: this.formatDate(c.sealDate), text: `你封存了胶囊『${c.name}』`, link: '/capsule' })
-      })
-      return items.sort((a, b) => new Date(b.date) - new Date(a.date))
-    },
-    favorites() {
-      return (this.collectedQuotes || []).map(q => {
-        return q || { text: '句签' }
+      return this.recent.map(item => {
+        const base = { id: item.kind + item.id, date: item.day }
+        if (item.kind === 'journal') return { ...base, text: '日记 · ' + item.label, link: { path: '/journal', query: { day: item.day } } }
+        if (item.kind === 'capsule') return { ...base, text: '封存胶囊 · ' + item.label, link: { path: '/capsule', query: { capsule: item.id } } }
+        return { ...base, text: '写信给' + (item.label || '未来'), link: { path: '/inbox', query: { letter: item.id } } }
       })
     }
   },
@@ -146,16 +127,18 @@ export default {
     }
   },
   methods: {
-    formatDate(d) {
-      if (!d) return ''
-      const date = new Date(d)
-      return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`
+    async loadRecent() {
+      try {
+        const data = await userApi.getTimeline('all', 1)
+        this.recent = data.list
+      } catch {
+        this.recent = []
+      }
     },
     refreshData() {
       return Promise.all([
         this.$store.dispatch('auth/fetchProfile'),
-        this.$store.dispatch('letter/initData'),
-        this.$store.dispatch('capsule/initData'),
+        this.loadRecent(),
         this.$store.dispatch('settings/syncCollectedQuotes')
       ])
     },
@@ -196,6 +179,10 @@ export default {
         await userApi.clearData(password)
         this.$store.commit('letter/SET_UNREAD_DELIVERIES', 0)
         storage.user.clearAll()
+        this.refreshKey++
+        this.$store.commit('letter/SET_LETTERS', [])
+        this.$store.commit('capsule/SET_CAPSULES', [])
+        this.$store.commit('treehole/CLEAR_MESSAGES')
         try { sessionStorage.removeItem('tc_letter_draft_' + this.currentUser.id) } catch { /* 暂存不可用 */ }
         this.migrateResult = ''
         await this.refreshData()
@@ -205,9 +192,6 @@ export default {
       } finally {
         this.clearing = false
       }
-    },
-    removeFav(fav) {
-      this.$store.dispatch('settings/toggleQuoteFavorite', fav)
     },
     async updateGender() {
       try {
@@ -264,14 +248,23 @@ export default {
 </script>
 
 <style lang="less" scoped>
-.profile-page { padding: 48px 0 80px; }
+.profile-page { padding: 36px 0 80px; }
+.profile-page .container { max-width: 990px; }
+.profile-page .card { transform: none; }
+.profile-page .page-subtitle { margin-bottom: 18px; overflow-wrap: anywhere; }
+.profile-page .data-actions .el-button { margin-left: 0; }
+.profile-page .timeline-link { color: var(--seal); }
+.profile-page .timeline-text, .info-value { overflow-wrap: anywhere; }
+.dark-mode .profile-page {
+  .info-value, .info-label, .timeline-text, .section-title, .timeline-date, .stat-value, .stat-label { color: @dark-text-color; }
+}
 .profile-inbox { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-bottom: 26px; }
 .profile-inbox .el-button { margin-left: 0; }
 .user-info-section { padding: 24px; margin-bottom: 32px; }
-.user-info-row { display: flex; align-items: center; gap: 16px; padding: 8px 0; }
+.user-info-row { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 8px 0; }
 .info-label { font-size: 14px; color: @text-secondary; min-width: 60px; }
 .info-value { font-size: 15px; color: @text-color; font-weight: 500; }
-.stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 48px; }
+.stats-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 48px; }
 .stat-card { text-align: center; padding: 24px 16px; }
 .stat-icon { font-size: 32px; margin-bottom: 8px; }
 .stat-value { font-size: 16px; font-weight: 600; color: @primary-color; margin-bottom: 4px; }
@@ -285,9 +278,6 @@ export default {
 .timeline-text { font-size: 14px; color: @text-color; }
 .timeline-link { font-size: 12px; color: @accent-color; }
 .section-title { font-size: 18px; margin-bottom: 20px; color: @primary-color; }
-.favorites-section { margin-bottom: 48px; }
-.fav-item { padding: 8px 0; border-bottom: 1px solid @border-color; display: flex; justify-content: space-between; align-items: center; }
-.fav-text { font-size: 14px; color: @text-color; margin: 0; }
 .data-section { padding: 24px; }
 .data-actions { display: flex; gap: 16px; flex-wrap: wrap; }
 .migrate-result { margin-top: 12px; font-size: 14px; color: @accent-color; }

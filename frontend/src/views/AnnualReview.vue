@@ -22,6 +22,13 @@
         <router-link :to="{ name: 'Journal' }">写一篇日记</router-link>
       </section>
       <template v-else>
+        <section class="summary">
+          <div>
+            <h2>{{ review.year }} 年，有 {{ review.activeDays }} 天留下了足迹。</h2>
+            <p>写信、收定时信、日记、树洞、胶囊和打卡，同一天只计一次。</p>
+          </div>
+          <YearCard :review="review" />
+        </section>
         <dl class="year-totals" aria-label="全年记录概览">
           <div v-for="stat in statCards" :key="stat.label" class="card">
             <dt>{{ stat.label }}</dt>
@@ -29,6 +36,24 @@
           </div>
         </dl>
 
+        <div class="annual-charts">
+          <section class="card">
+            <h2>年度关键词</h2>
+            <p class="chart-caption">按已可读原信和日记匹配预设主题。同一主题每篇只计一次。</p>
+            <div v-if="review.themes.length" class="themes">
+              <span v-for="item in review.themes" :key="item.label">{{ item.label }} · {{ item.count }} 篇</span>
+            </div>
+            <p v-else>还没有命中这些主题的记录。</p>
+          </section>
+          <section class="card">
+            <h2>这一年的第一次</h2>
+            <ol class="steps">
+              <li v-for="event in review.milestones" :key="event.kind"><time>{{ event.day.slice(5) }}</time>{{ labels[event.kind] }}</li>
+            </ol>
+            <router-link class="archive" to="/timeline">打开时光长廊 →</router-link>
+          </section>
+        </div>
+        <WritingCalendar v-if="review.totals.letters" :key="review.year" :review="review" />
         <div class="annual-charts">
           <section class="card monthly-chart" aria-labelledby="annual-months">
             <h2 id="annual-months">每月留下的记录</h2>
@@ -47,13 +72,14 @@
           <section class="card annual-moods" aria-labelledby="annual-moods">
             <h2 id="annual-moods">日记里的心情</h2>
             <p v-if="!moodActivity.length" class="chart-caption">这一年还没有写下心情日记。</p>
-            <ul v-else class="mood-bars">
-              <li v-for="mood in moodActivity" :key="mood.value">
+            <div v-else class="ring" :style="{ background: gradient }" aria-hidden="true"><span>{{ review.totals.journal }} 天</span></div>
+            <ul v-if="moodActivity.length" class="mood-bars">
+              <li v-for="(mood, i) in moodActivity" :key="mood.value">
                 <span>{{ mood.label }}</span>
                 <span class="month-track" aria-hidden="true">
-                  <span class="month-fill mood-fill" :style="{ width: (mood.count / review.totals.journal * 100) + '%' }" />
+                  <span class="month-fill mood-fill" :style="{ background: colors[i], width: (mood.count / review.totals.journal * 100) + '%' }" />
                 </span>
-                <strong>{{ mood.count }} 天</strong>
+                <strong>{{ mood.count }} 天 · {{ Math.round(mood.count * 100 / review.totals.journal) }}%</strong>
               </li>
             </ul>
             <div class="review-links">
@@ -69,15 +95,31 @@
 
 <script>
 import { mapState } from 'vuex'
+import YearCard from '@/components/YearCard.vue'
+import WritingCalendar from '@/components/WritingCalendar.vue'
 import { userApi } from '@/api'
 
 export default {
   name: 'AnnualReview',
+  components: { YearCard, WritingCalendar },
   data() {
-    return { selectedYear: '', years: [], review: null, loading: true, error: '', request: 0 }
+    return {
+      labels: { letters: '写下第一封信', journal: '写下第一篇日记', treehole: '在树洞开口', capsules: '封存第一个胶囊', checkIns: '完成第一次打卡', delivered: '收到第一封定时信' },
+      colors: ['#517d70', '#d08954', '#778bbc', '#ad6980', '#927cb0', '#c6a43b'],
+      selectedYear: '', years: [], review: null, loading: true, error: '', request: 0 }
   },
   computed: {
     ...mapState('settings', ['darkMode']),
+    gradient() {
+      let start = 0
+      const parts = this.moodActivity.map((mood, i) => {
+        const end = start + mood.count * 100 / this.review.totals.journal
+        const slice = this.colors[i] + ' ' + start + '% ' + end + '%'
+        start = end
+        return slice
+      })
+      return 'conic-gradient(' + parts.join(',') + ')'
+    },
     hasActivity() {
       return Object.values(this.review?.totals || {}).some(Boolean)
     },
@@ -90,6 +132,7 @@ export default {
         { label: '树洞倾诉', value: totals.treehole, unit: '次' },
         { label: '封存胶囊', value: totals.capsules, unit: '个' },
         { label: '打卡记录', value: totals.checkIns, unit: '天' },
+        { label: '写信天数', value: Object.keys(this.review.writingDays).length, unit: '天' },
         { label: '最长连续打卡', value: longestStreak, unit: '天' }
       ]
     },
@@ -144,6 +187,20 @@ export default {
   --annual-fill: #edaa8b;
   --annual-mood: #8db6a4;
 }
+.summary { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; padding: clamp(18px, 4vw, 32px); background: #213d43; color: #fdf5e7; border-radius: 18px 18px 4px 4px; margin-bottom: 16px; }
+.summary h2 { font: bold clamp(22px, 3vw, 30px)/1.5 Georgia, SimSun, serif; color: inherit; }
+.summary p { font-size: 13px; margin-top: 6px; }
+.summary .el-button { background: #f3dfbd; color: #433124; min-height: 42px; }
+.themes { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.themes span { border: 1px solid var(--annual-line); border-radius: 30px; color: var(--seal); padding: 7px 15px; }
+.themes span:first-child { background: var(--seal); color: var(--paper); }
+.steps { list-style: none; margin: 14px 0; }
+.steps li { padding: 5px 0; }
+.steps time { color: var(--seal); font-variant-numeric: tabular-nums; margin-right: 16px; }
+.archive { color: var(--seal); }
+.ring { width: 146px; height: 146px; margin: 22px auto; border-radius: 50%; display: grid; place-items: center; }
+.ring span { display: grid; place-items: center; height: 108px; width: 108px; border-radius: 50%; background: var(--paper); font-size: 22px; }
+.annual-charts + .annual-charts { margin-top: 16px; }
 .annual-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; margin-bottom: 22px; }
 .annual-heading .page-title, .annual-heading .page-subtitle { text-align: left; }
 .annual-heading .page-subtitle { margin: 0; }
@@ -154,7 +211,7 @@ export default {
 .year-totals dt { color: var(--annual-muted); font-size: 13px; }
 .year-totals dd { font-size: clamp(23px, 4vw, 31px); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; font-weight: 700; }
 .year-totals dd span { font-size: 13px; color: var(--annual-muted); font-weight: 400; }
-.annual-charts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 0.7fr); gap: 14px; align-items: start; }
+.annual-charts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 0.7fr); gap: 14px; align-items: stretch; }
 .annual-charts h2 { font-size: 19px; }
 .chart-caption { color: var(--annual-muted); margin: 6px 0 12px; font-size: 13px; }
 .month-bars, .mood-bars { list-style: none; display: grid; gap: 8px; margin-block: 12px; }

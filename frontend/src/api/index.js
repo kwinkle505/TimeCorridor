@@ -58,6 +58,7 @@ export const userApi = {
   syncBadges: () => api.post('/api/user/badges/sync'),
   searchMemories: (keyword, page) => api.post('/api/user/memories/search', { keyword }, { params: { page } }),
   getTimeline: (mode, page) => api.get('/api/user/timeline', { params: { mode, page } }),
+  getFavorites: (kind, page) => api.get('/api/user/favorites', { params: { kind, page } }),
   getAnnualReview: (year) => api.get('/api/user/annual-review', { params: { year } }),
   exportData: () => api.get('/api/user/data'),
   clearData: (password) => api.delete('/api/user/data', { data: { password } }),

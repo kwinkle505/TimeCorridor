@@ -66,4 +66,28 @@ async function listPosts(kind, userId, query, { page, size, offset }) {
   })
 }
 
-module.exports = { bookmark, listPosts }
+async function favorites(userId, kind, { size, offset }) {
+  const sql = `
+    WITH items AS (
+      SELECT 'quote' AS kind, id, quote_text AS content, quote_source AS label, created_at AS savedAt
+        FROM quote_favorites WHERE user_id = $id
+      UNION ALL
+      SELECT 'story', p.id, substr(p.content, 1, 160), p.recipient, b.created_at
+        FROM bookmarks b JOIN letters p ON p.id = b.target_id
+        WHERE b.kind = 'story' AND b.user_id = $id AND ${visible('story')}
+      UNION ALL
+      SELECT 'wall', p.id, p.content, '', b.created_at
+        FROM bookmarks b JOIN wall_messages p ON p.id = b.target_id
+        WHERE b.kind = 'wall' AND b.user_id = $id
+    )`
+  const params = { $id: userId, $kind: kind }
+  return transaction(async ({ all, get }) => {
+    const where = " FROM items WHERE ($kind = 'all' OR kind = $kind)"
+    const { total } = await get(sql + ' SELECT count(*) AS total' + where, params)
+    const list = await all(sql + ' SELECT *' + where + ' ORDER BY julianday(savedAt) DESC, kind, id DESC LIMIT $limit OFFSET $offset',
+      { ...params, $limit: size, $offset: offset })
+    return { list, total }
+  })
+}
+
+module.exports = { bookmark, listPosts, favorites }

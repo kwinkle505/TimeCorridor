@@ -1,6 +1,7 @@
 const { transaction } = require('../db')
 const { getLocalDateString } = require('../utils/validate')
 const { getChallengeProgress } = require('./challengeProgress')
+const { yearThemes } = require('./yearThemes')
 const { journalMoods } = require('./journal')
 
 async function getAnnualReview(userId, year, today = getLocalDateString()) {
@@ -8,7 +9,7 @@ async function getAnnualReview(userId, year, today = getLocalDateString()) {
   const start = year + '-01-01'
   const end = year === currentYear ? today : year + '-12-31'
 
-  return transaction(async ({ all }) => {
+  const { report, texts } = await transaction(async ({ all }) => {
     // 将 UTC 创建时间转换为应用日历日，与打卡、日记和投递日期一致。
     const events = `
       SELECT 'letters' AS kind, date(created_at, 'localtime') AS day FROM letters WHERE user_id = $userId
@@ -43,16 +44,36 @@ async function getAnnualReview(userId, year, today = getLocalDateString()) {
       SELECT mood, COUNT(*) AS count FROM journal_entries
       WHERE user_id = ? AND entry_date BETWEEN ? AND ? GROUP BY mood
     `, [userId, start, end])
+    const days = await all(`
+      WITH events AS (${events})
+      SELECT day, kind, COUNT(*) AS count FROM events WHERE day BETWEEN $start AND $end
+      GROUP BY day, kind ORDER BY day, kind
+    `, { ...params, $start: start, $end: end })
+    const first = new Map()
+    const writingDays = {}
+    for (const { day, kind, count } of days) {
+      if (!first.has(kind)) first.set(kind, day)
+      if (kind === 'letters') writingDays[day] = count
+    }
+    const records = await all(`
+      SELECT content FROM letters WHERE user_id = ? AND date(created_at, 'localtime') BETWEEN ? AND ?
+        AND (deliver_on IS NULL OR deliver_on <= ?)
+      UNION ALL SELECT content FROM journal_entries WHERE user_id = ? AND entry_date BETWEEN ? AND ?
+    `, [userId, start, end, today, userId, start, end])
     const moodCounts = new Map(moodRows.map(row => [row.mood, row.count]))
-    return {
-      year,
+    const report = {
+      year, end, writingDays,
+      activeDays: new Set(days.map(row => row.day)).size,
+      milestones: Array.from(first, ([kind, day]) => ({ kind, day })),
       years: [...years].sort().reverse(),
       totals,
       months,
       moods: journalMoods.map(mood => ({ ...mood, count: moodCounts.get(mood.value) || 0 })),
       longestStreak: getChallengeProgress(checkIns, end).longestStreak
     }
+    return { report, texts: records }
   })
+  return { ...report, themes: yearThemes(texts) }
 }
 
 module.exports = { getAnnualReview }

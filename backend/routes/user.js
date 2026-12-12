@@ -5,6 +5,7 @@ const { auth } = require('../middleware/auth')
 const { rateLimit } = require('../middleware/rateLimit')
 const { clearUserContent, exportUserData, readUserStats } = require('../services/userData')
 const { recordVisit, syncBadges } = require('../services/badges')
+const { favorites } = require('../services/community')
 const { timeline } = require('../services/timeline')
 const { getAnnualReview } = require('../services/annualReview')
 const { validatePagination, getLocalDateString, validateEnum, validateString, handleValidationError } = require('../utils/validate')
@@ -38,6 +39,16 @@ router.post('/badges/sync', auth, async (ctx) => {
   if (!progress) ctx.throw(404, '用户不存在')
   ctx.set('Cache-Control', 'no-store')
   ctx.body = { code: 200, data: progress }
+})
+
+router.get('/favorites', auth, async ctx => {
+  const kind = ctx.query.kind || 'all'
+  const pagination = validatePagination(ctx, { size: 6, maxSize: 30 })
+  if (!['all', 'quote', 'wall', 'story'].includes(kind) || !Number.isSafeInteger(pagination.offset)) {
+    ctx.throw(400, '收藏筛选无效')
+  }
+  ctx.set('Cache-Control', 'private, no-store')
+  ctx.body = { code: 200, data: await favorites(ctx.state.user.id, kind, pagination) }
 })
 
 router.get('/timeline', auth, async ctx => {

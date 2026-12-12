@@ -131,3 +131,38 @@ test('community sorts globally and keeps bookmarks private through visibility an
   assert.equal((await exportUserData(reader)).bookmarks.length, 0)
   assert.equal((await get('SELECT likes FROM letters WHERE id=?', [story])).likes, 12)
 })
+
+test('year recap counts distinct days, includes leap day, and excludes sealed text and other users', async () => {
+  const { lastID: id } = await run("INSERT INTO users (username, password_hash) VALUES ('recap', 'fixture')")
+  const { lastID: stranger } = await run("INSERT INTO users (username, password_hash) VALUES ('stranger', 'fixture')")
+  for (const [who, text, due] of [[id, '薄荷发芽了', null], [id, '旅行', '2027-01-01'], [stranger, '工作', null]]) {
+    await run("INSERT INTO letters (user_id, recipient, content, reply, deliver_on, created_at) VALUES (?, 'self', ?, '音乐', ?, '2024-02-29 10:00:00')", [who, text, due])
+  }
+  await run("INSERT INTO journal_entries (user_id, entry_date, mood, content) VALUES (?, '2024-02-29', 'happy', '薄荷薄荷')", [id])
+  await run("INSERT INTO journal_entries (user_id, entry_date, mood, content) VALUES (?, '2024-03-01', 'calm', '今天')", [id])
+  const review = await getAnnualReview(id, '2024', '2026-01-01')
+  assert.equal(review.activeDays, 2)
+  assert.equal(review.writingDays['2024-02-29'], 2)
+  assert.equal(review.milestones.length, 2)
+  assert.deepEqual(review.themes, [{ label: '植物', count: 2 }])
+  assert.doesNotMatch(JSON.stringify(review), /薄荷|旅行|音乐|工作/)
+  assert.equal((await getAnnualReview(id, '2023', '2026-01-01')).activeDays, 0)
+})
+
+test('favorites merge only accessible records, support filtering, pagination and withdrawal', async () => {
+  const { favorites, bookmark } = require('../services/community')
+  const { lastID: owner } = await run("INSERT INTO users (username,password_hash) VALUES ('shelf', 'fixture')")
+  const { lastID: author } = await run("INSERT INTO users (username,password_hash) VALUES ('poet', 'fixture')")
+  const { lastID: story } = await run("INSERT INTO letters (user_id,recipient,content,is_public) VALUES (?, 'self', 'note', 1)", [author])
+  const { lastID: wall } = await run("INSERT INTO wall_messages (user_id, content) VALUES (?, 'public')", [author])
+  await bookmark('story', owner, story, true)
+  await bookmark('wall', owner, wall, true)
+  await run("INSERT INTO quote_favorites (user_id,quote_text) VALUES (?, 'private')", [owner])
+  const read = (user, kind = 'all', offset = 0) => favorites(user, kind, { size: 2, offset })
+  assert.equal((await read(owner)).total, 3)
+  assert.equal((await read(owner, 'all', 2)).list.length, 1)
+  assert.equal((await read(author)).total, 0)
+  assert.equal((await read(owner, 'quote')).list[0].content, 'private')
+  await run('UPDATE letters SET is_public=0 WHERE id=?', [story])
+  assert.equal((await read(owner, 'story')).total, 0)
+})
