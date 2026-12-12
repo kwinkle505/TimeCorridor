@@ -46,3 +46,26 @@ test('personal reports bind named parameters and return only the current account
   assert.equal(ownerReview.months[5].journal, 1)
   assert.equal(otherReview.totals.journal, 0)
 })
+
+test('timeline isolates accounts, anniversaries, sealed records and AI excerpts', async () => {
+  const { timeline } = require('../services/timeline')
+  const { lastID: id } = await run("INSERT INTO users (username, password_hash) VALUES ('reader', 'fixture')")
+  const { lastID: other } = await run("INSERT INTO users (username, password_hash) VALUES ('neighbor', 'fixture')")
+  for (const user of [id, other]) {
+    await run("INSERT INTO letters (user_id, recipient, content, created_at, deliver_on) VALUES (?, 'self', 'sealed', '2025-06-01 10:00:00', '2027-01-01')", [user])
+    await run("INSERT INTO journal_entries (user_id, entry_date, mood, content) VALUES (?, '2025-06-01', 'calm', ?)", [user, 'a'.repeat(190)])
+    await run("INSERT INTO capsules (user_id, name, items, open_date, created_at) VALUES (?, 'capsule', 'secret', '2028-06-01', '2026-06-01 10:00:00')", [user])
+  }
+  const read = (mode, today = '2026-06-01', size = 12, offset = 0) => timeline(id, today, { mode, size, offset })
+  const result = await read('all')
+  assert.equal(result.list.length, 3)
+  assert.equal(result.list[0].kind, 'capsule')
+  assert.doesNotMatch(JSON.stringify(result), /secret|sealed/)
+  assert.equal((await read('anniversary')).list.length, 2)
+  const memory = await read('memory')
+  assert.equal(memory.list.length, 1)
+  assert.equal(memory.list[0].excerpt.length, 160)
+  assert.equal((await read('memory', '2027-01-01')).list.length, 2)
+  assert.equal((await read('all', undefined, 2)).hasMore, true)
+  assert.equal((await read('all', undefined, 2, 2)).list.length, 1)
+})

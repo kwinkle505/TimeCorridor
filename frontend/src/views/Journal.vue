@@ -121,8 +121,13 @@ export default {
       return !!(this.draft.date && this.draft.mood && this.draft.content.trim())
     }
   },
-  mounted() {
-    this.loadMonth()
+  async mounted() {
+    const day = this.$route.query.day
+    if (typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day)) {
+      if (await this.loadMonth(day.slice(0, 7)) && this.byDate.has(day)) this.openEntry(day)
+    } else {
+      this.loadMonth()
+    }
   },
   methods: {
     isJournalDateDisabled(date) {

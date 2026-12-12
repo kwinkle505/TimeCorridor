@@ -45,3 +45,14 @@ test('treehole requests keep their conversation format', async t => {
   assert.deepEqual(request.messages.map(message => message.role), ['user'])
   assert.match(request.messages[0].content, /有点舍不得。/)
 })
+
+test('only the selected memory is included as user context for this reply', async t => {
+  const { fetch } = mockProvider(t)
+  const memory = '2025-09-01 的日记：旧车铃响了'
+  await generateLetterReply({ content: '回家了', memory })
+  await generateLetterReply({ content: '第二封' })
+  const [first, next] = fetch.mock.calls.map(call => JSON.parse(call.arguments[1].body).messages)
+  assert.ok(first[1].content.includes(memory))
+  assert.ok(!first[0].content.includes(memory))
+  assert.ok(!JSON.stringify(next).includes(memory))
+})

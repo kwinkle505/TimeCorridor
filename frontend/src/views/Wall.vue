@@ -1,7 +1,7 @@
 <template>
   <div class="wall-page">
     <div class="container">
-      <h1 class="page-title">💬 留言墙 · 给陌生的你一句温暖</h1>
+      <h1 class="page-title">留言墙</h1>
       <p class="page-subtitle">陌生人之间的匿名鼓励</p>
 
       <div class="wall-layout">

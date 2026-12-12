@@ -37,6 +37,7 @@ router.post('/reply', auth, aiLimit, async (ctx) => {
     const user = await get('SELECT gender FROM users WHERE id = ?', [ctx.state.user.id])
 
     const reply = await generateLetterReply({
+      memory: validateString(ctx.request.body.memory, { max: 400, field: '本次回忆' }),
       content: validContent,
       recipient: validRecipient || '自己',
       moods: validMoods,

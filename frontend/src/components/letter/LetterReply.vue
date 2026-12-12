@@ -1,9 +1,18 @@
 <template>
   <div class="letter-reply">
-    <article ref="paper" class="reply-paper">
-      <h2>时空回廊 · 未来来信</h2>
-      <p class="reply-text">{{ replyText }}</p>
-    </article>
+    <button v-if="original" type="button" class="compare" :aria-expanded="compare" @click="compare = !compare">
+      {{ compare ? '收起原信' : '对照原信' }}
+    </button>
+    <div :class="{ paired: compare }">
+      <article v-if="compare" class="reply-paper original">
+        <h2>写信的那天</h2>
+        <p class="reply-text">{{ original }}</p>
+      </article>
+      <article ref="paper" class="reply-paper">
+        <h2>时空回廊 · 未来来信</h2>
+        <p class="reply-text">{{ replyText }}</p>
+      </article>
+    </div>
 
     <div class="reply-actions">
       <el-button type="primary" plain icon="el-icon-camera" :loading="savingImage" @click="saveImage">保存图片</el-button>
@@ -24,12 +33,13 @@ import { copyToClipboard } from '@/utils/helpers'
 export default {
   name: 'LetterReply',
   props: {
+    original: String,
     isPublic: Boolean,
     replyText: { type: String, default: '' },
     letterId: { type: Number, default: null }
   },
   data() {
-    return { savingImage: false }
+    return { savingImage: false, compare: false }
   },
   methods: {
     async saveImage() {
@@ -43,7 +53,7 @@ export default {
           scale: 2,
           logging: false,
           onclone: document => {
-            document.querySelector('.reply-paper').style.animation = 'none'
+            document.querySelector('.reply-paper:not(.original)').style.animation = 'none'
           }
         })
         const link = document.createElement('a')
@@ -69,6 +79,12 @@ export default {
 
 <style lang="less" scoped>
 .letter-reply { max-width: 660px; margin: 0 auto; }
+.compare { display: block; background: transparent; cursor: pointer; font: inherit; border: 0; color: var(--seal); margin: 0 auto 14px; min-height: 44px; }
+.letter-reply:has(.paired) { max-width: 1080px; }
+.paired { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.reply-paper.original { background: #f3eee6; }
+@media (max-width: @screen-sm) { .paired { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .letter-reply .reply-paper { animation: none; } }
 .reply-paper {
   background: #fbf4e8;
   color: #362b25;

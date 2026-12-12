@@ -26,6 +26,7 @@
       <section class="home-section" v-for="group in groups" :key="group.title" :aria-label="group.title">
         <div class="section-heading">
           <h2>{{ group.title }}</h2>
+          <router-link v-if="group.timeline" to="/timeline" class="section-link">时光长廊 · 那年今日 <AppIcon name="el-icon-right" /></router-link>
         </div>
         <div class="feature-grid">
           <router-link v-for="feature in group.items" :key="feature.path" :to="feature.path" class="feature-link">
@@ -89,7 +90,7 @@ const groups = [
     ]
   },
   {
-    title: '日积月累',
+    title: '日积月累', timeline: true,
     items: [
       { title: '每日挑战', description: '做一件小事，记下一次打卡', icon: 'el-icon-date', path: '/challenge', tone: 'tone-blue' },
       { title: '星光收集册', description: '看看点亮的徽章和下一步', icon: 'el-icon-star-off', path: '/badges', tone: 'tone-gold' },

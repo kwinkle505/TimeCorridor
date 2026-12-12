@@ -27,6 +27,7 @@
       <LetterReply
         v-if="savedLetter && replyText"
         :replyText="replyText"
+        :original="savedLetter.content"
         :is-public="savedLetter.isPublic"
         :letter-id="savedLetter && savedLetter.id"
         @share="handleShare"
@@ -47,16 +48,16 @@
 <script>
 import { mapActions, mapGetters } from 'vuex'
 import { generateReply as generateTemplateReply, getGreeting, getSigner, getFutureDate } from '@/utils/replyTemplates'
-import { letterApi, aiApi } from '@/api'
+import { letterApi, aiApi, tokenStorage } from '@/api'
 import LetterForm from '@/components/letter/LetterForm.vue'
 import LetterReply from '@/components/letter/LetterReply.vue'
 
-async function generateAIReply(content, recipient, moods, types) {
+async function generateAIReply(content, recipient, moods, types, memory) {
   const greeting = getGreeting(recipient)
   const signer = getSigner(recipient)
   let body = ''
   try {
-    const res = await aiApi.generateReply({ content, recipient, moods, types })
+    const res = await aiApi.generateReply({ content, recipient, moods, types, ...(memory ? { memory } : {}) })
     if (res && res.reply) {
       body = res.reply
     }
@@ -111,20 +112,34 @@ export default {
     ...mapGetters('auth', ['isLoggedIn']),
     currentUser() { return this.isLoggedIn ? this.$store.state.auth.user : null }
   },
+  beforeRouteLeave() {
+    if (this.showLoading) {
+      this.$message.info('正在保存，请稍等片刻')
+      return false
+    }
+    return !this.$refs.letterForm?.draftFailed || window.confirm('草稿未保存，仍要离开吗？')
+  },
   methods: {
     ...mapActions('letter', ['saveLetter']),
 
-    async handleSubmit(formData) {
+    async handleSubmit(formData, memory) {
       if (this.showLoading) return
+      const session = this.$store.state.auth.token
+      if (!session || session !== tokenStorage.getToken()) {
+        this.$message.error('登录账号已变化，请刷新后再寄信')
+        return
+      }
       this.showLoading = true
       window.scrollTo(0, 0)
       this.loadingText = formData.deliverOn ? '正在封存信件…' : '正在生成回信…'
       try {
         const { content, recipient, moods, types } = formData
-        const reply = formData.deliverOn ? '' : await generateAIReply(content, recipient, moods, types)
+        const reply = formData.deliverOn ? '' : await generateAIReply(content, recipient, moods, types, memory)
+        if (session !== tokenStorage.getToken()) throw new Error('登录账号已变化，信件未保存')
         this.loadingText = '正在保存信件…'
         this.savedLetter = await this.saveLetter({ ...formData, reply })
         if (!this.savedLetter) throw new Error('保存信件失败，请重试')
+        this.$refs.letterForm?.clearDraft()
         this.replyText = reply
       } catch (err) {
         this.$message.error(err.message || '保存信件失败，请重试')

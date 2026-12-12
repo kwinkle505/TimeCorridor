@@ -8,6 +8,7 @@ const routes = [
   { path: '/write', name: 'Write', component: () => import('@/views/Write.vue'), meta: { title: '写一封信', requiresAuth: true } },
   { path: '/inbox', name: 'Inbox', component: () => import('@/views/Inbox.vue'), meta: { title: '我的时光信箱', requiresAuth: true } },
   { path: '/journal', name: 'Journal', component: () => import('@/views/Journal.vue'), meta: { title: '情绪日记', requiresAuth: true } },
+  { path: '/timeline', name: 'Timeline', component: () => import('@/views/Timeline.vue'), meta: { title: '时光长廊', requiresAuth: true } },
   { path: '/review', name: 'AnnualReview', component: () => import('@/views/AnnualReview.vue'), meta: { title: '年度回顾', requiresAuth: true } },
   { path: '/stories', name: 'Stories', component: () => import('@/views/Stories.vue'), meta: { title: '故事墙' } },
   { path: '/treehole', name: 'Treehole', component: () => import('@/views/Treehole.vue'), meta: { title: '情绪树洞', requiresAuth: true } },

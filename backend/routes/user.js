@@ -5,8 +5,9 @@ const { auth } = require('../middleware/auth')
 const { rateLimit } = require('../middleware/rateLimit')
 const { clearUserContent, exportUserData, readUserStats } = require('../services/userData')
 const { recordVisit, syncBadges } = require('../services/badges')
+const { timeline } = require('../services/timeline')
 const { getAnnualReview } = require('../services/annualReview')
-const { getLocalDateString, validateEnum, validateString, handleValidationError } = require('../utils/validate')
+const { validatePagination, getLocalDateString, validateEnum, validateString, handleValidationError } = require('../utils/validate')
 
 const router = new Router({ prefix: '/api/user' })
 const clearLimit = rateLimit({ max: 5, keyFn: ctx => ctx.state.user.id })
@@ -37,6 +38,15 @@ router.post('/badges/sync', auth, async (ctx) => {
   if (!progress) ctx.throw(404, '用户不存在')
   ctx.set('Cache-Control', 'no-store')
   ctx.body = { code: 200, data: progress }
+})
+
+router.get('/timeline', auth, async ctx => {
+  const mode = ctx.query.mode || 'all'
+  if (!['all', 'memory', 'anniversary'].includes(mode)) ctx.throw(400, '时间轴筛选无效')
+  const { offset, size } = validatePagination(ctx, { maxSize: 30 })
+  if (!Number.isSafeInteger(offset)) ctx.throw(400, '页码无效')
+  ctx.set('Cache-Control', 'no-store')
+  ctx.body = { code: 200, data: await timeline(ctx.state.user.id, getLocalDateString(), { mode, offset, size }) }
 })
 
 router.get('/annual-review', auth, async (ctx) => {

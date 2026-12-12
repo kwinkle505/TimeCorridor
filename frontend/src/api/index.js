@@ -56,6 +56,7 @@ export const userApi = {
   getProfile: () => api.get('/api/user/profile'),
   recordVisit: () => api.post('/api/user/visit'),
   syncBadges: () => api.post('/api/user/badges/sync'),
+  getTimeline: (mode, page) => api.get('/api/user/timeline', { params: { mode, page } }),
   getAnnualReview: (year) => api.get('/api/user/annual-review', { params: { year } }),
   exportData: () => api.get('/api/user/data'),
   clearData: (password) => api.delete('/api/user/data', { data: { password } }),

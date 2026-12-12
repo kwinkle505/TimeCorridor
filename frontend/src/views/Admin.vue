@@ -1,7 +1,7 @@
 <template>
   <div class="admin-page">
     <div class="container">
-      <h1 class="page-title">⚙️ 后台管理</h1>
+      <h1 class="page-title">后台管理</h1>
       <p class="page-subtitle">系统管理与数据概览</p>
 
       <!-- 无权访问 -->

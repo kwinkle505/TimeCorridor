@@ -279,14 +279,24 @@ export default {
 .inbox-status, .inbox-pagination { text-align: center; padding: 24px 12px; }
 .delivery-notice { border: 1px solid @border-color; border-radius: 10px; padding: 6px 12px; margin: 0 0 14px; }
 .letter-list { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.letter-entry { display: block; padding: 20px; color: @text-color; }
+.letter-entry { display: block; padding: 20px; color: inherit; }
 .letter-entry:focus-visible { outline: 2px solid @primary-color; outline-offset: 2px; }
 .letter-entry-header, .letter-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .letter-entry-header { justify-content: space-between; }
 .letter-preview { margin: 12px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: @text-secondary; }
 .letter-date { font-size: 13px; color: @text-secondary; }
 .letter-text { margin: 22px 0; overflow-wrap: anywhere; }
-.letter-text p { white-space: pre-wrap; }
+.letter-text p { white-space: pre-wrap; font: 17px/1.95 'Songti SC', SimSun, serif; }
+.letter-list .card { background: var(--paper); border-left: 3px solid var(--seal); overflow: hidden; }
+.letter-entry-header strong { overflow-wrap: anywhere; }
+.dark-mode .letter-preview, .dark-mode .letter-date { color: #c9c1b7; }
+@media (prefers-reduced-motion: no-preference) {
+  .letter-text { transform-origin: top; animation: unfold 450ms ease-out; }
+}
+@keyframes unfold {
+  from { opacity: 0; transform: perspective(700px) rotateX(-18deg) translateY(-8px); }
+  to { opacity: 1; transform: perspective(700px) rotateX(0); }
+}
 .letter-actions .el-button { margin: 0; }
 @media (max-width: 600px) {
   .inbox-page { padding-top: 32px; }

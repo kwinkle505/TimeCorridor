@@ -91,6 +91,7 @@ const mainItems = [
 ]
 
 const moreItems = [
+  { label: '时光长廊', path: '/timeline' },
   { label: '情绪日记', path: '/journal' },
   { label: '年度回顾', path: '/review' },
   { label: '今日句签', path: '/quote' },
@@ -146,6 +147,11 @@ export default {
     },
     handleAccount(command) {
       if (command === 'logout') {
+        try {
+          const key = 'tc_letter_draft_' + this.currentUser.id
+          if (sessionStorage.getItem(key) && !window.confirm('退出会删除当前标签页未寄出的草稿，确定退出吗？')) return
+          sessionStorage.removeItem(key)
+        } catch { /* 本页无法使用暂存空间 */ }
         this.$store.dispatch('auth/logout')
         window.location.replace('/')
         return

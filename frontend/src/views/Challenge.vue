@@ -1,7 +1,7 @@
 <template>
   <div class="challenge-page">
     <div class="container">
-      <h1 class="page-title">🌟 今日挑战 · 用一分钟治愈自己</h1>
+      <h1 class="page-title">每日挑战</h1>
       <p class="page-subtitle">每天一个小任务，让生活更有仪式感</p>
 
       <div class="challenge-header">

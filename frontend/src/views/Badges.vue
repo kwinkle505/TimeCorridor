@@ -1,7 +1,7 @@
 <template>
   <div class="badges-page">
     <div class="container">
-      <h1 class="page-title">🏅 星光收集册</h1>
+      <h1 class="page-title">星光收集册</h1>
       <p class="page-subtitle">每一枚徽章都是一段珍贵的回忆</p>
 
       <template v-if="isLoggedIn">

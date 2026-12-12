@@ -225,6 +225,7 @@
           <div
             v-for="capsule in capsules"
             :key="capsule.id"
+            :id="'capsule-' + capsule.id" tabindex="-1"
             :class="['capsule-item', { opened: capsule.isOpened }]"
           >
             <div class="capsule-status">
@@ -347,8 +348,15 @@ export default {
       countdownTimer: null,
       };
   },
-  mounted() {
-    this.$store.dispatch('capsule/initData');
+  async mounted() {
+    await this.$store.dispatch('capsule/initData')
+    const id = this.$route.query.capsule
+    if (id && this.capsules.some(item => String(item.id) === id)) {
+      await this.$nextTick()
+      const card = document.getElementById('capsule-' + id)
+      card?.focus({ preventScroll: true })
+      card?.scrollIntoView({ block: 'center' })
+    }
   },
   computed: {
      ...mapGetters('auth', ['isLoggedIn']),

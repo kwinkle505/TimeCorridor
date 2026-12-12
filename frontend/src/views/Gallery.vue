@@ -1,7 +1,7 @@
 <template>
   <div class="gallery-page">
     <div class="container">
-      <h1 class="page-title">🏛️ 胶囊陈列馆 · 穿越时空的碎片</h1>
+      <h1 class="page-title">胶囊陈列馆</h1>
       <p class="page-subtitle">每一个胶囊都是一段被封存的时光</p>
 
       <div class="filter-bar">

@@ -1,9 +1,10 @@
 <template>
   <div class="profile-page">
     <div v-if="currentUser" class="container">
-      <h1 class="page-title">👤 我的时空足迹</h1>
+      <h1 class="page-title">我的时空足迹</h1>
       <p class="page-subtitle">记录你在时空回廊的每一步</p>
       <div class="profile-inbox">
+        <router-link class="el-button" to="/timeline">时光长廊</router-link>
         <router-link class="el-button el-button--primary" :to="{ name: 'Inbox' }">打开我的信箱</router-link>
         <router-link class="el-button" :to="{ name: 'Journal' }">情绪日记</router-link>
         <router-link class="el-button" :to="{ name: 'AnnualReview' }">年度回顾</router-link>
@@ -195,6 +196,7 @@ export default {
         await userApi.clearData(password)
         this.$store.commit('letter/SET_UNREAD_DELIVERIES', 0)
         storage.user.clearAll()
+        try { sessionStorage.removeItem('tc_letter_draft_' + this.currentUser.id) } catch { /* 暂存不可用 */ }
         this.migrateResult = ''
         await this.refreshData()
         this.$message.success('账号内容已清空')

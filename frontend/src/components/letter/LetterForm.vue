@@ -1,5 +1,9 @@
 <template>
   <div class="letter-form">
+    <div v-if="hasDraft || draftFailed" class="draft-status">
+      <span role="status">{{ draftFailed ? '暂存失败，离开前请先复制正文' : restored ? '已恢复本页草稿，公开和回忆选项已重置' : '已暂存于当前标签页，关闭前请寄出' }}</span>
+      <el-button link @click="discardDraft">丢弃草稿</el-button>
+    </div>
     <el-steps :active="currentStep" finish-status="success" class="form-steps" align-center>
       <el-step title="收件人" />
       <el-step title="信件类型" />
@@ -70,6 +74,17 @@
         <el-form-item v-else>
           <el-switch v-model="form.isPublic" active-text="公开原信和回信" inactive-text="仅自己可见" />
         </el-form-item>
+        <section v-if="form.deliveryMode === 'immediate' && !form.isPublic" class="memory">
+          <button type="button" class="pick-toggle" :aria-expanded="picking" @click="picking = !picking">
+            {{ picking ? '收起列表' : memory ? '换一段回忆' : '为这封回信选一段回忆（可选）' }}
+          </button>
+          <p v-if="picking || memory" class="delivery-hint">只把选中的摘录随本次正文发给 AI，回信可能提到其中的细节。</p>
+          <TimelineFeed v-if="picking" mode="memory" @pick="pickMemory" />
+          <template v-if="memory">
+            <p class="excerpt">{{ memory }}</p>
+            <el-button link @click="memory = ''">移除回忆</el-button>
+          </template>
+        </section>
         <p class="delivery-hint">写于 {{ form.writeDate }}</p>
       </el-form>
     </div>
@@ -80,12 +95,13 @@
       <article class="confirm-card">
         <header class="paper-head">
           <strong>致{{ form.recipient }}</strong>
-          <span class="postmark">{{ form.writeDate }}</span>
+          <span class="postmark">{{ season }} · {{ form.writeDate }}</span>
         </header>
         <p v-if="form.salutation">{{ form.salutation }}</p>
         <p class="paper-body">{{ form.content }}</p>
         <footer>{{ [...typeLabels, ...form.moods].join(' · ') }}</footer>
       </article>
+      <aside v-if="memory" class="memory">仅本次发送给 AI 的旧记录<p class="excerpt">{{ memory }}</p></aside>
       <p v-if="form.deliveryMode === 'scheduled'" class="dispatch">{{ form.deliverOn }} 送达站内信箱 · 仅自己可见 · 不生成回信</p>
       <p v-else class="dispatch" :class="{ publishing: form.isPublic }">
         立即生成 AI 回信 · {{ form.isPublic ? '原信和回信将在故事墙公开，访客可读' : '仅自己可见' }}
@@ -104,6 +120,7 @@
 </template>
 
 <script>
+import TimelineFeed from '@/components/TimelineFeed.vue'
 import { formatDate } from '@/utils/helpers'
 
 function getTodayDate() {
@@ -126,9 +143,14 @@ function createForm() {
 
 export default {
   name: 'LetterForm',
+  components: { TimelineFeed },
+  emits: ['submit'],
   data() {
     return {
       currentStep: 0,
+      memory: '', picking: false,
+      hasDraft: false, draftFailed: false, restored: false,
+      draftKey: 'tc_letter_draft_' + this.$store.state.auth.user.id,
       form: createForm(),
       recipients: [
         { value: '十年后的自己', label: '自己', greeting: '亲爱的我', icon: '🙋' },
@@ -147,7 +169,40 @@ export default {
       moodOptions: ['迷茫', '期待', '遗憾', '感恩', '焦虑', '幸福', '思念', '勇敢']
     }
   },
+  mounted() {
+    try {
+      const draft = JSON.parse(sessionStorage.getItem(this.draftKey))
+      if (draft?.content && typeof draft.content === 'string' && Array.isArray(draft.types) && Array.isArray(draft.moods)) {
+        this.form = { ...createForm(), ...draft, isPublic: false, writeDate: getTodayDate() }
+        if (draft.deliverOn && draft.deliverOn <= formatDate(new Date(), 'YYYY-MM-DD')) this.form.deliverOn = null
+        this.currentStep = draft.types.length ? 2 : 1
+        this.hasDraft = this.restored = true
+      }
+    } catch {
+      this.draftFailed = true
+    }
+    window.addEventListener('beforeunload', this.warnBeforeClose)
+  },
+  beforeUnmount() {
+    window.removeEventListener('beforeunload', this.warnBeforeClose)
+  },
   watch: {
+    'form.isPublic'(value) {
+      if (value) this.clearMemory()
+    },
+    form: {
+      deep: true,
+      handler(form) {
+        if (!form.content.trim()) return this.removeDraft()
+        try {
+          sessionStorage.setItem(this.draftKey, JSON.stringify({ ...form, isPublic: false }))
+          this.hasDraft = true
+          this.draftFailed = false
+        } catch {
+          this.draftFailed = true
+        }
+      }
+    },
     currentStep() {
       this.$nextTick(() => {
         const title = this.$el.querySelectorAll('.step-title')[this.currentStep]
@@ -157,6 +212,9 @@ export default {
     }
   },
   computed: {
+    season() {
+      return ['冬', '春', '夏', '秋'][Math.floor(((new Date().getMonth() + 1) % 12) / 3)]
+    },
     canNext() {
       if (this.currentStep === 0) return !!this.form.recipient
       if (this.currentStep === 1) return this.form.types.length > 0
@@ -174,6 +232,38 @@ export default {
     }
   },
   methods: {
+    pickMemory(entry) {
+      this.memory = entry.day + (entry.kind === 'journal' ? ' 的日记' : ' 的信') + '\n' + entry.excerpt
+      this.picking = false
+    },
+    clearMemory() {
+      this.memory = ''
+      this.picking = false
+    },
+    warnBeforeClose(event) {
+      if (!this.$store.state.auth.user || (!this.hasDraft && !this.draftFailed)) return
+      event.preventDefault()
+      event.returnValue = true
+    },
+    clearDraft() {
+      this.clearMemory()
+      this.removeDraft()
+    },
+    removeDraft() {
+      this.hasDraft = this.restored = false
+      try {
+        sessionStorage.removeItem(this.draftKey)
+        this.draftFailed = false
+      } catch {
+        this.draftFailed = true
+      }
+    },
+    async discardDraft() {
+      try {
+        await this.$confirm('删除当前未寄出的草稿？', '丢弃草稿', { confirmButtonText: '丢弃', cancelButtonText: '继续写' })
+        this.resetForm()
+      } catch { /* 保留草稿 */ }
+    },
     chooseRecipient(item) {
       const previous = this.recipients.find(r => r.value === this.form.recipient)
       if (this.form.salutation === previous?.greeting) this.form.salutation = item.greeting
@@ -183,7 +273,10 @@ export default {
       return formatDate(date, 'YYYY-MM-DD') <= formatDate(new Date(), 'YYYY-MM-DD')
     },
     changeDeliveryMode(mode) {
-      if (mode === 'scheduled') this.form.isPublic = false
+      if (mode === 'scheduled') {
+        this.clearMemory()
+        this.form.isPublic = false
+      }
       else this.form.deliverOn = null
     },
     toggleType(v) {
@@ -197,9 +290,10 @@ export default {
       else this.form.moods.push(m)
     },
     handleSubmit() {
-      this.$emit('submit', { ...this.form })
+      this.$emit('submit', { ...this.form }, this.form.isPublic || this.form.deliverOn ? '' : this.memory)
     },
     resetForm() {
+      this.clearDraft()
       this.currentStep = 0
       this.form = createForm()
     }
@@ -210,6 +304,11 @@ export default {
 <style lang="less" scoped>
 .letter-form { max-width: 720px; margin: 0 auto; padding: 32px; background: @card-bg; --el-color-primary: #984a34; --el-color-success: #49705b; border-radius: @border-radius-lg; box-shadow: @shadow-card; }
 .form-steps { margin-bottom: 32px; }
+.memory, .draft-status { font-size: 14px; background: var(--paper); border: 1px solid var(--el-border-color); border-radius: 12px; padding: 12px; margin: 14px 0; }
+.draft-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 0; }
+.pick-toggle { background: transparent; border: none; font: inherit; color: var(--seal); cursor: pointer; min-height: 36px; }
+.excerpt { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }
+.memory .delivery-hint { margin-bottom: 10px; }
 .step-content { min-height: 300px; }
 .step-title { font-size: 20px; font-weight: 500; color: @primary-color; text-align: center; margin-bottom: 24px; }
 .recipient-cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; max-width: 400px; margin: 0 auto; }
@@ -241,7 +340,7 @@ export default {
 .form-actions { display: flex; justify-content: center; gap: 16px; margin-top: 32px; padding-top: 24px; border-top: 1px solid @border-color; }
 .recipient-card, .custom-tag { font-family: inherit; }
 .custom-tag { min-height: 40px; background: transparent; }
-.custom-tag.checked, .form-actions .el-button--primary { background: #984a34; border-color: #984a34; color: white; }
+.custom-tag.checked, .form-actions .el-button--primary:not(.is-disabled) { background: #984a34; border-color: #984a34; color: white; }
 .dark-mode .letter-form {
   --el-color-primary: #ecab89;
   --el-color-success: #a6cfb2;

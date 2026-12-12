@@ -1,6 +1,6 @@
 <template>
   <div class="treehole-page">
-    <h1 class="page-title">💭 情绪树洞 · 一句话就够了</h1>
+    <h1 class="page-title">情绪树洞</h1>
     <p class="page-subtitle">说出你此刻的心情，收到一句温柔的回应</p>
 
     <div v-if="currentUser" class="input-area card">
