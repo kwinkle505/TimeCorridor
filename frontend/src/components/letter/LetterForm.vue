@@ -1,5 +1,5 @@
 <template>
-  <div class="letter-form">
+  <div class="letter-form" :class="{ focused }" @keydown.esc="setFocus(false)">
     <div v-if="hasDraft || draftFailed" class="draft-status">
       <span role="status">{{ draftFailed ? '暂存失败，离开前请先复制正文' : restored ? '已恢复本页草稿，公开和回忆选项已重置' : '已暂存于当前标签页，关闭前请寄出' }}</span>
       <el-button link @click="discardDraft">丢弃草稿</el-button>
@@ -40,52 +40,63 @@
 
     <!-- 步骤3：写信 -->
     <div v-show="currentStep === 2" class="step-content">
-      <h3 class="step-title" tabindex="-1">写下你的心声</h3>
-      <el-form label-position="top" class="write-form">
-        <el-form-item label="称呼">
-          <el-input v-model="form.salutation" placeholder="写下你习惯的称呼" maxlength="20" show-word-limit />
-        </el-form-item>
-        <el-form-item label="正文">
-          <el-input v-model="form.content" type="textarea" :rows="8"
-            placeholder="写下你此刻的心事、遗憾、愿望或任何想说的话..." maxlength="500" show-word-limit />
-        </el-form-item>
-        <el-form-item label="情绪标签（可多选）">
-          <div class="mood-tags">
-            <button v-for="mood in moodOptions" :key="mood" type="button"
-              class="custom-tag" :class="{ checked: form.moods.includes(mood) }"
-              :aria-pressed="String(form.moods.includes(mood))"
-              @click="toggleMood(mood)">
-              {{ mood }}
+      <h3 class="step-title" tabindex="-1">写给{{ form.recipient }}</h3>
+      <el-form label-position="top" class="write-form" @submit.prevent>
+        <section class="stationery" aria-label="信纸">
+          <header class="desk-tools">
+            <time>{{ form.writeDate }}</time>
+            <button type="button" class="pick-toggle" :aria-pressed="focused" @click="setFocus(!focused)">
+              {{ focused ? '退出专注' : '专注写作' }}
             </button>
-          </div>
-        </el-form-item>
-        <el-form-item label="投递方式">
-          <el-radio-group v-model="form.deliveryMode" @change="changeDeliveryMode">
-            <el-radio value="immediate">立即回信</el-radio>
-            <el-radio value="scheduled">定时投递</el-radio>
-          </el-radio-group>
-          <p v-if="form.deliveryMode === 'scheduled'" class="delivery-hint">仅保存原信，到期投递到你的站内信箱。</p>
-          <p v-else class="delivery-hint">正文将发送给 AI 服务生成回信，请避免填写敏感信息。</p>
-        </el-form-item>
-        <el-form-item v-if="form.deliveryMode === 'scheduled'" label="投递日期">
-          <el-date-picker v-model="form.deliverOn" type="date" value-format="YYYY-MM-DD"
-            aria-label="投递日期" placeholder="选择未来日期" :disabled-date="isDeliveryDateDisabled" />
-        </el-form-item>
-        <el-form-item v-else>
-          <el-switch v-model="form.isPublic" active-text="公开原信和回信" inactive-text="仅自己可见" />
-        </el-form-item>
-        <section v-if="form.deliveryMode === 'immediate' && !form.isPublic" class="memory">
-          <button type="button" class="pick-toggle" :aria-expanded="picking" @click="picking = !picking">
-            {{ picking ? '收起列表' : memory ? '换一段回忆' : '为这封回信选一段回忆（可选）' }}
-          </button>
-          <p v-if="picking || memory" class="delivery-hint">只把选中的摘录随本次正文发给 AI，回信可能提到其中的细节。</p>
-          <TimelineFeed v-if="picking" mode="memory" @pick="pickMemory" />
-          <template v-if="memory">
-            <p class="excerpt">{{ memory }}</p>
-            <el-button link @click="memory = ''">移除回忆</el-button>
-          </template>
+          </header>
+          <el-form-item class="salutation" label="称呼">
+            <el-input v-model="form.salutation" placeholder="写下你习惯的称呼" maxlength="20" show-word-limit />
+          </el-form-item>
+          <el-form-item class="manuscript" label="正文">
+            <el-input ref="bodyInput" v-model="form.content" type="textarea" :rows="focused ? 13 : 7"
+              :placeholder="prompts[promptIndex]" maxlength="500" show-word-limit />
+          </el-form-item>
+          <button v-if="!form.content" type="button" class="pick-toggle" @click="promptIndex = (promptIndex + 1) % prompts.length">换个开头</button>
+          <p v-if="focused" class="focus-note">{{ draftFailed ? '暂存失败，请先复制正文' : hasDraft ? '已暂存于当前标签页' : '写下正文后自动暂存' }}</p>
         </section>
-        <p class="delivery-hint">写于 {{ form.writeDate }}</p>
+        <div v-show="!focused">
+          <el-form-item label="情绪标签（可多选）">
+            <div class="mood-tags">
+              <button v-for="mood in moodOptions" :key="mood" type="button"
+                class="custom-tag" :class="{ checked: form.moods.includes(mood) }"
+                :aria-pressed="String(form.moods.includes(mood))"
+                @click="toggleMood(mood)">
+                {{ mood }}
+              </button>
+            </div>
+          </el-form-item>
+          <el-form-item label="投递方式">
+            <el-radio-group v-model="form.deliveryMode" @change="changeDeliveryMode">
+              <el-radio value="immediate">立即回信</el-radio>
+              <el-radio value="scheduled">定时投递</el-radio>
+            </el-radio-group>
+            <p v-if="form.deliveryMode === 'scheduled'" class="delivery-hint">仅保存原信，到期投递到你的站内信箱。</p>
+            <p v-else class="delivery-hint">正文将发送给 AI 服务生成回信，请避免填写敏感信息。</p>
+          </el-form-item>
+          <el-form-item v-if="form.deliveryMode === 'scheduled'" label="投递日期">
+            <el-date-picker v-model="form.deliverOn" type="date" value-format="YYYY-MM-DD"
+              aria-label="投递日期" placeholder="选择未来日期" :disabled-date="isDeliveryDateDisabled" />
+          </el-form-item>
+          <el-form-item v-else>
+            <el-switch v-model="form.isPublic" active-text="公开原信和回信" inactive-text="仅自己可见" />
+          </el-form-item>
+          <section v-if="form.deliveryMode === 'immediate' && !form.isPublic" class="memory">
+            <button type="button" class="pick-toggle" :aria-expanded="picking" @click="picking = !picking">
+              {{ picking ? '收起列表' : memory ? '换一段回忆' : '为这封回信选一段回忆（可选）' }}
+            </button>
+            <p v-if="picking || memory" class="delivery-hint">只把选中的摘录随本次正文发给 AI，回信可能提到其中的细节。</p>
+            <TimelineFeed v-if="picking" mode="memory" @pick="pickMemory" />
+            <template v-if="memory">
+              <p class="excerpt">{{ memory }}</p>
+              <el-button link @click="memory = ''">移除回忆</el-button>
+            </template>
+          </section>
+        </div>
       </el-form>
     </div>
 
@@ -109,7 +120,7 @@
     </div>
 
     <!-- 操作按钮 -->
-    <div class="form-actions">
+    <div v-show="!focused" class="form-actions">
       <el-button v-if="currentStep > 0" @click="currentStep--">上一步</el-button>
       <el-button v-if="currentStep < 3" type="primary" :disabled="!canNext" @click="currentStep++">下一步</el-button>
       <el-button v-if="currentStep === 3" type="primary" size="large" @click="handleSubmit">
@@ -148,6 +159,9 @@ export default {
   data() {
     return {
       currentStep: 0,
+      focused: false,
+      promptIndex: 0,
+      prompts: ['今天有一件小事，我怕以后会忘记。', '如果十年后还能听见今天的声音……', '有个问题，我一直想问你。', '刚才经过一个熟悉的地方，忽然想起……'],
       memory: '', picking: false,
       hasDraft: false, draftFailed: false, restored: false,
       draftKey: 'tc_letter_draft_' + this.$store.state.auth.user.id,
@@ -232,6 +246,14 @@ export default {
     }
   },
   methods: {
+    setFocus(value) {
+      if (value === this.focused) return
+      this.focused = value
+      this.$nextTick(() => {
+        this.$refs.bodyInput?.focus({ preventScroll: true })
+        this.$el.querySelector('.stationery')?.scrollIntoView({ block: 'start' })
+      })
+    },
     pickMemory(entry) {
       this.memory = entry.day + (entry.kind === 'journal' ? ' 的日记' : ' 的信') + '\n' + entry.excerpt
       this.picking = false
@@ -293,6 +315,7 @@ export default {
       this.$emit('submit', { ...this.form }, this.form.isPublic || this.form.deliverOn ? '' : this.memory)
     },
     resetForm() {
+      this.focused = false
       this.clearDraft()
       this.currentStep = 0
       this.form = createForm()
@@ -322,7 +345,42 @@ export default {
 .mood-tags { display: flex; flex-wrap: wrap; gap: 10px; }
 .custom-tag { display: inline-block; padding: 8px 18px; border-radius: 20px; font-size: 14px; cursor: pointer; border: 1px solid @border-color; color: @text-color; transition: all 0.25s; user-select: none; }
 .custom-tag:hover { border-color: @accent-color; color: @accent-color; }
-.write-form { max-width: 560px; margin: 0 auto; }
+.write-form { max-width: 620px; margin: 0 auto; }
+.stationery {
+  --rule: #e6daca;
+  background: #fffaf1;
+  color: #463124;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  padding: 12px clamp(12px, 4vw, 28px);
+  margin-bottom: 24px;
+  scroll-margin-top: 82px;
+}
+.dark-mode .stationery { background: #232932; color: #f0e9de; --rule: #414953; }
+.desk-tools { display: flex; align-items: center; justify-content: space-between; color: var(--seal); font-size: 14px; margin-bottom: 10px; }
+.stationery :deep(.el-form-item__label) { font-size: 13px; color: var(--seal); margin-bottom: 0; }
+.stationery :deep(.el-input__wrapper), .stationery :deep(.el-textarea__inner) {
+  padding: 0; box-shadow: none; border-radius: 0; background: transparent;
+}
+.stationery :deep(.el-input__inner), .stationery :deep(.el-textarea__inner) {
+  color: inherit; background: transparent; font: 17px/34px 'Songti SC', SimSun, serif;
+}
+.stationery :deep(.el-input), .stationery :deep(.el-textarea) { color: inherit; }
+.stationery :deep(.el-textarea__inner) {
+  background-image: repeating-linear-gradient(transparent 0 33px, var(--rule) 33px 34px);
+  background-attachment: local; padding-bottom: 34px; resize: vertical;
+}
+.stationery :deep(.el-input__count-inner), .stationery :deep(.el-input__count) { background: transparent; color: var(--seal); }
+.stationery :deep(.el-textarea__inner::placeholder) { color: #786858; }
+.dark-mode .stationery :deep(.el-textarea__inner::placeholder) { color: #b9b0a6; }
+.stationery :deep(.el-form-item:focus-within .el-form-item__label) { text-decoration: underline; text-underline-offset: 4px; }
+.stationery .salutation, .stationery .manuscript { margin-bottom: 6px; }
+.focus-note { color: var(--seal); font-size: 13px; }
+.letter-form.focused { max-width: 820px; box-shadow: none; padding: 0; background: transparent; }
+.focused .form-steps, .focused .draft-status, .focused .step-title { display: none; }
+.focused .write-form { max-width: none; }
+.focused .stationery { padding: clamp(14px, 4vw, 38px); box-shadow: @shadow-card; }
+.focused :deep(.el-textarea__inner) { height: clamp(250px, 55dvh, 700px); }
 .confirm-card {
   padding: clamp(16px, 4vw, 32px);
   color: #412e25;

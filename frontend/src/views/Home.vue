@@ -3,18 +3,28 @@
     <div class="container home-container">
       <section class="home-hero" aria-labelledby="home-title">
         <div class="hero-copy">
+          <div class="dateline">
+            <time>{{ dateLabel }}</time>
+            <svg width="64" height="18" viewBox="0 0 64 18" aria-hidden="true">
+              <path v-for="n in 3" :key="n" :transform="'translate(0 ' + (n-1)*5 + ')'" d="M1 4 Q9 -1 17 4 T33 4 T49 4 T63 4" fill="none" stroke="currentColor"/>
+            </svg>
+            时空回廊
+          </div>
           <h1 id="home-title">写给未来的<br />一封信<span>。</span></h1>
-          <p>把此刻的心情写给十年后的自己。在这里写信、收到一封想象中的回信，也可以封存想留下的记忆。</p>
+          <p>{{ hasDraft ? '上次的信还在这个标签页里，接着写吧。' : '今天有什么小事，想让十年后的你也知道？' }}</p>
           <div class="hero-actions">
             <router-link to="/write" class="home-button home-button--primary">
               <AppIcon name="el-icon-edit-outline" />
-              写一封信
+              {{ hasDraft ? '继续写信' : '写一封信' }}
             </router-link>
             <router-link :to="isLoggedIn ? '/inbox' : '/stories'" class="home-button home-button--plain">
               {{ !isLoggedIn ? '浏览故事墙' : unreadDeliveries ? '信箱 · ' + unreadDeliveries + ' 封待查看' : '打开我的信箱' }}
               <AppIcon name="el-icon-right" />
             </router-link>
           </div>
+          <router-link v-if="isLoggedIn" to="/timeline" class="archive-link">
+            <AppIcon name="el-icon-time" /> 回看我的时光长廊 <AppIcon name="el-icon-right" />
+          </router-link>
         </div>
         <figure class="hero-photo" aria-hidden="true">
           <img src="/images/letter-desk.webp" srcset="/images/letter-desk-small.webp 720w, /images/letter-desk.webp 1200w"
@@ -116,6 +126,17 @@ export default {
     ...mapState('letter', ['unreadDeliveries']),
     ...mapState('settings', ['darkMode']),
     ...mapGetters('auth', ['isLoggedIn']),
+    dateLabel() {
+      return new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' }).format(new Date())
+    },
+    hasDraft() {
+      const id = this.$store.state.auth.user?.id
+      try {
+        return Boolean(id && sessionStorage.getItem('tc_letter_draft_' + id))
+      } catch {
+        return false
+      }
+    },
     statsList() {
       return [
         { value: this.siteStats.letterCount || 0, label: '公开信件' },
@@ -167,7 +188,6 @@ export default {
   --brand-hover: #773925;
   --on-brand: #fffaf4;
   --frame: #eadacd;
-  --hero-placeholder: #cfb69e;
   background: var(--paper);
   color: var(--ink);
 }
@@ -182,7 +202,6 @@ export default {
   --brand-hover: #f6c3aa;
   --on-brand: #2d1e18;
   --frame: #342d2a;
-  --hero-placeholder: #44332a;
 }
 
 .home-container { max-width: 1180px; padding-bottom: 64px; }
@@ -194,6 +213,11 @@ export default {
   padding: clamp(36px, 5vw, 76px) 0;
 }
 
+.dateline, .archive-link { display: flex; align-items: center; gap: 10px; color: var(--brand); font-size: 14px; }
+.dateline { font-family: Georgia, 'Songti SC', SimSun, serif; letter-spacing: .04em; margin-bottom: 22px; }
+.archive-link { width: fit-content; min-height: 44px; margin-top: 8px; }
+.archive-link:hover { text-decoration: underline; text-underline-offset: 5px; }
+@media (max-width: 420px) { .dateline { font-size: 12px; gap: 6px; margin-bottom: 15px; } .dateline svg { width: 42px; } }
 .hero-copy h1 {
   color: var(--ink);
   font-family: 'Noto Serif SC', 'Songti SC', SimSun, serif;
@@ -231,9 +255,23 @@ export default {
 .hero-photo {
   overflow: hidden;
   margin: 0;
-  background: var(--hero-placeholder);
+  position: relative;
   border: 1px solid var(--frame);
-  border-radius: 18px 18px 52px 18px;
+  transform: rotate(1.2deg);
+  padding: clamp(7px, 1vw, 13px);
+  background: var(--sheet);
+  border-radius: 4px;
+  box-shadow: 0 14px 30px #4d30151a;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0 auto auto 38%;
+    width: 24%;
+    height: 6%;
+    background: #d8bd8fb3;
+    transform: rotate(-4deg);
+    clip-path: polygon(0 0,100% 0,98% 30%,100% 65%,98% 100%,0 100%,2% 60%);
+  }
   aspect-ratio: 5 / 4;
 
   img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 52%; }
@@ -337,7 +375,7 @@ export default {
   .hero-copy h1 { font-size: clamp(41px, 8.6vw, 62px); margin-bottom: 14px; }
   .hero-copy p { line-height: 1.7; }
   .hero-actions { margin-top: 20px; }
-  .hero-photo { aspect-ratio: 16 / 10; border-bottom-right-radius: 35px; }
+  .hero-photo { aspect-ratio: 16 / 10; }
   .home-section { padding: 25px 0 27px; }
   .feature-grid, .recent-grid { grid-template-columns: 1fr; }
   .recent-letter p { min-height: 0; }

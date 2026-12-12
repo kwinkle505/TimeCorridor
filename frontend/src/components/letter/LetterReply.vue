@@ -1,5 +1,12 @@
 <template>
-  <div class="letter-reply">
+  <div class="letter-reply" :class="{ opening }" @focusin="opening = false" @pointerdown="opening = false">
+    <div v-if="opening" class="arrival" aria-hidden="true" @animationend.self="opening = false">
+      <div class="envelope">
+        <span class="flap"></span>
+        <span class="sheet"></span>
+        <span class="pocket"></span>
+      </div>
+    </div>
     <button v-if="original" type="button" class="compare" :aria-expanded="compare" @click="compare = !compare">
       {{ compare ? '收起原信' : '对照原信' }}
     </button>
@@ -39,7 +46,7 @@ export default {
     letterId: { type: Number, default: null }
   },
   data() {
-    return { savingImage: false, compare: false }
+    return { savingImage: false, compare: false, opening: !window.matchMedia('(prefers-reduced-motion: reduce)').matches }
   },
   methods: {
     async saveImage() {
@@ -53,7 +60,7 @@ export default {
           scale: 2,
           logging: false,
           onclone: document => {
-            document.querySelector('.reply-paper:not(.original)').style.animation = 'none'
+            document.querySelector('.reply-paper:not(.original)').parentElement.style.animation = 'none'
           }
         })
         const link = document.createElement('a')
@@ -78,7 +85,7 @@ export default {
 </script>
 
 <style lang="less" scoped>
-.letter-reply { max-width: 660px; margin: 0 auto; }
+.letter-reply { position: relative; max-width: 660px; margin: 0 auto; }
 .compare { display: block; background: transparent; cursor: pointer; font: inherit; border: 0; color: var(--seal); margin: 0 auto 14px; min-height: 44px; }
 .letter-reply:has(.paired) { max-width: 1080px; }
 .paired { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
@@ -92,7 +99,6 @@ export default {
   border-radius: 14px;
   padding: clamp(20px, 5vw, 44px);
   box-shadow: @shadow-sm;
-  animation: reveal-letter 420ms ease-out both;
 }
 
 .letter-reply .reply-paper h2 {
@@ -113,6 +119,28 @@ export default {
   white-space: pre-wrap;
 }
 
+.arrival { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .arrival { display: grid; place-items: center; position: absolute; inset: 0 0 auto; height: 330px; pointer-events: none; animation: arrive 1200ms both; z-index: 1; }
+  .envelope { width: 198px; height: 124px; position: relative; background: #b87c53; box-shadow: 0 16px 26px #512c1933; perspective: 700px; }
+  .envelope span { position: absolute; inset: 0; }
+  .flap { background: #e6bc8d; clip-path: polygon(0 0, 100% 0, 50% 65%); transform-origin: top; animation: lift 480ms 80ms ease-in-out both; }
+  .sheet { margin: 8px 12px; border: 8px solid #fff9ed; background: repeating-linear-gradient(#fff9ed 0 14px, #decdb4 14px 15px); animation: pull 440ms 420ms ease-out both; }
+  .pocket { background: linear-gradient(32deg, #eac49c 49%, #f4d6b3 50%); clip-path: polygon(0 0, 50% 59%, 100% 0, 100% 100%, 0 100%); }
+  .letter-reply.opening > :not(.arrival) { animation: reveal-letter 370ms 820ms ease-out backwards; }
+}
+@keyframes lift {
+  0% { transform: rotateX(0); z-index: 2; }
+  49% { z-index: 2; }
+  50% { z-index: 0; }
+  100% { transform: rotateX(180deg); z-index: 0; }
+}
+@keyframes pull { to { transform: translateY(-78px); } }
+@keyframes arrive {
+  0% { transform: translateY(22px); opacity: 0; }
+  24%, 65% { transform: translateY(0); opacity: 1; }
+  90%, 100% { transform: translateY(26px); opacity: 0; visibility: hidden; }
+}
 @keyframes reveal-letter {
   from { opacity: 0; transform: translateY(7px); }
   to { opacity: 1; transform: translateY(0); }

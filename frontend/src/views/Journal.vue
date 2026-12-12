@@ -3,7 +3,7 @@
     <header class="journal-heading">
       <div>
         <h1 class="page-title">情绪日记</h1>
-        <p class="page-subtitle">每个日历日留一篇仅自己可见的记录。</p>
+        <p class="page-subtitle">点选日期写日记，也可以按心情找回某一天。</p>
       </div>
       <el-button type="primary" :disabled="loading || !today" icon="el-icon-edit-outline" @click="openToday">写今天的日记</el-button>
     </header>
@@ -15,6 +15,10 @@
           <h2>{{ monthLabel || '月历' }}</h2>
           <el-button icon="el-icon-arrow-right" size="small" aria-label="下个月" :disabled="loading || !today || month >= today.slice(0, 7)" @click="moveMonth(1)" />
         </div>
+        <div v-if="!loading && !error && (month !== today.slice(0, 7) || selectedMood)" class="calendar-tools">
+          <button v-if="month !== today.slice(0, 7)" type="button" @click="loadMonth()">回到本月</button>
+          <button v-if="selectedMood" type="button" @click="selectedMood = ''">清除筛选 · {{ moodLabel(selectedMood) }}</button>
+        </div>
         <p v-if="loading" class="journal-status" role="status">正在加载日记…</p>
         <div v-else-if="error" class="journal-status" role="alert">
           <p>{{ error }}</p>
@@ -25,7 +29,7 @@
           <template v-for="day in calendarDays" :key="day.date || day.key">
             <span v-if="!day.date" />
             <button v-else type="button" class="journal-day"
-              :class="[day.entry ? 'mood-' + day.entry.mood : '', { 'is-today': day.date === today }]"
+              :class="[day.entry ? 'mood-' + day.entry.mood : '', { 'is-today': day.date === today, 'is-match': selectedMood && day.entry?.mood === selectedMood }]"
               :disabled="day.date > today" :aria-current="day.date === today ? 'date' : null"
               :aria-label="day.date + (day.entry ? '，' + moodLabel(day.entry.mood) + '，查看日记' : '，写日记')"
               @click="openEntry(day.date)">
@@ -37,21 +41,31 @@
       </section>
 
       <section class="monthly-summary card" aria-labelledby="monthly-title">
-        <h2 id="monthly-title">本月心情</h2>
-        <p v-if="!loading && !error" class="summary-caption">记录了 {{ entries.length }} 天</p>
+        <h2 id="monthly-title">心情分布</h2>
+        <p v-if="!loading && !error" class="summary-caption">{{ monthLabel }} · 记录了 {{ entries.length }} 天</p>
+        <div v-if="!loading && !error && entries.length" class="mood-band" aria-hidden="true">
+          <span v-for="mood in activeMoods" :key="mood.value" :class="'mood-' + mood.value" :style="{ flex: mood.count }" />
+        </div>
         <ul v-if="!loading && !error && entries.length" class="mood-tally">
           <li v-for="mood in activeMoods" :key="mood.value">
-            <span class="mood-chip" :class="'mood-' + mood.value">{{ mood.label }}</span>
-            <strong>{{ mood.count }} 天</strong>
+            <button type="button" class="mood-filter" :aria-pressed="selectedMood === mood.value"
+              @click="selectedMood = selectedMood === mood.value ? '' : mood.value">
+              <span class="mood-chip" :class="'mood-' + mood.value">{{ mood.label }}</span>
+              <strong>{{ mood.count }} 天</strong>
+            </button>
           </li>
         </ul>
         <p v-else-if="!loading && !error">挑一个日期，写下当时的心情。</p>
+        <div v-if="selectedMood && !loading && !error" class="matching-days">
+          <p role="status">{{ moodLabel(selectedMood) }}的日子 · 点日期查看</p>
+          <button v-for="entry in matches" :key="entry.id" type="button" @click="openEntry(entry.entry_date)">{{ Number(entry.entry_date.slice(-2)) }} 日</button>
+        </div>
         <router-link class="review-link" :to="{ name: 'AnnualReview' }">查看年度回顾 <AppIcon name="el-icon-right" /></router-link>
       </section>
     </div>
 
     <el-dialog v-model="editorOpen" :title="draft.id ? '编辑情绪日记' : '写一篇情绪日记'"
-      width="600px" :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving">
+      width="min(600px, 94vw)" :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving">
       <el-form label-position="top" @submit.prevent="saveEntry">
         <el-form-item label="日期">
           <el-date-picker v-model="draft.date" type="date" value-format="YYYY-MM-DD" :clearable="false"
@@ -88,7 +102,7 @@ export default {
   name: 'Journal',
   data() {
     return {
-      month: '', requestedMonth: undefined, today: '', entries: [], moods: [], loading: true, error: '', request: 0,
+      selectedMood: '', month: '', requestedMonth: undefined, today: '', entries: [], moods: [], loading: true, error: '', request: 0,
       editorOpen: false, draft: emptyDraft(''), saving: false, editorError: '',
       weekdays: ['日', '一', '二', '三', '四', '五', '六']
     }
@@ -102,6 +116,9 @@ export default {
       const counts = new Map()
       for (const entry of this.entries) counts.set(entry.mood, (counts.get(entry.mood) || 0) + 1)
       return this.moods.filter(mood => counts.has(mood.value)).map(mood => ({ ...mood, count: counts.get(mood.value) }))
+    },
+    matches() {
+      return this.entries.filter(entry => entry.mood === this.selectedMood)
     },
     byDate() {
       return new Map(this.entries.map(entry => [entry.entry_date, entry]))
@@ -144,6 +161,7 @@ export default {
       try {
         const data = await journalApi.getMonth(month)
         if (this.request !== request) return false
+        if (data.month !== this.month || !data.entries.some(entry => entry.mood === this.selectedMood)) this.selectedMood = ''
         this.month = data.month
         this.today = data.today
         this.entries = data.entries
@@ -271,7 +289,18 @@ export default {
 .mood-angry { --mood-bg: #f5dbd9; --mood-ink: #802e2c; }
 .summary-caption, .monthly-summary p { margin: 8px 0; color: var(--journal-muted); font-size: 14px; }
 .mood-tally { list-style: none; margin: 12px 0; }
-.mood-tally li { display: flex; justify-content: space-between; align-items: center; gap: 9px; margin: 7px 0; font-size: 14px; }
+.mood-band { display: flex; height: 12px; gap: 2px; border-radius: 6px; overflow: hidden; }
+.mood-band span { background: var(--mood-bg); }
+.mood-filter, .matching-days button, .calendar-tools button {
+  font: inherit; color: inherit; background: transparent; cursor: pointer; padding: 6px;
+  border: 1px solid transparent; border-radius: 9px; min-height: 42px;
+}
+.mood-filter { display: flex; width: 100%; justify-content: space-between; align-items: center; font-size: 14px; }
+.mood-filter:hover, .mood-filter[aria-pressed=true], .matching-days button { border-color: var(--journal-accent); }
+.journal-day.is-match { box-shadow: inset 0 0 0 2px var(--mood-ink); }
+.calendar-tools { display: flex; flex-wrap: wrap; justify-content: center; }
+.matching-days button, .calendar-tools button { font-size: 14px; color: var(--journal-accent); margin: 0 5px 5px 0; }
+.matching-days button { min-width: 44px; }
 .mood-chip { border-radius: 7px; background: var(--mood-bg); color: var(--mood-ink); padding: 2px 9px; }
 .review-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--journal-accent); }
 .journal-status { padding: 18px 0; text-align: center; }
