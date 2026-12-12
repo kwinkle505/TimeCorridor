@@ -52,6 +52,8 @@ export const authApi = {
 
 // 用户相关 API
 export const userApi = {
+  replyNote: () => api.get('/api/user/reply-note'),
+  saveReplyNote: note => api.put('/api/user/reply-note', { note }),
   // 获取用户信息和统计数据
   getProfile: () => api.get('/api/user/profile'),
   recordVisit: () => api.post('/api/user/visit'),

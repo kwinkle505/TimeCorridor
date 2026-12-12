@@ -3,7 +3,7 @@ const { getLocalDateString } = require('../utils/validate')
 const { describeLetter } = require('./letterDelivery')
 
 const contentTables = [
-  'letters', 'capsules', 'wall_messages', 'treehole_messages',
+  'reply_notes', 'letters', 'capsules', 'wall_messages', 'treehole_messages',
   'bookmarks', 'challenge_records', 'quote_favorites', 'user_visit_days', 'user_badges', 'journal_entries'
 ]
 const likeTables = [

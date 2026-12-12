@@ -92,6 +92,22 @@
             <el-switch v-model="form.isPublic" active-text="公开原信和回信" inactive-text="仅自己可见" />
           </el-form-item>
           <section v-if="form.deliveryMode === 'immediate' && !form.isPublic" class="memory">
+            <button type="button" class="pick-toggle" :aria-expanded="noteOpen" @click="toggleNote">
+              私人便笺 · {{ attachNote ? '本次附上' : noteOpen ? '收起' : '让回信更懂我' }}
+            </button>
+            <template v-if="noteOpen && noteLoaded">
+              <p class="delivery-hint">写下说话习惯或一直惦记的事。保存到账号后可反复使用，每封信单独勾选才会发给 AI，回信可能提到这些细节。</p>
+              <el-input v-model="note" type="textarea" :disabled="noteBusy" :rows="3" maxlength="300" show-word-limit
+                aria-label="私人便笺" placeholder="比如，我习惯把练琴叫作给楼下开演唱会。难过的时候，我不太爱听大道理。" @input="attachNote = false" />
+              <div>
+                <el-button link :disabled="noteBusy || !note.trim() || note.trim() === savedNote" @click="syncNote(note.trim())">保存到账号</el-button>
+                <el-button v-if="savedNote" link type="danger" :disabled="noteBusy" @click="deleteNote">删除已存便笺</el-button>
+              </div>
+              <el-checkbox v-model="attachNote" :disabled="!note.trim() || noteBusy">本次附上这段文字</el-checkbox>
+            </template>
+            <p v-else-if="noteBusy" class="delivery-hint">正在读取便笺…</p>
+          </section>
+          <section v-if="form.deliveryMode === 'immediate' && !form.isPublic" class="memory">
             <button type="button" class="pick-toggle" :aria-expanded="picking" @click="picking = !picking">
               {{ picking ? '收起列表' : memory ? '换一段回忆' : '为这封回信选一段回忆（可选）' }}
             </button>
@@ -119,6 +135,7 @@
         <p class="paper-body">{{ form.content }}</p>
         <footer>{{ [...typeLabels, ...form.moods].join(' · ') }}</footer>
       </article>
+      <aside v-if="includedNote" class="memory">本次发送给 AI 的私人便笺<p class="excerpt">{{ includedNote }}</p></aside>
       <aside v-if="memory" class="memory">仅本次发送给 AI 的旧记录<p class="excerpt">{{ memory }}</p></aside>
       <p v-if="form.deliveryMode === 'scheduled'" class="dispatch">{{ form.deliverOn }} 送达站内信箱 · 仅自己可见 · 不生成回信</p>
       <p v-else class="dispatch" :class="{ publishing: form.isPublic }">
@@ -138,6 +155,7 @@
 </template>
 
 <script>
+import { userApi, tokenStorage } from '@/api'
 import TimelineFeed from '@/components/TimelineFeed.vue'
 import { formatDate } from '@/utils/helpers'
 
@@ -170,6 +188,8 @@ export default {
       promptIndex: 0,
       prompts: ['今天有一件小事，我怕以后会忘记。', '如果十年后还能听见今天的声音……', '有个问题，我一直想问你。', '刚才经过一个熟悉的地方，忽然想起……'],
       memory: null, picking: false,
+      noteOpen: false, noteLoaded: false, noteBusy: false,
+      savedNote: '', note: '', attachNote: false,
       tone: 'natural',
       tones: { natural: '自然随信', quiet: '静静陪我', playful: '轻松一点', direct: '直说就好' },
       hasDraft: false, draftFailed: false, restored: false,
@@ -211,7 +231,7 @@ export default {
   },
   watch: {
     'form.isPublic'(value) {
-      if (value) this.clearMemory()
+      if (value) this.resetContext()
     },
     form: {
       deep: true,
@@ -235,6 +255,9 @@ export default {
     }
   },
   computed: {
+    includedNote() {
+      return this.attachNote && !this.form.isPublic && this.form.deliveryMode === 'immediate' ? this.note.trim() : ''
+    },
     season() {
       return ['冬', '春', '夏', '秋'][Math.floor(((new Date().getMonth() + 1) % 12) / 3)]
     },
@@ -242,7 +265,7 @@ export default {
       if (this.currentStep === 0) return !!this.form.recipient
       if (this.currentStep === 1) return this.form.types.length > 0
       if (this.currentStep === 2) {
-        return !!this.form.content.trim() && (this.form.deliveryMode !== 'scheduled' || !!this.form.deliverOn)
+        return !this.noteBusy && !!this.form.content.trim() && (this.form.deliveryMode !== 'scheduled' || !!this.form.deliverOn)
       }
       return true
     },
@@ -263,6 +286,39 @@ export default {
         this.$el.querySelector('.stationery')?.scrollIntoView({ block: 'start' })
       })
     },
+    async toggleNote() {
+      if (this.noteBusy) return
+      this.noteOpen = !this.noteOpen
+      if (this.noteOpen && !this.noteLoaded) await this.syncNote()
+    },
+    async deleteNote() {
+      try {
+        await this.$confirm('从账号删除便笺并清空当前编辑内容？已生成的回信会保留。', '删除私人便笺')
+      } catch { return }
+      await this.syncNote('')
+    },
+    async syncNote(value) {
+      const session = this.$store.state.auth.token
+      if (!session || session !== tokenStorage.getToken()) {
+        this.noteOpen = false
+        return this.$message.error('账号已变化，请刷新页面')
+      }
+      this.noteBusy = true
+      try {
+        const reading = value === undefined
+        const { note } = await (reading ? userApi.replyNote() : userApi.saveReplyNote(value))
+        if (session !== tokenStorage.getToken()) return
+        this.savedNote = this.note = note
+        this.noteLoaded = true
+        if (!note) this.attachNote = false
+        if (!reading) this.$message.success(note ? '便笺已保存' : '便笺已删除')
+      } catch {
+        if (!this.noteLoaded) this.noteOpen = false
+        this.$message.error('便笺同步失败，请重试')
+      } finally {
+        this.noteBusy = false
+      }
+    },
     pickMemory(entry) {
       this.memory = entry.day + (entry.kind === 'journal' ? ' 的日记' : ' 的信') + '\n' + entry.excerpt
       this.picking = false
@@ -271,13 +327,18 @@ export default {
       this.memory = null
       this.picking = false
     },
+    resetContext() {
+      this.attachNote = this.noteOpen = false
+      this.note = this.savedNote
+      this.clearMemory()
+    },
     warnBeforeClose(event) {
       if (!this.$store.state.auth.user || (!this.hasDraft && !this.draftFailed)) return
       event.preventDefault()
       event.returnValue = true
     },
     clearDraft() {
-      this.clearMemory()
+      this.resetContext()
       this.removeDraft()
     },
     removeDraft() {
@@ -296,7 +357,7 @@ export default {
       } catch { /* 保留草稿 */ }
     },
     chooseRecipient(item) {
-      if (this.form.recipient !== item.value) this.clearMemory()
+      if (this.form.recipient !== item.value) this.resetContext()
       const previous = this.recipients.find(r => r.value === this.form.recipient)
       if (this.form.salutation === previous?.greeting) this.form.salutation = item.greeting
       this.form.recipient = item.value
@@ -306,7 +367,7 @@ export default {
     },
     changeDeliveryMode(mode) {
       if (mode === 'scheduled') {
-        this.clearMemory()
+        this.resetContext()
         this.form.isPublic = false
       }
       else this.form.deliverOn = null
@@ -322,7 +383,7 @@ export default {
       else this.form.moods.push(m)
     },
     handleSubmit() {
-      this.$emit('submit', { ...this.form }, this.form.isPublic || this.form.deliverOn ? '' : this.memory?.trim(), this.tone)
+      this.$emit('submit', { ...this.form }, this.form.isPublic || this.form.deliverOn ? '' : this.memory?.trim(), this.tone, this.includedNote)
     },
     resetForm() {
       this.tone = 'natural'

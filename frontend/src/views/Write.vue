@@ -52,13 +52,13 @@ import { letterApi, aiApi, tokenStorage } from '@/api'
 import LetterForm from '@/components/letter/LetterForm.vue'
 import LetterReply from '@/components/letter/LetterReply.vue'
 
-async function generateAIReply(content, recipient, moods, types, memory, tone) {
+async function generateAIReply(content, recipient, moods, types, memory, tone, note) {
   const greeting = getGreeting(recipient)
   const signer = getSigner(recipient)
   let body = ''
   let source = 'template'
   try {
-    const res = await aiApi.generateReply({ content, recipient, moods, types, tone, ...(memory ? { memory } : {}) })
+    const res = await aiApi.generateReply({ content, recipient, moods, types, tone, ...(note ? { note } : {}), ...(memory ? { memory } : {}) })
     if (res && res.reply) {
       body = res.reply
       source = res.source === 'template' ? 'template' : 'ai'
@@ -120,7 +120,7 @@ export default {
   methods: {
     ...mapActions('letter', ['saveLetter']),
 
-    async handleSubmit(formData, memory, tone) {
+    async handleSubmit(formData, memory, tone, note) {
       if (this.showLoading) return
       const session = this.$store.state.auth.token
       if (!session || session !== tokenStorage.getToken()) {
@@ -132,7 +132,7 @@ export default {
       this.loadingText = formData.deliverOn ? '正在封存信件…' : '正在生成回信…'
       try {
         const { content, recipient, moods, types } = formData
-        const { reply, source } = formData.deliverOn ? { reply: '', source: '' } : await generateAIReply(content, recipient, moods, types, memory, tone)
+        const { reply, source } = formData.deliverOn ? { reply: '', source: '' } : await generateAIReply(content, recipient, moods, types, memory, tone, note)
         if (session !== tokenStorage.getToken()) throw new Error('登录账号已变化，信件未保存')
         this.loadingText = '正在保存信件…'
         this.savedLetter = await this.saveLetter({ ...formData, reply })

@@ -6,7 +6,6 @@
 const Router = require('koa-router')
 const { auth } = require('../middleware/auth')
 const { aiLimit } = require('../middleware/rateLimit')
-const { get } = require('../db')
 const { generateLetterReply, generateTreeholeReply } = require('../services/ai')
 const { validateString, validateArray, handleValidationError } = require('../utils/validate')
 
@@ -34,16 +33,14 @@ router.post('/reply', auth, aiLimit, async (ctx) => {
     })
     const validMoods = validateArray(moods).slice(0, 5)
 
-    const user = await get('SELECT gender FROM users WHERE id = ?', [ctx.state.user.id])
-
     const result = await generateLetterReply({
       tone: typeof ctx.request.body.tone === 'string' ? ctx.request.body.tone : 'natural',
       memory: validateString(ctx.request.body.memory, { max: 400, field: '本次回忆' }),
       content: validContent,
       recipient: validRecipient || '自己',
       moods: validMoods,
-      types: types || 'comfort',
-      gender: user ? user.gender : 'secret'
+      types: types || [],
+      note: validateString(ctx.request.body.note, { max: 300, field: '私人便笺' })
     })
 
     ctx.body = {

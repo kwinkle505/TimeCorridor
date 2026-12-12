@@ -74,6 +74,13 @@ async function initTables() {
     )
   `)
 
+  await run(`
+    CREATE TABLE IF NOT EXISTS reply_notes (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      content TEXT NOT NULL
+    )
+  `)
+
   // 信件表
   await run(`
     CREATE TABLE IF NOT EXISTS letters (

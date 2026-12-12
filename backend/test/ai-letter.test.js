@@ -89,3 +89,40 @@ test('an offline letter is explicitly marked as a template', async t => {
   assert.equal(result.source, 'template')
   assert.ok(result.reply)
 })
+
+test('an attached note is private to this request and a flagged draft gets one revision', async t => {
+  const { fetch, reply } = mockProvider(t)
+  const draft = '你其实已经决定了。'
+  fetch.mock.mockImplementationOnce(async () => Response.json({ choices: [{ message: { content: draft } }] }))
+  const note = '我把练琴叫演唱会'
+  assert.deepEqual(await generateLetterReply({ content: '想学琴', note }), { reply, source: 'ai' })
+  assert.equal(fetch.mock.callCount(), 2)
+  await generateLetterReply({ content: '第二封' })
+  const [first, revised, next] = fetch.mock.calls.map(call => JSON.parse(call.arguments[1].body).messages)
+  assert.ok(!first[0].content.includes(note))
+  assert.ok(first[1].content.includes(note))
+  assert.equal(revised[2].content, draft)
+  assert.ok(!JSON.stringify(next).includes(note))
+})
+
+test('revision failure retains the complete draft without extra attempts', async t => {
+  const { fetch } = mockProvider(t)
+  const draft = '你问的那句，我答：会。'
+  fetch.mock.mockImplementationOnce(async () => Response.json({ choices: [{ message: { content: draft } }] }))
+  fetch.mock.mockImplementationOnce(async () => { throw new Error('timeout') }, 1)
+  assert.deepEqual(await generateLetterReply({ content: '还会吗' }), { reply: draft, source: 'ai' })
+  assert.equal(fetch.mock.callCount(), 2)
+})
+
+test('revise stock imagery and unsupported inferences but keep imagery from the letter', async t => {
+  const { fetch, reply } = mockProvider(t)
+  for (const draft of ['楼下今天好像没人在等演唱会。', '说明不是一时冲动。', '今天泡茶时很开心。']) {
+    fetch.mock.mockImplementationOnce(async () => Response.json({ choices: [{ message: { content: draft } }] }))
+    assert.equal((await generateLetterReply({ content: '今天呢？' })).reply, reply)
+  }
+  assert.equal(fetch.mock.callCount(), 6)
+  const tea = '今天泡茶时很开心。'
+  fetch.mock.mockImplementationOnce(async () => Response.json({ choices: [{ message: { content: tea } }] }))
+  assert.equal((await generateLetterReply({ content: '还泡茶吗？' })).reply, tea)
+  assert.equal(fetch.mock.callCount(), 7)
+})

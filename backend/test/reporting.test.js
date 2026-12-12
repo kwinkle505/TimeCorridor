@@ -166,3 +166,19 @@ test('favorites merge only accessible records, support filtering, pagination and
   await run('UPDATE letters SET is_public=0 WHERE id=?', [story])
   assert.equal((await read(owner, 'story')).total, 0)
 })
+
+test('reply notes are exported and cleared only for the owner', async () => {
+  await ready
+  const { transaction } = require('../db')
+  const { exportUserData, clearUserContent } = require('../services/userData')
+  const ids = []
+  for (const name of ['note-a', 'note-b']) {
+    const { lastID } = await run("INSERT INTO users (username, password_hash) VALUES (?, 'fixture')", [name])
+    ids.push(lastID)
+    await run('INSERT INTO reply_notes (user_id, content) VALUES (?, ?)', [lastID, name])
+  }
+  assert.deepEqual((await exportUserData(ids[0])).reply_notes.map(row => row.content), ['note-a'])
+  await transaction(({ run }) => clearUserContent(run, ids[0]))
+  assert.equal((await exportUserData(ids[0])).reply_notes.length, 0)
+  assert.equal((await exportUserData(ids[1])).reply_notes[0].content, 'note-b')
+})

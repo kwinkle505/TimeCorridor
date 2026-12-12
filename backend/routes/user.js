@@ -13,6 +13,24 @@ const { validatePagination, getLocalDateString, validateEnum, validateString, ha
 const router = new Router({ prefix: '/api/user' })
 const clearLimit = rateLimit({ max: 5, keyFn: ctx => ctx.state.user.id })
 
+router.get('/reply-note', auth, async ctx => {
+  const row = await get('SELECT content FROM reply_notes WHERE user_id = ?', [ctx.state.user.id])
+  ctx.set('Cache-Control', 'no-store')
+  ctx.body = { code: 200, data: { note: row?.content || '' } }
+})
+
+router.put('/reply-note', auth, async ctx => {
+  const note = ctx.request.body?.note
+  if (typeof note !== 'string' || note.length > 300) ctx.throw(400, '私人便笺最多 300 字')
+  const id = ctx.state.user.id
+  if (note.trim()) {
+    await run('INSERT INTO reply_notes (user_id, content) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET content = excluded.content', [id, note.trim()])
+  } else {
+    await run('DELETE FROM reply_notes WHERE user_id = ?', [id])
+  }
+  ctx.body = { code: 200, data: { note: note.trim() } }
+})
+
 // 获取当前用户信息
 router.get('/profile', auth, async (ctx) => {
   const user = await get(`
