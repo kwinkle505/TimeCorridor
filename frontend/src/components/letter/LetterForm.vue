@@ -78,6 +78,12 @@
             <p v-if="form.deliveryMode === 'scheduled'" class="delivery-hint">仅保存原信，到期投递到你的站内信箱。</p>
             <p v-else class="delivery-hint">正文将发送给 AI 服务生成回信，请避免填写敏感信息。</p>
           </el-form-item>
+          <el-form-item v-if="form.deliveryMode === 'immediate'" label="想听怎样的回信？">
+            <div class="mood-tags">
+              <button v-for="(label, key) in tones" :key="key" type="button" class="custom-tag"
+                :class="{ checked: tone === key }" :aria-pressed="tone === key" @click="tone = key">{{ label }}</button>
+            </div>
+          </el-form-item>
           <el-form-item v-if="form.deliveryMode === 'scheduled'" label="投递日期">
             <el-date-picker v-model="form.deliverOn" type="date" value-format="YYYY-MM-DD"
               aria-label="投递日期" placeholder="选择未来日期" :disabled-date="isDeliveryDateDisabled" />
@@ -89,11 +95,12 @@
             <button type="button" class="pick-toggle" :aria-expanded="picking" @click="picking = !picking">
               {{ picking ? '收起列表' : memory ? '换一段回忆' : '为这封回信选一段回忆（可选）' }}
             </button>
-            <p v-if="picking || memory" class="delivery-hint">只把选中的摘录随本次正文发给 AI，回信可能提到其中的细节。</p>
+            <p v-if="picking || memory !== null" class="delivery-hint">只把选中的摘录随本次正文发给 AI，回信可能提到其中的细节。</p>
             <TimelineFeed v-if="picking" mode="memory" @pick="pickMemory" />
-            <template v-if="memory">
-              <p class="excerpt">{{ memory }}</p>
-              <el-button link @click="memory = ''">移除回忆</el-button>
+            <template v-if="memory !== null">
+              <el-input v-model="memory" type="textarea" :rows="4" aria-label="编辑回忆摘录" maxlength="400" show-word-limit />
+              <p class="delivery-hint">可删改摘录，不会改动原记录。</p>
+              <el-button link @click="clearMemory">移除回忆</el-button>
             </template>
           </section>
         </div>
@@ -115,7 +122,7 @@
       <aside v-if="memory" class="memory">仅本次发送给 AI 的旧记录<p class="excerpt">{{ memory }}</p></aside>
       <p v-if="form.deliveryMode === 'scheduled'" class="dispatch">{{ form.deliverOn }} 送达站内信箱 · 仅自己可见 · 不生成回信</p>
       <p v-else class="dispatch" :class="{ publishing: form.isPublic }">
-        立即生成 AI 回信 · {{ form.isPublic ? '原信和回信将在故事墙公开，访客可读' : '仅自己可见' }}
+        即时回信 · {{ tones[tone] }} · {{ form.isPublic ? '原信和回信将在故事墙公开，访客可读' : '仅自己可见' }}
       </p>
     </div>
 
@@ -162,7 +169,9 @@ export default {
       focused: false,
       promptIndex: 0,
       prompts: ['今天有一件小事，我怕以后会忘记。', '如果十年后还能听见今天的声音……', '有个问题，我一直想问你。', '刚才经过一个熟悉的地方，忽然想起……'],
-      memory: '', picking: false,
+      memory: null, picking: false,
+      tone: 'natural',
+      tones: { natural: '自然随信', quiet: '静静陪我', playful: '轻松一点', direct: '直说就好' },
       hasDraft: false, draftFailed: false, restored: false,
       draftKey: 'tc_letter_draft_' + this.$store.state.auth.user.id,
       form: createForm(),
@@ -259,7 +268,7 @@ export default {
       this.picking = false
     },
     clearMemory() {
-      this.memory = ''
+      this.memory = null
       this.picking = false
     },
     warnBeforeClose(event) {
@@ -287,6 +296,7 @@ export default {
       } catch { /* 保留草稿 */ }
     },
     chooseRecipient(item) {
+      if (this.form.recipient !== item.value) this.clearMemory()
       const previous = this.recipients.find(r => r.value === this.form.recipient)
       if (this.form.salutation === previous?.greeting) this.form.salutation = item.greeting
       this.form.recipient = item.value
@@ -312,9 +322,10 @@ export default {
       else this.form.moods.push(m)
     },
     handleSubmit() {
-      this.$emit('submit', { ...this.form }, this.form.isPublic || this.form.deliverOn ? '' : this.memory)
+      this.$emit('submit', { ...this.form }, this.form.isPublic || this.form.deliverOn ? '' : this.memory?.trim(), this.tone)
     },
     resetForm() {
+      this.tone = 'natural'
       this.focused = false
       this.clearDraft()
       this.currentStep = 0

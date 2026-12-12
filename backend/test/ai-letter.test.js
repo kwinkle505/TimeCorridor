@@ -21,9 +21,9 @@ test('letter requests send the writing guidance and the original letter separate
   const { fetch, reply } = mockProvider(t)
   const content = '今天扔东西，轮到那只缺了角的杯子，我又放回了抽屉。'
 
-  assert.equal(await generateLetterReply({
+  assert.deepEqual(await generateLetterReply({
     content, recipient: '十年后的自己', moods: [], types: ['vent', 'explore']
-  }), reply)
+  }), { reply, source: 'ai' })
   assert.equal(fetch.mock.callCount(), 1)
   const request = JSON.parse(fetch.mock.calls[0].arguments[1].body)
   assert.deepEqual(request.messages.map(message => message.role), ['system', 'user'])
@@ -55,4 +55,30 @@ test('only the selected memory is included as user context for this reply', asyn
   assert.ok(first[1].content.includes(memory))
   assert.ok(!first[0].content.includes(memory))
   assert.ok(!JSON.stringify(next).includes(memory))
+})
+
+test('tone is scoped to the current letter and unknown values are ignored', async t => {
+  const { fetch } = mockProvider(t)
+  for (const tone of ['quiet', 'playful', 'direct', 'unknown-tone']) {
+    await generateLetterReply({ content: '今天有点累。', tone })
+  }
+  const rules = fetch.mock.calls.map(call => JSON.parse(call.arguments[1].body).messages[0].content)
+  assert.match(rules[0], /陪一会儿/)
+  assert.match(rules[1], /幽默/)
+  assert.match(rules[2], /坦率/)
+  assert.doesNotMatch(rules[3], /unknown-tone|陪一会儿/)
+})
+
+test('an offline letter is explicitly marked as a template', async t => {
+  mockProvider(t)
+  const backup = process.env.SILICONFLOW_API_KEY
+  t.after(() => {
+    if (backup === undefined) delete process.env.SILICONFLOW_API_KEY
+    else process.env.SILICONFLOW_API_KEY = backup
+  })
+  delete process.env.DEEPSEEK_API_KEY
+  delete process.env.SILICONFLOW_API_KEY
+  const result = await generateLetterReply({ content: '今天有点累。' })
+  assert.equal(result.source, 'template')
+  assert.ok(result.reply)
 })

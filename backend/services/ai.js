@@ -38,7 +38,7 @@ function getSigner(recipient) {
 }
 
 // ==================== 写信 Prompt 构造 ====================
-function buildLetterMessages(content, recipient, moods, types, gender, memory) {
+function buildLetterMessages(content, recipient, moods, types, gender, memory, tone) {
   const recipientName = (recipient || '自己').replace('十年后的', '')
   const voices = {
     自己: '你和写信人是同一个人。用你现在的想法去接十年前的那句话。',
@@ -60,9 +60,16 @@ function buildLetterMessages(content, recipient, moods, types, gender, memory) {
     .map(type => purposes[type])
     .join('、')
   const voice = Object.hasOwn(voices, recipientName) ? voices[recipientName] : '用熟人之间写私信的口气。'
+  const tones = {
+    quiet: '这次对方只想有人陪一会儿。允许话说得少些，不追问，不急着给难过找意义。',
+    playful: '像彼此很熟时那样，顺着对方的幽默轻轻接一句。遇到伤痛就收起玩笑，别拿脆弱打趣。',
+    direct: '坦率地说出自己的看法，先给明确回答。拿不准就承认，不替对方作决定。'
+  }
   const system = [
     '写一封想象中的私人回信，站在来信十年后的时间点。',
     voice,
+    Object.hasOwn(tones, tone) ? tones[tone] : '听一听来信的语气，照着两个人平常说话的距离来回。别替对方命名情绪。',
+    '对方写了一个有意思的细节，可以从你自己的反应写起。少用“你做得对”“这说明”“你问我”之类的评语或过渡。',
     '直接接住原信最想说的那件事。有个认真在问的问题，就早点答。好笑的地方可以接梗，犹豫的地方可以留一点余地。只有对方明确想听建议时，才给一个贴近处境的想法。',
     '如果要写十年后的一件小事，只写一个场景。一个动作或一声响就够了。回忆用原信里的事实，现实里的成败、关系走向、病痛和生死都留白。',
     '用私下写信的白话。省掉开场评语、逐条复述和励志金句。几句话足够就收住，可以停在一个动作或一个还没想明白的念头上。',
@@ -126,6 +133,7 @@ function getFallbackReply(type) {
 async function callSingleAPI(messages, url, key, model, name) {
   const response = await fetch(url, {
     method: 'POST',
+    signal: messages[0].role === 'system' ? AbortSignal.timeout(20000) : undefined,
     headers: {
       'Content-Type': 'application/json',
       'Authorization': 'Bearer ' + key
@@ -196,16 +204,13 @@ async function callAI(messages) {
  * @param {string} params.recipient - 收信人
  * @param {string[]} params.moods - 情绪标签
  * @param {string[]|string} params.types - 信件类型
- * @returns {Promise<string>} 回信正文（不含称呼落款）
+ * @returns {Promise<{reply: string, source: string}>} 回信正文与来源（不含称呼落款）
  */
-async function generateLetterReply({ content, recipient, moods, types, gender, memory }) {
-  const messages = buildLetterMessages(content, recipient, moods, types, gender, memory)
+async function generateLetterReply({ content, recipient, moods, types, gender, memory, tone }) {
+  const messages = buildLetterMessages(content, recipient, moods, types, gender, memory, tone)
   const reply = await callAI(messages)
-  if (reply) return reply
-
-  // 降级
-  console.warn('[AI] 所有 API 均失败，返回降级回复（写信）')
-  return getFallbackReply('letter')
+  if (reply) return { reply, source: 'ai' }
+  return { reply: getFallbackReply('letter'), source: 'template' }
 }
 
 /**

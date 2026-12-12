@@ -14,6 +14,11 @@
     </div>
 
     <div v-else class="page-content">
+      <button v-if="readyCapsules.length" type="button" class="ready-note" @click="locate(readyCapsules[0].id)">
+        <AppIcon name="el-icon-unlock" />
+        <span>{{ readyCapsules.length }} 个胶囊到了约定的日子</span>
+        <span>去看看 →</span>
+      </button>
       <!-- 创建胶囊表单 -->
       <div class="form-section">
         <div class="section-title">
@@ -144,6 +149,7 @@
               active-text="公开到陈列馆"
               inactive-text="私密（仅自己可见）"
             />
+            <p v-if="form.isPublic" class="public-note">名称会立即公开，到期后访客可查看全部内容，包括照片和秘密，即使你还没亲自开启。</p>
           </el-form-item>
 
           <!-- 提交按钮 -->
@@ -165,7 +171,7 @@
       <el-dialog
         v-model="certificateVisible"
         title="胶囊封存凭证"
-        width="450px"
+        width="min(94vw, 450px)" @closed="stopCountdown"
         :show-close="false"
         :close-on-click-modal="false"
         class="certificate-dialog"
@@ -205,13 +211,25 @@
         </template>
       </el-dialog>
 
-      <el-dialog v-model="contentVisible" :title="viewedCapsule ? viewedCapsule.name : ''" width="min(90vw, 520px)">
-        <div v-if="viewedCapsule">
-          <div v-for="(item, index) in viewedCapsule.items" :key="index" class="capsule-detail-item">
-            <img v-if="capsuleImage(item)" :src="capsuleImage(item)" :alt="item.content || '胶囊照片'" class="capsule-detail-photo" />
-            <p>{{ getItemName(item.type) }} · {{ item.content }}</p>
-          </div>
-        </div>
+      <el-dialog v-model="contentVisible" title="时光胶囊" width="min(92vw, 560px)" @closed="viewedCapsule = null">
+        <article v-if="viewedCapsule" class="keepsake" :class="{ unsealing: firstLook }">
+          <header>
+            <span>{{ sealDay(viewedCapsule) }} 封存 · {{ formatDate(viewedCapsule.openDate) }} 起可读</span>
+            <h2>{{ viewedCapsule.name }}</h2>
+            <p>{{ viewedCapsule.isPublic ? '陈列馆已公开' : '仅自己可见' }}</p>
+          </header>
+          <section v-if="currentItem" :key="itemIndex" class="capsule-detail-item">
+            <h3>{{ getItemName(currentItem.type) || '旧时光' }}</h3>
+            <img v-if="capsuleImage(currentItem)" :src="capsuleImage(currentItem)" :alt="currentItem.content || '胶囊照片'" class="capsule-detail-photo" />
+            <p>{{ currentItem.content || (typeof currentItem === 'string' ? currentItem : '') }}</p>
+          </section>
+          <p v-else>这个胶囊没有可显示的内容。</p>
+          <nav v-if="viewedCapsule.items.length > 1" aria-label="翻看封存物品">
+            <el-button :disabled="!itemIndex" @click="itemIndex--">上一件</el-button>
+            <span aria-live="polite">{{ itemIndex + 1 }} / {{ viewedCapsule.items.length }}</span>
+            <el-button :disabled="itemIndex >= viewedCapsule.items.length - 1" @click="itemIndex++">下一件</el-button>
+          </nav>
+        </article>
       </el-dialog>
 
       <!-- 我的胶囊列表 -->
@@ -236,14 +254,14 @@
 
             <div class="capsule-info">
               <h4>{{ capsule.name }}</h4>
-              <p class="capsule-items">
+              <p v-if="capsule.isOpened" class="capsule-items">
                 <span v-for="(item, idx) in capsule.items" :key="idx" class="item-tag">
                   {{ getItemName(typeof item === 'object' ? item.type : item) }}
                 </span>
               </p>
               <p class="capsule-date">
                 <AppIcon name="el-icon-date" />
-                开启日期：{{ formatDate(capsule.openDate) }}
+                {{ sealDay(capsule) }} 封存 · {{ formatDate(capsule.openDate) }} 起可读
               </p>
             </div>
 
@@ -253,7 +271,7 @@
                 type="primary"
                 size="small"
                 class="open-btn"
-                :loading="opening"
+                :loading="opening === capsule.id" :disabled="!!opening"
                 @click="openCapsule(capsule)"
               >
                 <AppIcon name="el-icon-unlock" /> 开启
@@ -333,7 +351,11 @@ export default {
       certificateVisible: false,
       contentVisible: false,
       viewedCapsule: null,
-      opening: false,
+      opening: null,
+      firstLook: false,
+      itemIndex: 0,
+      clock: Date.now(),
+      dayTimer: null,
       saving: false,
       // 已提交的胶囊
       submittedCapsule: {},
@@ -349,28 +371,51 @@ export default {
       };
   },
   async mounted() {
+    this.refreshDay()
+    window.addEventListener('focus', this.refreshDay)
     await this.$store.dispatch('capsule/initData')
     const id = this.$route.query.capsule
     if (id && this.capsules.some(item => String(item.id) === id)) {
       await this.$nextTick()
-      const card = document.getElementById('capsule-' + id)
-      card?.focus({ preventScroll: true })
-      card?.scrollIntoView({ block: 'center' })
+      this.locate(id)
     }
   },
   computed: {
+     readyCapsules() { return this.capsules.filter(this.isOpenable) },
+     currentItem() { return this.viewedCapsule?.items?.[this.itemIndex] },
      ...mapGetters('auth', ['isLoggedIn']),
      ...mapState('capsule', ['capsules']),
      currentUser() { return this.isLoggedIn ? this.$store.state.auth.user : null }
   },
   beforeUnmount() {
-    if (this.countdownTimer) {
-      clearInterval(this.countdownTimer);
-    }
+    window.removeEventListener('focus', this.refreshDay)
+    clearTimeout(this.dayTimer)
+    this.stopCountdown()
   },
   methods: {
     ...mapActions('capsule', { saveCapsuleStore: 'saveCapsule', openCapsuleStore: 'openCapsule' }),
 
+    locate(id) {
+      const card = document.getElementById('capsule-' + id)
+      card?.focus({ preventScroll: true })
+      card?.scrollIntoView({ block: 'center' })
+    },
+    refreshDay() {
+      clearTimeout(this.dayTimer)
+      this.clock = Date.now()
+      const tomorrow = new Date(this.clock)
+      tomorrow.setHours(24, 0, 0, 0)
+      this.dayTimer = setTimeout(this.refreshDay, tomorrow.getTime() - this.clock + 100)
+    },
+    stopCountdown() {
+      clearInterval(this.countdownTimer)
+      this.countdownTimer = null
+    },
+    sealDay(capsule) {
+      const raw = capsule.sealDate || ''
+      const date = /^\d{4}-\d{2}-\d{2} /.test(raw) ? raw.replace(' ', 'T') + 'Z' : raw
+      return this.formatDate(date) || '过去'
+    },
     isOpenDateDisabled(date) {
       const today = new Date()
       today.setHours(0, 0, 0, 0)
@@ -467,43 +512,40 @@ export default {
 
     // 判断是否可开启
     isOpenable(capsule) {
-      if (capsule.isOpened) return false;
-      const now = new Date();
-      const openDate = capsuleDate(capsule.openDate);
-      return now >= openDate;
+      return !capsule.isOpened && capsule.openDate && this.clock >= capsuleDate(capsule.openDate).getTime()
     },
 
-    // 获取剩余天数
     getDaysLeft(capsule) {
-      const now = new Date();
-      const openDate = capsuleDate(capsule.openDate);
-      const diff = openDate - now;
-      return Math.ceil(diff / (1000 * 60 * 60 * 24));
+      const now = new Date(this.clock)
+      const day = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+      return Math.max(0, Math.round((Date.parse(capsule.openDate) - day) / 86400000))
     },
 
     // 开启胶囊
     async openCapsule(capsule) {
       if (this.opening) return;
-      this.opening = true;
+      this.opening = capsule.id;
       try {
         try {
-          await this.$confirm('确定要开启这个时光胶囊吗？', '开启胶囊', {
-            confirmButtonText: '开启', cancelButtonText: '再等等', type: 'warning'
+          await this.$confirm(this.sealDay(capsule) + ' 封存的「' + capsule.name + '」已到期。现在打开吗？', '约定的日子到了', {
+            confirmButtonText: '开启', cancelButtonText: '再等等'
           });
         } catch {
           return;
         }
-        this.viewCapsule(await this.openCapsuleStore(capsule.id));
+        this.viewCapsule(await this.openCapsuleStore(capsule.id), true);
       } catch (err) {
         this.$message.error(err.message || '开启失败');
       } finally {
-        this.opening = false;
+        this.opening = null;
       }
     },
 
     // 查看胶囊内容
-    viewCapsule(capsule) {
+    viewCapsule(capsule, firstLook = false) {
       if (!capsule.isOpened) return;
+      this.itemIndex = 0
+      this.firstLook = firstLook
       this.viewedCapsule = capsule;
       this.contentVisible = true;
     },
@@ -550,7 +592,25 @@ export default {
 </script>
 
 <style lang="less" scoped>
-.capsule-detail-item + .capsule-detail-item { margin-top: 16px; }
+.ready-note {
+  width: 100%; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px;
+  border: 1px solid var(--seal); border-radius: 12px; color: var(--seal); background: var(--paper);
+  padding: 16px; margin-bottom: 18px; font: inherit; cursor: pointer;
+}
+.public-note { color: var(--seal); line-height: 1.7; margin-top: 8px; }
+.keepsake { overflow-wrap: anywhere; padding: clamp(14px, 4vw, 26px); color: var(--el-text-color-primary); background: var(--paper); border: 1px solid var(--el-border-color); border-radius: 6px; }
+.keepsake header { font-size: 13px; text-align: center; color: var(--seal); border-bottom: 1px dashed currentColor; padding-bottom: 18px; }
+.keepsake h2 { color: inherit; font: bold 24px/1.5 'Songti SC', SimSun, serif; margin: 8px 0; }
+.keepsake h3 { color: var(--seal); font-size: 14px; margin-bottom: 12px; }
+.keepsake nav { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
+.capsule-detail-item { margin: 20px 0; }
+.capsule-detail-item p { white-space: pre-wrap; font: 18px/1.9 'Songti SC', SimSun, serif; }
+@media (prefers-reduced-motion: no-preference) {
+  .unsealing { transform-origin: 50% 0; animation: unseal 600ms ease-out; }
+  .capsule-detail-item { animation: turn-page 350ms ease-out both; }
+}
+@keyframes unseal { from { opacity: 0; transform: perspective(800px) rotateX(-30deg) translateY(18px); } }
+@keyframes turn-page { from { opacity: 0; transform: translateY(12px); } }
 .capsule-detail-photo { display: block; max-width: 100%; max-height: 360px; }
 @media (max-width: @screen-sm) {
   .capsule-page :deep(.el-date-editor) { width: 100%; max-width: 320px; }
@@ -830,7 +890,7 @@ export default {
     }
 
     &.opened {
-      opacity: 0.7;
+      border-left: 3px solid var(--seal);
     }
   }
 
@@ -945,5 +1005,19 @@ export default {
       opacity: 0.4;
     }
   }
+}
+.capsule-page .my-capsules {
+  .capsule-item { background: var(--paper); }
+  .capsule-item:focus { outline: 2px solid var(--seal); }
+  .capsule-info h4 { color: inherit; overflow-wrap: anywhere; }
+  .capsule-date, .countdown-text { color: inherit; opacity: .85; }
+  .status-badge.openable { color: #244831; background: #daebdc; }
+  .status-badge.sealed, .status-badge.opened { color: var(--seal); background: transparent; border: 1px solid currentColor; }
+  .open-btn { background: #93462f; color: white; min-height: 40px; }
+}
+.dark-mode .capsule-page {
+  background: @dark-bg-color;
+  .form-section { background: @dark-card-bg; }
+  .section-title h2, .section-title .count, .empty-capsules p { color: @dark-text-color; }
 }
 </style>

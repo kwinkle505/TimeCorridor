@@ -56,6 +56,12 @@ test('timeline isolates accounts, anniversaries, sealed records and AI excerpts'
     await run("INSERT INTO journal_entries (user_id, entry_date, mood, content) VALUES (?, '2025-06-01', 'calm', ?)", [user, 'a'.repeat(190)])
     await run("INSERT INTO capsules (user_id, name, items, open_date, created_at) VALUES (?, 'capsule', 'secret', '2028-06-01', '2026-06-01 10:00:00')", [user])
   }
+  const search = keyword => timeline(id, '2026-06-01', { mode: 'memory', keyword, size: 10, offset: 0 })
+  assert.equal((await search('sealed')).list.length, 0)
+  assert.equal((await search('secret')).list.length, 0)
+  assert.equal((await search('a')).list.length, 1)
+  await run("UPDATE journal_entries SET content = content || '薄荷' WHERE user_id = ?", [id])
+  assert.match((await search('薄荷')).list[0].excerpt, /薄荷/)
   const read = (mode, today = '2026-06-01', size = 12, offset = 0) => timeline(id, today, { mode, size, offset })
   const result = await read('all')
   assert.equal(result.list.length, 3)

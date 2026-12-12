@@ -49,6 +49,19 @@ router.get('/timeline', auth, async ctx => {
   ctx.body = { code: 200, data: await timeline(ctx.state.user.id, getLocalDateString(), { mode, offset, size }) }
 })
 
+// 用请求体传递查找内容，避免将私人关键词放在 URL 中。
+router.post('/memories/search', auth, async ctx => {
+  const { offset, size } = validatePagination(ctx, { maxSize: 30 })
+  const keyword = ctx.request.body?.keyword
+  if (typeof keyword !== 'string' || keyword.length > 60 || !Number.isSafeInteger(offset)) {
+    ctx.throw(400, '请输入 60 字以内的关键词和有效页码')
+  }
+  ctx.set('Cache-Control', 'no-store')
+  ctx.body = { code: 200, data: await timeline(ctx.state.user.id, getLocalDateString(), {
+    mode: 'memory', keyword: keyword.trim(), offset, size
+  }) }
+})
+
 router.get('/annual-review', auth, async (ctx) => {
   const today = getLocalDateString()
   const currentYear = today.slice(0, 4)

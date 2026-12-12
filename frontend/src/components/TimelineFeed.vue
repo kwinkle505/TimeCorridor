@@ -1,5 +1,10 @@
 <template>
   <div class="feed" :class="{ picker: picking }">
+    <div v-if="picking" class="search-tools">
+      <el-input v-model="keyword" maxlength="60" clearable placeholder="搜索旧信和日记正文" aria-label="搜索回忆"
+        @keydown.enter.stop.prevent="search" @clear="search" />
+      <el-button @click="search">查找</el-button>
+    </div>
     <template v-for="(entry, index) in entries" :key="entry.kind + entry.id">
       <h2 v-if="!picking && entry.day.slice(0, 7) !== entries[index - 1]?.day.slice(0, 7)">
         {{ entry.day.slice(0, 4) }} 年 {{ Number(entry.day.slice(5, 7)) }} 月
@@ -17,7 +22,8 @@
       <span v-if="busy">正在翻阅…</span>
       <el-button v-else-if="failed" @click="load">加载失败，点击重试</el-button>
       <template v-else-if="!entries.length">
-        <p v-if="picking">还没有可以引用的旧信或日记。</p>
+        <p v-if="picking && applied">没有找到匹配的旧信或日记。</p>
+        <p v-else-if="picking">还没有可以引用的旧信或日记。</p>
         <p v-else-if="mode === 'anniversary'">往年的 {{ today.slice(5).replace('-', ' 月 ') }} 日还没有记录。</p>
         <p v-else>长廊里还没有记录。</p>
         <router-link v-if="!picking" to="/write">写一封信 →</router-link>
@@ -41,7 +47,17 @@ const today = ref('')
 const busy = ref(false)
 const failed = ref(false)
 const more = ref(false)
+const keyword = ref('')
+const applied = ref('')
+let request = 0
 let page = 1
+function search() {
+  applied.value = keyword.value.trim()
+  entries.value = []
+  page = 1
+  busy.value = false
+  load()
+}
 function destination(entry) {
   if (entry.kind === 'letter') return { path: '/inbox', query: { letter: entry.id } }
   if (entry.kind === 'journal') return { path: '/journal', query: { day: entry.day } }
@@ -49,18 +65,22 @@ function destination(entry) {
 }
 async function load() {
   if (busy.value) return
+  const id = ++request
   busy.value = true
   failed.value = false
   try {
-    const data = await userApi.getTimeline(props.mode, page)
+    const data = picking && applied.value
+      ? await userApi.searchMemories(applied.value, page)
+      : await userApi.getTimeline(props.mode, page)
+    if (id !== request) return
     entries.value.push(...data.list)
     today.value = data.today
     more.value = data.hasMore
     page++
   } catch {
-    failed.value = true
+    if (id === request) failed.value = true
   } finally {
-    busy.value = false
+    if (id === request) busy.value = false
   }
 }
 onMounted(load)
@@ -78,5 +98,6 @@ h2::before { content: ''; position: absolute; left: -28px; top: 12px; width: 10p
 .feed:not(.picker) .excerpt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .status { text-align: center; padding: 10px; }
 .picker { padding: 0; margin: 0; border: none; max-height: 45vh; overflow: auto; }
+.search-tools { display: flex; gap: 6px; margin: 8px 0 12px; }
 .picker .event { padding: 12px; }
 </style>

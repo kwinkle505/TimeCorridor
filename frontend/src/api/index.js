@@ -56,6 +56,7 @@ export const userApi = {
   getProfile: () => api.get('/api/user/profile'),
   recordVisit: () => api.post('/api/user/visit'),
   syncBadges: () => api.post('/api/user/badges/sync'),
+  searchMemories: (keyword, page) => api.post('/api/user/memories/search', { keyword }, { params: { page } }),
   getTimeline: (mode, page) => api.get('/api/user/timeline', { params: { mode, page } }),
   getAnnualReview: (year) => api.get('/api/user/annual-review', { params: { year } }),
   exportData: () => api.get('/api/user/data'),
@@ -182,7 +183,7 @@ export const statsApi = {
 // AI 回复 API
 export const aiApi = {
   // 生成信件 AI 回信
-  generateReply: (data) => api.post('/api/ai/reply', data),
+  generateReply: (data) => api.post('/api/ai/reply', data, { timeout: 45000 }),
   // 生成树洞 AI 回复
   generateTreeholeReply: (data) => api.post('/api/ai/treehole', data)
 }

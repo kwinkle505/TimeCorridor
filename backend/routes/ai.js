@@ -36,7 +36,8 @@ router.post('/reply', auth, aiLimit, async (ctx) => {
 
     const user = await get('SELECT gender FROM users WHERE id = ?', [ctx.state.user.id])
 
-    const reply = await generateLetterReply({
+    const result = await generateLetterReply({
+      tone: typeof ctx.request.body.tone === 'string' ? ctx.request.body.tone : 'natural',
       memory: validateString(ctx.request.body.memory, { max: 400, field: '本次回忆' }),
       content: validContent,
       recipient: validRecipient || '自己',
@@ -48,7 +49,7 @@ router.post('/reply', auth, aiLimit, async (ctx) => {
     ctx.body = {
       code: 200,
       message: '生成成功',
-      data: { reply }
+      data: result
     }
   } catch (err) {
     if (handleValidationError(ctx, err)) return
