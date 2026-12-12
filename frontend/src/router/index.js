@@ -19,7 +19,7 @@ const routes = [
   { path: '/badges', name: 'Badges', component: () => import('@/views/Badges.vue'), meta: { title: '星光收集册', requiresAuth: true } },
   { path: '/profile', name: 'Profile', component: () => import('@/views/Profile.vue'), meta: { title: '我的足迹', requiresAuth: true } },
   { path: '/admin', name: 'Admin', component: () => import('@/views/Admin.vue'), meta: { title: '后台管理', requiresAuth: true, requiresAdmin: true } },
-  { path: '/about', name: 'About', component: () => import('@/views/About.vue'), meta: { title: '关于我们' } },
+  { path: '/about', name: 'About', component: () => import('@/views/About.vue'), meta: { title: '关于与反馈' } },
   { path: '/:pathMatch(.*)*', name: 'NotFound', component: () => import('@/views/NotFound.vue') }
 ]
 

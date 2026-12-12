@@ -14,24 +14,13 @@
           </div>
           <p class="brand-desc">写给未来的自己，让时间见证成长<br>在这个时空回廊里，每一封信都是一颗穿越时空的星辰</p>
           <div class="social-icons">
-            <div class="social-item" title="支持一下" @click="showWechat = true">
+            <button type="button" class="social-item" title="支持一下" @click="showWechat = true">
               <div class="social-icon">
                 <AppIcon name="el-icon-chat-dot-round" />
               </div>
               <span class="social-name">支持</span>
-            </div>
-            <div class="social-item" title="官方微博" @click="openExternal('https://weibo.com')">
-              <div class="social-icon">
-                <AppIcon name="el-icon-microphone" />
-              </div>
-              <span class="social-name">微博</span>
-            </div>
-            <div class="social-item" title="豆瓣小站" @click="openExternal('https://www.douban.com')">
-              <div class="social-icon">
-                <AppIcon name="el-icon-notebook-2" />
-              </div>
-              <span class="social-name">豆瓣</span>
-            </div>
+            </button>
+
           </div>
         </div>
 
@@ -60,7 +49,7 @@
     </div>
 
     <!-- 微信二维码弹窗 -->
-    <el-dialog v-model="showWechat" title="支持一下" width="380px" center>
+    <el-dialog v-model="showWechat" title="支持一下" width="min(380px, 94vw)" center>
       <div class="qrcode-box">
         <img src="/wechat-qrcode.jpg" alt="支持一下" class="qrcode-img" />
         <p class="qrcode-tip">长按或扫描二维码，感谢你的支持与鼓励</p>
@@ -84,17 +73,11 @@ export default {
         { name: '每日挑战', path: '/challenge' }
       ],
       aboutLinks: [
-        { name: '关于我们', path: '/about' },
+        { name: '关于与反馈', path: '/about' },
         { name: '星光收集册', path: '/badges' },
         { name: '个人足迹', path: '/profile' }
       ],
       showWechat: false
-    }
-  },
-
-  methods: {
-    openExternal(url) {
-      window.open(url, '_blank', 'noopener,noreferrer')
     }
   }
 }
@@ -177,6 +160,8 @@ export default {
     gap: @spacing-16;
 
     .social-item {
+  background: transparent;
+  border: 0;
       display: flex;
       flex-direction: column;
       align-items: center;

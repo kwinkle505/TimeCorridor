@@ -1,129 +1,54 @@
 <template>
-  <div class="about-page">
-    <div class="container">
-      <h1 class="page-title">🌌 关于时空回廊</h1>
-      <p class="page-subtitle">用时间治愈时间</p>
-
-      <section class="about-story card">
-        <p class="story-line">2026年，我们想做一个能装下所有情绪的容器。</p>
-        <p class="story-line">写给未来，不是逃避现在，而是相信时间的力量。</p>
-        <p class="story-line">在这里，每一份情绪都会被认真对待。</p>
-      </section>
-
-      <section class="about-stats">
-        <div class="stats-grid">
-          <div class="stat-card card" v-for="item in statsData" :key="item.label">
-            <div class="stat-number">{{ item.value }}</div>
-            <div class="stat-label">{{ item.label }}</div>
-          </div>
-        </div>
-      </section>
-
-      <section class="about-team">
-        <h2 class="section-title">遇见我们</h2>
-        <div class="team-grid">
-          <div class="team-card card" v-for="m in team" :key="m.name">
-            <div class="team-avatar" :style="{background: m.color}">{{ m.avatar }}</div>
-            <h4 class="team-name">{{ m.name }}</h4>
-            <p class="team-role">{{ m.role }}</p>
-            <p class="team-bio">{{ m.bio }}</p>
-          </div>
-        </div>
-      </section>
-
-      <section class="about-feedback">
-        <h2 class="section-title">想对我们说点什么？</h2>
-        <div class="feedback-form card">
-          <el-form ref="form" :model="form" :rules="rules" label-position="top">
-            <el-form-item label="称呼" prop="name">
-              <el-input v-model="form.name" placeholder="你的名字" />
-            </el-form-item>
-            <el-form-item label="邮箱" prop="email">
-              <el-input v-model="form.email" placeholder="your@email.com" />
-            </el-form-item>
-            <el-form-item label="留言" prop="message">
-              <el-input v-model="form.message" type="textarea" :rows="4" placeholder="告诉我们你的想法..." />
-            </el-form-item>
-            <el-form-item>
-              <el-button type="primary" @click="submitFeedback">📮 发送反馈</el-button>
-            </el-form-item>
-          </el-form>
-        </div>
-      </section>
-    </div>
+  <div class="container about-page">
+    <h1 class="page-title">关于时空回廊</h1>
+    <p class="page-subtitle">写一封信给未来，也给今天留个记号。</p>
+    <dl v-if="stats" class="counts card">
+      <div><dt>公开信件</dt><dd>{{ stats.letterCount }}</dd></div>
+      <div><dt>公开胶囊</dt><dd>{{ stats.capsulesCount }}</dd></div>
+      <div><dt>墙上留言</dt><dd>{{ stats.wallMessageCount }}</dd></div>
+    </dl>
+    <section class="card">
+      <h2>写完信，谁能看到？</h2>
+      <p>信件默认私密。选择立即回信时，正文会发给 AI 服务，生成一封想象中的回信。服务不可用时，可能会收到模板回信。</p>
+      <p>公开到故事墙后，访客可以阅读原信和回信。你可以随时在信箱里改回私密。</p>
+      <router-link to="/inbox">打开我的信箱 →</router-link>
+    </section>
+    <section class="card">
+      <h2>想留到某一天再读？</h2>
+      <p>写信时选“定时投递”，到期后回到站内信箱拆信。只保存原信，不生成回信，也不会向收件人发送电子邮件。</p>
+      <router-link to="/write">去写信 →</router-link>
+    </section>
+    <section class="card">
+      <h2>意见与反馈</h2>
+      <p>GitHub 上的反馈是公开的。请只描述遇到的问题，避免附上联系方式、私人信件或日记截图。</p>
+      <a href="https://github.com/kwinkle505/TimeCorridor/issues" target="_blank" rel="noopener noreferrer">前往 GitHub 公开反馈 ↗</a>
+    </section>
   </div>
 </template>
 
 <script>
+import { statsApi } from '@/api'
+
 export default {
   name: 'About',
-  data() {
-    return {
-      statsData: [
-        { label: '已寄出信件', value: 128 },
-        { label: '故事墙上墙', value: 86 },
-        { label: '治愈句签', value: 55 },
-        { label: '时光胶囊', value: 42 }
-      ],
-      team: [
-        { avatar: '小', name: '小星', role: '产品设计师', bio: '相信好的设计能治愈人心', color: '#D4926A' },
-        { avatar: '远', name: '阿远', role: '全栈开发者', bio: '代码也是诗', color: '#1A2A3A' },
-        { avatar: '念', name: '念安', role: '内容策划', bio: '文字有温度', color: '#7EC8B8' }
-      ],
-      form: { name: '', email: '', message: '' },
-      rules: {
-        name: [{ required: true, message: '请输入名字', trigger: 'blur' }],
-        email: [{ required: true, message: '请输入邮箱', trigger: 'blur' }, { type: 'email', message: '格式不正确', trigger: 'blur' }],
-        message: [{ required: true, message: '请输入留言', trigger: 'blur' }]
-      }
-    }
-  },
-  mounted() {
-    this.animateStats()
-  },
-  methods: {
-    animateStats() {
-      const targets = this.statsData.map(s => s.value)
-      this.statsData.forEach((s, i) => {
-        let current = 0
-        const target = targets[i]
-        const step = target / 60
-        const timer = setInterval(() => {
-          current += step
-          if (current >= target) { current = target; clearInterval(timer) }
-          this.statsData[i] = { ...s, value: Math.floor(current) }
-        }, 25)
-      })
-    },
-    submitFeedback() {
-      this.$refs.form.validate(valid => {
-        if (valid) {
-          this.$message.success('感谢你的反馈！')
-          this.$refs.form.resetFields()
-        }
-      })
+  data() { return { stats: null } },
+  async mounted() {
+    try {
+      this.stats = await statsApi.getPublicStats()
+    } catch {
+      this.stats = null
     }
   }
 }
 </script>
 
 <style lang="less" scoped>
-.about-page { padding: 48px 0 80px; }
-.about-story { max-width: 600px; margin: 0 auto 48px; text-align: center; padding: 40px; }
-.story-line { font-size: 17px; line-height: 2; color: @text-color; margin: 0 0 12px; }
-.about-stats { margin-bottom: 64px; }
-.stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; max-width: 800px; margin: 0 auto; }
-.stat-card { text-align: center; padding: 32px 16px; }
-.stat-number { font-size: 36px; font-weight: 700; font-family: @font-family-en; color: @accent-color; line-height: 1; margin-bottom: 8px; }
-.stat-label { font-size: 14px; color: @text-secondary; }
-.section-title { font-size: 22px; text-align: center; margin-bottom: 32px; color: @primary-color; }
-.team-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; max-width: 800px; margin: 0 auto; }
-.team-card { text-align: center; padding: 32px 20px; }
-.team-avatar { width: 64px; height: 64px; border-radius: 50%; margin: 0 auto 12px; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 24px; font-weight: 600; }
-.team-name { font-size: 18px; font-weight: 600; color: @primary-color; margin-bottom: 4px; }
-.team-role { font-size: 13px; color: @accent-color; margin-bottom: 12px; }
-.team-bio { font-size: 13px; color: @text-secondary; line-height: 1.6; margin: 0; }
-.about-feedback { max-width: 560px; margin: 0 auto; }
-.feedback-form { padding: 32px; }
-@media (max-width: @screen-md) { .stats-grid, .team-grid { grid-template-columns: 1fr; max-width: 360px; } }
+.about-page { max-width: 760px; padding-block: 40px 64px; }
+.counts { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; font-size: 14px; }
+dd { font: bold 28px/1.6 Georgia, serif; }
+.card { margin-bottom: 16px; padding: clamp(16px, 4vw, 30px); }
+h2 { font-size: 20px; }
+section p { margin: 10px 0; line-height: 1.85; }
+a { display: inline-flex; align-items: center; min-height: 44px; color: #984a34; font-weight: 600; }
+.dark-mode a { color: @accent-light; }
 </style>

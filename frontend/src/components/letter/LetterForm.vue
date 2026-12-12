@@ -9,13 +9,13 @@
 
     <!-- 步骤1：选择收信对象 -->
     <div v-show="currentStep === 0" class="step-content">
-      <h3 class="step-title">你想给谁写信？</h3>
+      <h3 class="step-title" tabindex="-1">你想给谁写信？</h3>
       <div class="recipient-cards">
         <button v-for="item in recipients" :key="item.value" type="button"
           class="recipient-card" :class="{ active: form.recipient === item.value }"
           :aria-pressed="String(form.recipient === item.value)"
-          @click="form.recipient = item.value">
-          <span class="recipient-icon">{{ item.icon }}</span>
+          @click="chooseRecipient(item)">
+          <span aria-hidden="true" class="recipient-icon">{{ item.icon }}</span>
           <span class="recipient-label">{{ item.label }}</span>
         </button>
       </div>
@@ -23,7 +23,7 @@
 
     <!-- 步骤2：选择信件类型 -->
     <div v-show="currentStep === 1" class="step-content">
-      <h3 class="step-title">这封信是为了什么？（可多选，至少选1个）</h3>
+      <h3 class="step-title" tabindex="-1">这封信是为了什么？（可多选，至少选1个）</h3>
       <div class="type-tags">
         <button v-for="t in letterTypes" :key="t.value" type="button"
           class="custom-tag" :class="{ checked: form.types.includes(t.value) }"
@@ -36,10 +36,10 @@
 
     <!-- 步骤3：写信 -->
     <div v-show="currentStep === 2" class="step-content">
-      <h3 class="step-title">写下你的心声</h3>
+      <h3 class="step-title" tabindex="-1">写下你的心声</h3>
       <el-form label-position="top" class="write-form">
         <el-form-item label="称呼">
-          <el-input v-model="form.salutation" placeholder="例如：亲爱的自己" maxlength="20" show-word-limit />
+          <el-input v-model="form.salutation" placeholder="写下你习惯的称呼" maxlength="20" show-word-limit />
         </el-form-item>
         <el-form-item label="正文">
           <el-input v-model="form.content" type="textarea" :rows="8"
@@ -61,6 +61,7 @@
             <el-radio value="scheduled">定时投递</el-radio>
           </el-radio-group>
           <p v-if="form.deliveryMode === 'scheduled'" class="delivery-hint">仅保存原信，到期投递到你的站内信箱。</p>
+          <p v-else class="delivery-hint">正文将发送给 AI 服务生成回信，请避免填写敏感信息。</p>
         </el-form-item>
         <el-form-item v-if="form.deliveryMode === 'scheduled'" label="投递日期">
           <el-date-picker v-model="form.deliverOn" type="date" value-format="YYYY-MM-DD"
@@ -69,25 +70,26 @@
         <el-form-item v-else>
           <el-switch v-model="form.isPublic" active-text="公开原信和回信" inactive-text="仅自己可见" />
         </el-form-item>
-        <el-form-item label="写信日期">
-          <el-input :value="form.writeDate" disabled />
-        </el-form-item>
+        <p class="delivery-hint">写于 {{ form.writeDate }}</p>
       </el-form>
     </div>
 
     <!-- 步骤4：确认 -->
     <div v-show="currentStep === 3" class="step-content">
-      <h3 class="step-title">确认信件内容</h3>
-      <div class="confirm-card">
-        <p><strong>收信对象：</strong>{{ form.recipient }}</p>
-        <p><strong>信件类型：</strong>{{ typeLabels.join('、') }}</p>
-        <p><strong>称呼：</strong>{{ form.salutation }}</p>
-        <p><strong>正文：</strong>{{ form.content.slice(0, 100) }}{{ form.content.length > 100 ? '...' : '' }}</p>
-        <p><strong>情绪标签：</strong>{{ form.moods.join('、') || '未选择' }}</p>
-        <p v-if="form.deliveryMode === 'scheduled'"><strong>站内投递日期：</strong>{{ form.deliverOn }} · 仅自己可见</p>
-        <p v-else><strong>是否公开：</strong>{{ form.isPublic ? '是' : '否' }}</p>
-        <p><strong>日期：</strong>{{ form.writeDate }}</p>
-      </div>
+      <h3 class="step-title" tabindex="-1">寄出前，再读一遍</h3>
+      <article class="confirm-card">
+        <header class="paper-head">
+          <strong>致{{ form.recipient }}</strong>
+          <span class="postmark">{{ form.writeDate }}</span>
+        </header>
+        <p v-if="form.salutation">{{ form.salutation }}</p>
+        <p class="paper-body">{{ form.content }}</p>
+        <footer>{{ [...typeLabels, ...form.moods].join(' · ') }}</footer>
+      </article>
+      <p v-if="form.deliveryMode === 'scheduled'" class="dispatch">{{ form.deliverOn }} 送达站内信箱 · 仅自己可见 · 不生成回信</p>
+      <p v-else class="dispatch" :class="{ publishing: form.isPublic }">
+        立即生成 AI 回信 · {{ form.isPublic ? '原信和回信将在故事墙公开，访客可读' : '仅自己可见' }}
+      </p>
     </div>
 
     <!-- 操作按钮 -->
@@ -129,10 +131,10 @@ export default {
       currentStep: 0,
       form: createForm(),
       recipients: [
-        { value: '十年后的自己', label: '自己', icon: '🙋' },
-        { value: '十年后的父母', label: '父母', icon: '👨‍👩‍👧' },
-        { value: '十年后的朋友', label: '朋友', icon: '👫' },
-        { value: '十年后的爱人', label: '爱人', icon: '💑' }
+        { value: '十年后的自己', label: '自己', greeting: '亲爱的我', icon: '🙋' },
+        { value: '十年后的父母', label: '父母', greeting: '亲爱的爸爸妈妈', icon: '👨‍👩‍👧' },
+        { value: '十年后的朋友', label: '朋友', greeting: '老朋友', icon: '👫' },
+        { value: '十年后的爱人', label: '爱人', greeting: '亲爱的', icon: '💑' }
       ],
       letterTypes: [
         { value: 'comfort', label: '💔 需要安慰', display: '需要安慰' },
@@ -143,6 +145,15 @@ export default {
         { value: 'explore', label: '🤔 自我探索', display: '自我探索' }
       ],
       moodOptions: ['迷茫', '期待', '遗憾', '感恩', '焦虑', '幸福', '思念', '勇敢']
+    }
+  },
+  watch: {
+    currentStep() {
+      this.$nextTick(() => {
+        const title = this.$el.querySelectorAll('.step-title')[this.currentStep]
+        title?.focus({ preventScroll: true })
+        window.scrollTo(0, 0)
+      })
     }
   },
   computed: {
@@ -163,6 +174,11 @@ export default {
     }
   },
   methods: {
+    chooseRecipient(item) {
+      const previous = this.recipients.find(r => r.value === this.form.recipient)
+      if (this.form.salutation === previous?.greeting) this.form.salutation = item.greeting
+      this.form.recipient = item.value
+    },
     isDeliveryDateDisabled(date) {
       return formatDate(date, 'YYYY-MM-DD') <= formatDate(new Date(), 'YYYY-MM-DD')
     },
@@ -192,7 +208,7 @@ export default {
 </script>
 
 <style lang="less" scoped>
-.letter-form { max-width: 720px; margin: 0 auto; padding: 32px; background: @card-bg; border-radius: @border-radius-lg; box-shadow: @shadow-card; }
+.letter-form { max-width: 720px; margin: 0 auto; padding: 32px; background: @card-bg; --el-color-primary: #984a34; --el-color-success: #49705b; border-radius: @border-radius-lg; box-shadow: @shadow-card; }
 .form-steps { margin-bottom: 32px; }
 .step-content { min-height: 300px; }
 .step-title { font-size: 20px; font-weight: 500; color: @primary-color; text-align: center; margin-bottom: 24px; }
@@ -202,19 +218,43 @@ export default {
 .recipient-card .recipient-label { font-size: 16px; color: @text-color; }
 .recipient-card:hover { border-color: @secondary-color; transform: translateY(-4px); box-shadow: @shadow-hover; }
 .recipient-card.active { border-color: @accent-color; background: rgba(232, 141, 94, 0.08); }
-.recipient-card.active .recipient-label { color: @accent-color; font-weight: 600; }
+.recipient-card.active .recipient-label { color: #984a34; font-weight: 600; }
 .type-tags { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; max-width: 500px; margin: 0 auto; }
 .mood-tags { display: flex; flex-wrap: wrap; gap: 10px; }
 .custom-tag { display: inline-block; padding: 8px 18px; border-radius: 20px; font-size: 14px; cursor: pointer; border: 1px solid @border-color; color: @text-color; transition: all 0.25s; user-select: none; }
 .custom-tag:hover { border-color: @accent-color; color: @accent-color; }
-.custom-tag.checked { background: @accent-color; color: #fff; border-color: @accent-color; }
 .write-form { max-width: 560px; margin: 0 auto; }
-.confirm-card { max-width: 560px; margin: 0 auto; padding: 24px; background: @bg-color; border-radius: @border-radius-md; }
-.confirm-card p { font-size: 14px; color: @text-color; line-height: 2.2; margin: 0; }
-.confirm-card strong { color: @primary-color; }
+.confirm-card {
+  padding: clamp(16px, 4vw, 32px);
+  color: #412e25;
+  background: #fffaf0;
+  border: 1px solid #e5d3be;
+  border-radius: 5px;
+  font: 17px/2 'Songti SC', SimSun, serif;
+}
+.paper-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.postmark { border: 3px double currentColor; border-radius: 50%; color: #984a34; padding: 4px 14px; transform: rotate(-6deg); font: 13px/2 Georgia, serif; }
+.paper-body { white-space: pre-wrap; background: repeating-linear-gradient(transparent 0 calc(2em - 1px), #ebdecb calc(2em - 1px) 2em); }
+.confirm-card footer { font: 13px/1.7 @font-family-cn; margin-top: 20px; color: #775b4d; }
+.dispatch { margin-top: 18px; text-align: center; font-size: 14px; }
+.publishing { font-weight: bold; color: #963c28; }
 .form-actions { display: flex; justify-content: center; gap: 16px; margin-top: 32px; padding-top: 24px; border-top: 1px solid @border-color; }
 .recipient-card, .custom-tag { font-family: inherit; }
-.custom-tag { min-height: 40px; }
+.custom-tag { min-height: 40px; background: transparent; }
+.custom-tag.checked, .form-actions .el-button--primary { background: #984a34; border-color: #984a34; color: white; }
+.dark-mode .letter-form {
+  --el-color-primary: #ecab89;
+  --el-color-success: #a6cfb2;
+  background: @dark-card-bg;
+  .recipient-card, .custom-tag { background: @dark-card-bg-elevated; border-color: @dark-border-color-light; }
+  .recipient-label, .step-title, .custom-tag, .delivery-hint { color: @dark-text-color; }
+  .recipient-card.active, .custom-tag.checked { border-color: @accent-light; background: #52352b; }
+  .recipient-card.active .recipient-label, .publishing { color: @accent-light; }
+  .form-actions { border-color: @dark-border-color-light; }
+  .confirm-card { background: #272a31; border-color: #514944; color: #f3e9db; }
+  .postmark, .confirm-card footer { color: #ecab89; }
+  .paper-body { background: none; }
+}
 .confirm-card { overflow-wrap: anywhere; }
 .form-actions .el-button { margin-left: 0; white-space: normal; min-height: 44px; }
 @media (max-width: @screen-sm) {

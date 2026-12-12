@@ -1,16 +1,17 @@
 <template>
   <div class="letter-reply">
     <article ref="paper" class="reply-paper">
-      <h2>回信</h2>
+      <h2>时空回廊 · 未来来信</h2>
       <p class="reply-text">{{ replyText }}</p>
     </article>
 
     <div class="reply-actions">
       <el-button type="primary" plain icon="el-icon-camera" :loading="savingImage" @click="saveImage">保存图片</el-button>
       <el-button type="primary" plain icon="el-icon-document-copy" @click="handleCopy">复制回信</el-button>
-      <el-button type="primary" plain icon="el-icon-share" @click="$emit('share')">分享到故事墙</el-button>
+      <el-button v-if="!isPublic" type="primary" plain icon="el-icon-share" @click="$emit('share')">分享到故事墙</el-button>
       <el-button type="success" icon="el-icon-edit" @click="$emit('reset')">再写一封</el-button>
     </div>
+    <p class="visibility" role="status">{{ isPublic ? '已公开到故事墙，可在信箱设为私密' : '仅自己可见' }}</p>
     <router-link v-if="letterId" class="inbox-link" :to="{ name: 'Inbox', query: { letter: String(letterId) } }">
       在我的信箱中查看 <AppIcon name="el-icon-right" />
     </router-link>
@@ -23,6 +24,7 @@ import { copyToClipboard } from '@/utils/helpers'
 export default {
   name: 'LetterReply',
   props: {
+    isPublic: Boolean,
     replyText: { type: String, default: '' },
     letterId: { type: Number, default: null }
   },
@@ -77,15 +79,18 @@ export default {
   animation: reveal-letter 420ms ease-out both;
 }
 
-.reply-paper h2 {
+.letter-reply .reply-paper h2 {
   color: #754936;
-  font-size: 21px;
+  letter-spacing: 0.12em;
+  font-size: 14px;
   margin-bottom: 18px;
   padding-bottom: 10px;
   border-bottom: 1px solid #e5d3be;
 }
 
+.visibility { text-align: center; margin-top: 14px; font-size: 14px; }
 .reply-text {
+  font-family: 'Songti SC', SimSun, serif;
   font-size: clamp(16px, 2vw, 19px);
   line-height: 1.95;
   overflow-wrap: anywhere;

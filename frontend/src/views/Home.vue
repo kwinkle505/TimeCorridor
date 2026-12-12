@@ -11,7 +11,7 @@
               写一封信
             </router-link>
             <router-link :to="isLoggedIn ? '/inbox' : '/stories'" class="home-button home-button--plain">
-              {{ isLoggedIn ? '打开我的信箱' : '浏览故事墙' }}
+              {{ !isLoggedIn ? '浏览故事墙' : unreadDeliveries ? '信箱 · ' + unreadDeliveries + ' 封待查看' : '打开我的信箱' }}
               <AppIcon name="el-icon-right" />
             </router-link>
           </div>
@@ -23,12 +23,12 @@
         </figure>
       </section>
 
-      <section class="home-section" aria-labelledby="features-title">
+      <section class="home-section" v-for="group in groups" :key="group.title" :aria-label="group.title">
         <div class="section-heading">
-          <h2 id="features-title">记录此刻</h2>
+          <h2>{{ group.title }}</h2>
         </div>
         <div class="feature-grid">
-          <router-link v-for="feature in features" :key="feature.path" :to="feature.path" class="feature-link">
+          <router-link v-for="feature in group.items" :key="feature.path" :to="feature.path" class="feature-link">
             <span class="feature-icon" :class="feature.tone"><AppIcon :name="feature.icon" /></span>
             <span class="feature-copy">
               <strong>{{ feature.title }}</strong>
@@ -79,21 +79,40 @@ import { mapGetters, mapState } from 'vuex'
 import { letterApi, statsApi } from '@/api'
 import { formatDate } from '@/utils/helpers'
 
-const features = [
-  { title: '情绪树洞', description: '说出心情，收到一句回应', icon: 'el-icon-chat-dot-round', path: '/treehole', tone: 'tone-sage' },
-  { title: '时光胶囊', description: '为一段记忆约定开启日期', icon: 'el-icon-box', path: '/capsule', tone: 'tone-clay' },
-  { title: '今日句签', description: '收藏今天打动你的一句话', icon: 'el-icon-collection-tag', path: '/quote', tone: 'tone-gold' },
-  { title: '每日挑战', description: '做一件小事，记下一次打卡', icon: 'el-icon-date', path: '/challenge', tone: 'tone-blue' },
-  { title: '留言墙', description: '给陌生人留下一句话', icon: 'el-icon-postcard', path: '/wall', tone: 'tone-clay' },
-  { title: '胶囊陈列馆', description: '看看他人公开的时光胶囊', icon: 'el-icon-reading', path: '/gallery', tone: 'tone-sage' }
+const groups = [
+  {
+    title: '记录此刻',
+    items: [
+      { title: '情绪日记', description: '记下今天，翻看往日心情', icon: 'el-icon-notebook-2', path: '/journal', tone: 'tone-gold' },
+      { title: '情绪树洞', description: '说出心情，收到一句回应', icon: 'el-icon-chat-dot-round', path: '/treehole', tone: 'tone-sage' },
+      { title: '时光胶囊', description: '为一段记忆约定开启日期', icon: 'el-icon-box', path: '/capsule', tone: 'tone-clay' }
+    ]
+  },
+  {
+    title: '日积月累',
+    items: [
+      { title: '每日挑战', description: '做一件小事，记下一次打卡', icon: 'el-icon-date', path: '/challenge', tone: 'tone-blue' },
+      { title: '星光收集册', description: '看看点亮的徽章和下一步', icon: 'el-icon-star-off', path: '/badges', tone: 'tone-gold' },
+      { title: '年度回顾', description: '回看这一年的信与日记', icon: 'el-icon-reading', path: '/review', tone: 'tone-clay' }
+    ]
+  },
+  {
+    title: '随处逛逛',
+    items: [
+      { title: '今日句签', description: '收藏今天打动你的一句话', icon: 'el-icon-collection-tag', path: '/quote', tone: 'tone-gold' },
+      { title: '留言墙', description: '给陌生人留下一句话', icon: 'el-icon-postcard', path: '/wall', tone: 'tone-clay' },
+      { title: '胶囊陈列馆', description: '看看他人公开的时光胶囊', icon: 'el-icon-reading', path: '/gallery', tone: 'tone-sage' }
+    ]
+  }
 ]
 
 export default {
   name: 'HomePage',
   data() {
-    return { features, siteStats: null, recentLetters: [], storiesLoading: true, storiesError: false }
+    return { groups, siteStats: null, recentLetters: [], storiesLoading: true, storiesError: false }
   },
   computed: {
+    ...mapState('letter', ['unreadDeliveries']),
     ...mapState('settings', ['darkMode']),
     ...mapGetters('auth', ['isLoggedIn']),
     statsList() {
@@ -220,7 +239,7 @@ export default {
 }
 
 .home-section {
-  padding: 34px 0 40px;
+  padding: 24px 0 28px;
   border-top: 1px solid var(--line);
 }
 
@@ -307,7 +326,8 @@ export default {
 }
 
 @media (max-width: @screen-md) {
-  .feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .feature-link { gap: 8px; padding: 12px; }
+  .feature-arrow { display: none; }
 }
 
 @media (max-width: @screen-sm) {
@@ -318,7 +338,7 @@ export default {
   .hero-actions { margin-top: 20px; }
   .hero-photo { aspect-ratio: 16 / 10; border-bottom-right-radius: 35px; }
   .home-section { padding: 25px 0 27px; }
-  .recent-grid { grid-template-columns: 1fr; }
+  .feature-grid, .recent-grid { grid-template-columns: 1fr; }
   .recent-letter p { min-height: 0; }
 }
 

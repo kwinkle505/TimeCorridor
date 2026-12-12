@@ -1,7 +1,7 @@
 <template>
   <div class="write-page container">
-    <h1 class="page-title">✉️ 写一封信</h1>
-    <p class="page-subtitle">把此刻的心情寄给十年后</p>
+    <h1 class="page-title">{{ replyText ? '来自十年后的回信' : savedLetter ? '投递回执' : '写一封信' }}</h1>
+    <p class="page-subtitle">{{ replyText ? '原信和回信都已存入你的信箱' : savedLetter ? '到约定的那天，再回来读它' : '现在读一封 AI 回信，或留到未来再拆开' }}</p>
 
     <div v-if="!currentUser" class="auth-tip">
       <AppIcon name="el-icon-lock" style="font-size:48px;color:#D4926A" />
@@ -27,6 +27,7 @@
       <LetterReply
         v-if="savedLetter && replyText"
         :replyText="replyText"
+        :is-public="savedLetter.isPublic"
         :letter-id="savedLetter && savedLetter.id"
         @share="handleShare"
         @reset="handleReset"
@@ -116,6 +117,7 @@ export default {
     async handleSubmit(formData) {
       if (this.showLoading) return
       this.showLoading = true
+      window.scrollTo(0, 0)
       this.loadingText = formData.deliverOn ? '正在封存信件…' : '正在生成回信…'
       try {
         const { content, recipient, moods, types } = formData
@@ -163,6 +165,7 @@ export default {
       this.savedLetter = null
       if (this.$refs.letterForm && this.$refs.letterForm.resetForm) {
         this.$refs.letterForm.resetForm()
+        window.scrollTo(0, 0)
       }
     },
   }
@@ -170,7 +173,10 @@ export default {
 </script>
 
 <style lang="less" scoped>
-.write-page { padding-block: 48px 80px; }
+.write-page { padding-block: 32px 80px; }
+.page-title { font-family: 'Songti SC', SimSun, serif; color: #57372a; }
+.dark-mode .page-title { color: @dark-text-color; }
+.page-subtitle { margin-bottom: 24px; }
 .loading-section { max-width: 500px; margin: 32px auto; }
 .loading-box { text-align: center; padding: 40px 20px; }
 .loading-box > i { font-size: 23px; color: @accent-color; }
