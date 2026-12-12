@@ -1,7 +1,7 @@
 <template>
   <div class="letter-form" :class="{ focused }" @keydown.esc="setFocus(false)">
     <div v-if="hasDraft || draftFailed" class="draft-status">
-      <span role="status">{{ draftFailed ? '暂存失败，离开前请先复制正文' : restored ? '已恢复本页草稿，公开和回忆选项已重置' : '已暂存于当前标签页，关闭前请寄出' }}</span>
+      <span role="status">{{ draftFailed ? '暂存失败，离开前请先复制正文' : restored ? '已恢复本页草稿，公开、回忆和表达习惯已重置' : '已暂存于当前标签页，关闭前请寄出' }}</span>
       <el-button link @click="discardDraft">丢弃草稿</el-button>
     </div>
     <el-steps :active="currentStep" finish-status="success" class="form-steps" align-center>
@@ -91,6 +91,22 @@
           <el-form-item v-else>
             <el-switch v-model="form.isPublic" active-text="公开原信和回信" inactive-text="仅自己可见" />
           </el-form-item>
+          <section v-if="canUseStyle" class="memory">
+            <button type="button" class="pick-toggle" :aria-expanded="styleOpen" @click="toggleStyle">
+              像我说话 · {{ chosenStyle.length ? '已选 ' + chosenStyle.length + ' 项' : styleOpen ? '收起' : '看看我的表达习惯' }}
+            </button>
+            <p class="delivery-hint">点击后在本地分析最近 20 封写给自己的即时信。只把本次选中的习惯发给 AI，不附旧信原文。</p>
+            <p v-if="styleBusy" role="status">正在读旧信…</p>
+            <template v-if="styleOpen && styleReport">
+              <p class="delivery-hint">{{ styleReport.estimated ? '从 ' + styleReport.count + ' 封信中找到这些特点' : '还看不出明显习惯，可以自己挑' }} · 最多选三项</p>
+              <div class="mood-tags">
+                <button v-for="item in styleReport.options" :key="item.key" type="button" class="custom-tag"
+                  :aria-pressed="styleKeys.includes(item.key)" :class="{ checked: styleKeys.includes(item.key) }"
+                  :disabled="styleKeys.length >= 3 && !styleKeys.includes(item.key)" @click="selectStyle(item.key)">{{ item.label }}</button>
+              </div>
+              <el-button v-if="styleKeys.length" link @click="styleKeys = []">清空选择</el-button>
+            </template>
+          </section>
           <section v-if="form.deliveryMode === 'immediate' && !form.isPublic" class="memory">
             <button type="button" class="pick-toggle" :aria-expanded="noteOpen" @click="toggleNote">
               私人便笺 · {{ attachNote ? '本次附上' : noteOpen ? '收起' : '让回信更懂我' }}
@@ -135,6 +151,7 @@
         <p class="paper-body">{{ form.content }}</p>
         <footer>{{ [...typeLabels, ...form.moods].join(' · ') }}</footer>
       </article>
+      <aside v-if="chosenStyle.length" class="memory">本次参考的表达习惯<p class="excerpt">{{ chosenStyle.map(item => item.label).join(' · ') }}</p></aside>
       <aside v-if="includedNote" class="memory">本次发送给 AI 的私人便笺<p class="excerpt">{{ includedNote }}</p></aside>
       <aside v-if="memory" class="memory">仅本次发送给 AI 的旧记录<p class="excerpt">{{ memory }}</p></aside>
       <p v-if="form.deliveryMode === 'scheduled'" class="dispatch">{{ form.deliverOn }} 送达站内信箱 · 仅自己可见 · 不生成回信</p>
@@ -188,6 +205,7 @@ export default {
       promptIndex: 0,
       prompts: ['今天有一件小事，我怕以后会忘记。', '如果十年后还能听见今天的声音……', '有个问题，我一直想问你。', '刚才经过一个熟悉的地方，忽然想起……'],
       memory: null, picking: false,
+      styleOpen: false, styleBusy: false, styleReport: null, styleKeys: [],
       noteOpen: false, noteLoaded: false, noteBusy: false,
       savedNote: '', note: '', attachNote: false,
       tone: 'natural',
@@ -255,6 +273,13 @@ export default {
     }
   },
   computed: {
+    canUseStyle() {
+      return this.form.recipient === '十年后的自己' && !this.form.isPublic && this.form.deliveryMode === 'immediate'
+    },
+    chosenStyle() {
+      if (!this.canUseStyle || !this.styleReport) return []
+      return this.styleReport.options.filter(item => this.styleKeys.includes(item.key))
+    },
     includedNote() {
       return this.attachNote && !this.form.isPublic && this.form.deliveryMode === 'immediate' ? this.note.trim() : ''
     },
@@ -285,6 +310,33 @@ export default {
         this.$refs.bodyInput?.focus({ preventScroll: true })
         this.$el.querySelector('.stationery')?.scrollIntoView({ block: 'start' })
       })
+    },
+    async toggleStyle() {
+      if (this.styleBusy) return
+      this.styleOpen = !this.styleOpen
+      if (!this.styleOpen || this.styleReport) return
+      const session = this.$store.state.auth.token
+      this.styleBusy = true
+      try {
+        if (!session || session !== tokenStorage.getToken()) throw new Error()
+        const report = await userApi.writingStyle()
+        if (session === tokenStorage.getToken() && this.styleOpen) this.styleReport = report
+      } catch {
+        this.styleOpen = false
+        this.$message.error('暂时无法分析表达习惯，请稍后重试')
+      } finally {
+        this.styleBusy = false
+      }
+    },
+    selectStyle(key) {
+      if (this.styleKeys.includes(key)) {
+        this.styleKeys = this.styleKeys.filter(item => item !== key)
+        return
+      }
+      if (key === 'short' || key === 'flowing') {
+        this.styleKeys = this.styleKeys.filter(item => item !== 'short' && item !== 'flowing')
+      }
+      if (this.styleKeys.length < 3) this.styleKeys.push(key)
     },
     async toggleNote() {
       if (this.noteBusy) return
@@ -328,6 +380,9 @@ export default {
       this.picking = false
     },
     resetContext() {
+      this.styleKeys = []
+      this.styleOpen = false
+      this.styleReport = null
       this.attachNote = this.noteOpen = false
       this.note = this.savedNote
       this.clearMemory()
@@ -383,7 +438,7 @@ export default {
       else this.form.moods.push(m)
     },
     handleSubmit() {
-      this.$emit('submit', { ...this.form }, this.form.isPublic || this.form.deliverOn ? '' : this.memory?.trim(), this.tone, this.includedNote)
+      this.$emit('submit', { ...this.form }, this.form.isPublic || this.form.deliverOn ? '' : this.memory?.trim(), this.tone, this.includedNote, this.chosenStyle.map(item => item.key))
     },
     resetForm() {
       this.tone = 'natural'

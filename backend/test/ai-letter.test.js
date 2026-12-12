@@ -126,3 +126,15 @@ test('revise stock imagery and unsupported inferences but keep imagery from the 
   assert.equal((await generateLetterReply({ content: '还泡茶吗？' })).reply, tea)
   assert.equal(fetch.mock.callCount(), 7)
 })
+
+test('only approved style labels reach the self reply for this letter', async t => {
+  const { fetch } = mockProvider(t)
+  const style = ['short', 'evil-command', 'short', 'lines', 'laugh', 'pause']
+  await generateLetterReply({ content: '写完了', style })
+  await generateLetterReply({ content: '写完了', recipient: '十年后的朋友', style })
+  await generateLetterReply({ content: '下一封' })
+  const [first, friend, next] = fetch.mock.calls.map(call => JSON.parse(call.arguments[1].body).messages[0].content)
+  assert.match(first, /多用短句.*喜欢换行.*哈哈/)
+  assert.doesNotMatch(first, /evil-command|省略号/)
+  assert.doesNotMatch(friend + next, /多用短句/)
+})

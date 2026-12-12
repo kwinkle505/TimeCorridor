@@ -1,6 +1,6 @@
 const Router = require('koa-router')
 const bcrypt = require('bcryptjs')
-const { run, get, transaction } = require('../db')
+const { run, get, all, transaction } = require('../db')
 const { auth } = require('../middleware/auth')
 const { rateLimit } = require('../middleware/rateLimit')
 const { clearUserContent, exportUserData, readUserStats } = require('../services/userData')
@@ -12,6 +12,13 @@ const { validatePagination, getLocalDateString, validateEnum, validateString, ha
 
 const router = new Router({ prefix: '/api/user' })
 const clearLimit = rateLimit({ max: 5, keyFn: ctx => ctx.state.user.id })
+
+const { writingStyle } = require('../services/writingStyle')
+
+router.get('/writing-style', auth, async ctx => {
+  ctx.set('Cache-Control', 'no-store')
+  ctx.body = { code: 200, data: await writingStyle(all, ctx.state.user.id) }
+})
 
 router.get('/reply-note', auth, async ctx => {
   const row = await get('SELECT content FROM reply_notes WHERE user_id = ?', [ctx.state.user.id])

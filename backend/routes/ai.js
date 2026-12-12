@@ -34,6 +34,7 @@ router.post('/reply', auth, aiLimit, async (ctx) => {
     const validMoods = validateArray(moods).slice(0, 5)
 
     const result = await generateLetterReply({
+      style: ctx.request.body.style,
       tone: typeof ctx.request.body.tone === 'string' ? ctx.request.body.tone : 'natural',
       memory: validateString(ctx.request.body.memory, { max: 400, field: '本次回忆' }),
       content: validContent,

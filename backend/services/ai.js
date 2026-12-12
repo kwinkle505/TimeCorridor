@@ -6,6 +6,8 @@
  * API Key 仅存在于 .env 中
  */
 
+const { selectedStyle } = require('./writingStyle')
+
 // ==================== 配置 ====================
 const PRIMARY_API_URL = 'https://api.deepseek.com/chat/completions'
 const PRIMARY_MODEL = 'deepseek-chat'
@@ -38,10 +40,11 @@ function getSigner(recipient) {
 }
 
 // ==================== 写信 Prompt 构造 ====================
-function buildLetterMessages(content, recipient, moods, types, note, memory, tone) {
+function buildLetterMessages(content, recipient, moods, types, note, memory, tone, style) {
   const recipientName = (recipient || '自己').replace('十年后的', '')
+  const habits = recipientName === '自己' ? selectedStyle(style) : []
   const voices = {
-    自己: '你和写信人是同一个人。用你现在的想法去接十年前的那句话。',
+    自己: '你和写信人是同一个人。用你现在的想法去接十年前的那句话。来信里的家人也是你的家人。提到爸妈就叫“爸”“妈”或“咱爸”“咱妈”，别分成你家和我家。',
     父母: '用家人私下说话的口气，关心孩子信里正在经历的那件事。',
     朋友: '把对方当作聊得来的老朋友，顺着来信开玩笑、叙旧或说一句实话。',
     爱人: '用亲近的口吻回一句只对这个人说得出口的话。'
@@ -79,6 +82,7 @@ function buildLetterMessages(content, recipient, moods, types, note, memory, ton
     '对方问以后还会不会有某种感觉，可以直接答会或说不确定。若还要一件小事，就用同一件小事回答两个问题。从来信挑一个独特的动作、物件或说法，让它在当天的小事里发生一点变化。别用泡茶、咖啡、花草、夕阳等通用素材，除非来信提过。小事直接写出来，去掉题头和“就这么点事”。',
     '参考以下分寸，不照搬词句或物件：来信“我考过了！先告诉你！”可以回“等下，我居然排第一个？那我得赶紧高兴，趁他们还不知道。” 来信“他的号码我还没删”可以回“嗯。那就让它在通讯录里多待一会儿吧。”',
     ...(tone === 'direct' ? ['最后检查：有没有真的回答？可以说“换我会先……”并说清理由。别把对方的行为安到自己身上，别用俏皮话绕开问题。'] : []),
+    ...(habits.length ? ['把这封信写成自己平时说话的样子。写信人选了这些表达习惯：' + habits.join('；') + '。从中挑自然的一两处，短句要短到一口气能念完，不为换行凑段落，优先照顾当下的心情和指定的回信语气。难过时不硬加笑声。不要解释或列举习惯。'] : []),
     '只输出回信正文。称呼、落款和日期由页面添加。'
   ].join('\n')
   const context = [
@@ -240,8 +244,8 @@ async function callAI(messages, letter = false) {
  * @param {string[]|string} params.types - 信件类型
  * @returns {Promise<{reply: string, source: string}>} 回信正文与来源（不含称呼落款）
  */
-async function generateLetterReply({ content, recipient, moods, types, note, memory, tone }) {
-  const messages = buildLetterMessages(content, recipient, moods, types, note, memory, tone)
+async function generateLetterReply({ content, recipient, moods, types, note, memory, tone, style }) {
+  const messages = buildLetterMessages(content, recipient, moods, types, note, memory, tone, style)
   const reply = await callAI(messages, true)
   if (reply) return { reply, source: 'ai' }
   return { reply: getFallbackReply('letter'), source: 'template' }
