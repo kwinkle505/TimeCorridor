@@ -4,32 +4,21 @@
       <span role="status">{{ draftFailed ? '暂存失败，离开前请先复制正文' : restored ? '已恢复本页草稿，公开和回忆选项已重置' : '已暂存于当前标签页，关闭前请寄出' }}</span>
       <el-button link @click="discardDraft">丢弃草稿</el-button>
     </div>
-    <el-steps :active="currentStep" finish-status="success" class="form-steps" align-center>
-      <el-step title="收件人" />
-      <el-step title="写信" />
-      <el-step v-if="needsReview" title="确认" />
-    </el-steps>
 
-    <!-- 步骤1：选择收信对象 -->
-    <div v-show="currentStep === 0" class="step-content">
-      <h3 class="step-title" tabindex="-1">你想给谁写信？</h3>
-      <div class="recipient-cards">
-        <button v-for="item in recipients" :key="item.value" type="button"
-          class="recipient-card" :class="{ active: form.recipient === item.value }"
-          :aria-pressed="String(form.recipient === item.value)"
-          @click="chooseRecipient(item)">
-          <span aria-hidden="true" class="recipient-icon">{{ item.icon }}</span>
-          <span class="recipient-label">{{ item.label }}</span>
-        </button>
-      </div>
-    </div>
+    <div v-show="!reviewing" class="step-content">
 
-    <div v-show="currentStep === 1" class="step-content">
-      <h3 class="step-title" tabindex="-1">写给{{ form.recipient }}</h3>
       <el-form label-position="top" class="write-form" @submit.prevent>
         <section class="stationery" aria-label="信纸">
-          <header class="desk-tools">
+          <div class="address-line">
+            <label>写给
+              <select :value="form.recipient" aria-label="收信人" @change="chooseRecipient($event.target.value)">
+                <option v-for="item in recipients" :key="item.value" :value="item.value">{{ item.value }}</option>
+              </select>
+            </label>
             <time>{{ form.writeDate }}</time>
+          </div>
+          <header class="desk-tools">
+
             <button type="button" class="pick-toggle" :aria-pressed="focused" @click="setFocus(!focused)">
               {{ focused ? '退出专注' : '专注写作' }}
             </button>
@@ -39,9 +28,9 @@
           </el-form-item>
           <el-form-item class="manuscript" label="正文">
             <el-input ref="bodyInput" v-model="form.content" type="textarea" :rows="focused ? 13 : 7"
-              :placeholder="prompts[promptIndex]" maxlength="500" show-word-limit />
+              :placeholder="prompts[promptIndex] || '从这里写起…'" maxlength="500" show-word-limit />
           </el-form-item>
-          <button v-if="!form.content" type="button" class="pick-toggle" @click="promptIndex = (promptIndex + 1) % prompts.length">换个开头</button>
+          <button v-if="!form.content" type="button" class="pick-toggle" @click="promptIndex = (promptIndex + 1) % prompts.length">{{ promptIndex < 0 ? '找点灵感' : '换个开头' }}</button>
           <p v-if="focused" class="focus-note">{{ draftFailed ? '暂存失败，请先复制正文' : hasDraft ? '已暂存于当前标签页' : '写下正文后自动暂存' }}</p>
         </section>
         <div v-show="!focused">
@@ -104,7 +93,7 @@
       </el-form>
     </div>
 
-    <div v-show="currentStep === 2" class="step-content">
+    <div v-show="reviewing" class="step-content">
       <h3 class="step-title" tabindex="-1">寄出前，再读一遍</h3>
       <article class="confirm-card">
         <header class="paper-head">
@@ -125,9 +114,9 @@
 
     <!-- 操作按钮 -->
     <div v-show="!focused" class="form-actions">
-      <el-button v-if="currentStep > 0" @click="currentStep--">上一步</el-button>
-      <el-button v-if="currentStep === 0" type="primary" @click="currentStep = 1">开始写信</el-button>
-      <el-button v-else-if="currentStep === 1 && needsReview" type="primary" :disabled="!canSend" @click="currentStep = 2">寄出前确认</el-button>
+      <el-button v-if="reviewing" @click="reviewing = false">返回修改</el-button>
+
+      <el-button v-if="!reviewing && needsReview" type="primary" :disabled="!canSend" @click="reviewing = true">寄出前确认</el-button>
       <el-button v-else type="primary" size="large" :disabled="!canSend" @click="handleSubmit">
         {{ form.deliveryMode === 'scheduled' ? '保存定时信' : form.isPublic ? '公开并寄出' : '寄出这封信' }}
       </el-button>
@@ -161,12 +150,12 @@ function createForm() {
 export default {
   name: 'LetterForm',
   components: { TimelineFeed },
-  emits: ['submit'],
+  emits: ['submit', 'reset'],
   data() {
     return {
-      currentStep: 0,
+      reviewing: false,
       focused: false,
-      promptIndex: 0,
+      promptIndex: -1,
       prompts: ['今天有一件小事，我怕以后会忘记。', '如果十年后还能听见今天的声音……', '有个问题，我一直想问你。', '刚才经过一个熟悉的地方，忽然想起……'],
       memory: null, picking: false,
       noteOpen: false, noteLoaded: false, noteBusy: false,
@@ -175,10 +164,10 @@ export default {
       draftKey: 'tc_letter_draft_' + this.$store.state.auth.user.id,
       form: createForm(),
       recipients: [
-        { value: '十年后的自己', label: '自己', greeting: '亲爱的我', icon: '🙋' },
-        { value: '十年后的父母', label: '父母', greeting: '亲爱的爸爸妈妈', icon: '👨‍👩‍👧' },
-        { value: '十年后的朋友', label: '朋友', greeting: '老朋友', icon: '👫' },
-        { value: '十年后的爱人', label: '爱人', greeting: '亲爱的', icon: '💑' }
+        { value: '十年后的自己', greeting: '亲爱的我' },
+        { value: '十年后的父母', greeting: '亲爱的爸爸妈妈' },
+        { value: '十年后的朋友', greeting: '老朋友' },
+        { value: '十年后的爱人', greeting: '亲爱的' }
       ],
       moodOptions: ['迷茫', '期待', '遗憾', '感恩', '焦虑', '幸福', '思念', '勇敢']
     }
@@ -189,7 +178,7 @@ export default {
       if (draft?.content && typeof draft.content === 'string' && Array.isArray(draft.types) && Array.isArray(draft.moods)) {
         this.form = { ...createForm(), ...draft, types: [], isPublic: false, writeDate: getTodayDate() }
         if (draft.deliverOn && draft.deliverOn <= formatDate(new Date(), 'YYYY-MM-DD')) this.form.deliverOn = null
-        this.currentStep = 1
+
         this.$refs.extras.open = draft.deliveryMode === 'scheduled'
         this.hasDraft = this.restored = true
       }
@@ -218,9 +207,9 @@ export default {
         }
       }
     },
-    currentStep() {
+    reviewing(value) {
       this.$nextTick(() => {
-        const title = this.$el.querySelectorAll('.step-title')[this.currentStep]
+        const title = value ? this.$el.querySelector('.step-title') : this.$refs.bodyInput
         title?.focus({ preventScroll: true })
         window.scrollTo(0, 0)
       })
@@ -324,7 +313,9 @@ export default {
         this.resetForm()
       } catch { /* 保留草稿 */ }
     },
-    chooseRecipient(item) {
+    chooseRecipient(value) {
+      const item = this.recipients.find(r => r.value === value)
+      if (!item) return
       if (this.form.recipient !== item.value) this.resetContext()
       const previous = this.recipients.find(r => r.value === this.form.recipient)
       if (this.form.salutation === previous?.greeting) this.form.salutation = item.greeting
@@ -349,10 +340,12 @@ export default {
       this.$emit('submit', { ...this.form }, this.form.isPublic || this.form.deliverOn ? '' : this.memory?.trim(), this.includedNote)
     },
     resetForm() {
+      this.$emit('reset')
       this.$refs.extras.open = false
       this.focused = false
       this.clearDraft()
-      this.currentStep = 0
+      this.reviewing = false
+      this.promptIndex = -1
       this.form = createForm()
     }
   }
@@ -361,7 +354,7 @@ export default {
 
 <style lang="less" scoped>
 .letter-form { max-width: 720px; margin: 0 auto; padding: 32px; background: @card-bg; --el-color-primary: #984a34; --el-color-success: #49705b; border-radius: @border-radius-lg; box-shadow: @shadow-card; }
-.form-steps { margin-bottom: 32px; }
+
 .memory, .draft-status { font-size: 14px; background: var(--paper); border: 1px solid var(--el-border-color); border-radius: 12px; padding: 12px; margin: 14px 0; }
 .draft-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 0; }
 .pick-toggle { background: transparent; border: none; font: inherit; color: var(--seal); cursor: pointer; min-height: 36px; }
@@ -369,13 +362,12 @@ export default {
 .memory .delivery-hint { margin-bottom: 10px; }
 .step-content { min-height: 300px; }
 .step-title { font-size: 20px; font-weight: 500; color: @primary-color; text-align: center; margin-bottom: 24px; }
-.recipient-cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; max-width: 400px; margin: 0 auto; }
-.recipient-card { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 16px; border: 2px solid @border-color; border-radius: @border-radius-md; cursor: pointer; transition: all 0.3s; background: @bg-color; user-select: none; }
-.recipient-card .recipient-icon { font-size: 36px; }
-.recipient-card .recipient-label { font-size: 16px; color: @text-color; }
-.recipient-card:hover { border-color: @secondary-color; transform: translateY(-4px); box-shadow: @shadow-hover; }
-.recipient-card.active { border-color: @accent-color; background: rgba(232, 141, 94, 0.08); }
-.recipient-card.active .recipient-label { color: #984a34; font-weight: 600; }
+.address-line { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--rule); padding-bottom: 8px; }
+.address-line label { font: 18px/1.6 'Songti SC', SimSun, serif; }
+.address-line select { cursor: pointer; color: inherit; font: inherit; border: 0; background: transparent; min-height: 38px; }
+.dark-mode .address-line select { color-scheme: dark; }
+.address-line time { font-size: 13px; color: var(--seal); }
+
 .extras { margin-top: 12px; }
 .extras summary { color: var(--seal); cursor: pointer; font-size: 14px; padding: 8px 0; }
 .extras[open] summary { margin-bottom: 12px; }
@@ -414,7 +406,7 @@ export default {
 .stationery .salutation, .stationery .manuscript { margin-bottom: 6px; }
 .focus-note { color: var(--seal); font-size: 13px; }
 .letter-form.focused { max-width: 820px; box-shadow: none; padding: 0; background: transparent; }
-.focused .form-steps, .focused .draft-status, .focused .step-title { display: none; }
+.focused .draft-status, .focused .step-title { display: none; }
 .focused .write-form { max-width: none; }
 .focused .stationery { padding: clamp(14px, 4vw, 38px); box-shadow: @shadow-card; }
 .focused :deep(.el-textarea__inner) { height: clamp(250px, 55dvh, 700px); }
@@ -433,17 +425,17 @@ export default {
 .dispatch { margin-top: 18px; text-align: center; font-size: 14px; }
 .publishing { font-weight: bold; color: #963c28; }
 .form-actions { display: flex; justify-content: center; gap: 16px; margin-top: 32px; padding-top: 24px; border-top: 1px solid @border-color; }
-.recipient-card, .custom-tag { font-family: inherit; }
+.custom-tag { font-family: inherit; }
 .custom-tag { min-height: 40px; background: transparent; }
 .custom-tag.checked, .form-actions .el-button--primary:not(.is-disabled) { background: #984a34; border-color: #984a34; color: white; }
 .dark-mode .letter-form {
   --el-color-primary: #ecab89;
   --el-color-success: #a6cfb2;
   background: @dark-card-bg;
-  .recipient-card, .custom-tag { background: @dark-card-bg-elevated; border-color: @dark-border-color-light; }
-  .recipient-label, .step-title, .custom-tag, .delivery-hint { color: @dark-text-color; }
-  .recipient-card.active, .custom-tag.checked { border-color: @accent-light; background: #52352b; }
-  .recipient-card.active .recipient-label, .publishing { color: @accent-light; }
+  .custom-tag { background: @dark-card-bg-elevated; border-color: @dark-border-color-light; }
+  .step-title, .custom-tag, .delivery-hint { color: @dark-text-color; }
+  .custom-tag.checked { border-color: @accent-light; background: #52352b; }
+  .publishing { color: @accent-light; }
   .form-actions { border-color: @dark-border-color-light; }
   .confirm-card { background: #272a31; border-color: #514944; color: #f3e9db; }
   .postmark, .confirm-card footer { color: #ecab89; }
@@ -454,9 +446,7 @@ export default {
 @media (max-width: @screen-sm) {
   .letter-form { padding: 16px; }
   .step-content { min-height: 0; }
-  .form-steps { margin-bottom: 22px; }
-  .form-steps :deep(.el-step__title) { font-size: 12px; line-height: 1.4; padding: 5px 2px; }
-  .recipient-card { padding: 18px 8px; }
+
   .form-actions { margin-top: 20px; padding-top: 16px; gap: 8px; }
   .form-actions .el-button { flex: 1 1 auto; padding-inline: 10px; }
   .write-form :deep(.el-date-editor) { width: 100%; max-width: 320px; }

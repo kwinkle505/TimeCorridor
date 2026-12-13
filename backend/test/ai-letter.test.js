@@ -29,6 +29,7 @@ test('letter requests send the writing guidance and the original letter separate
   assert.deepEqual(request.messages.map(message => message.role), ['system', 'user'])
   const [system, user] = request.messages
   assert.match(system.content, /你和写信人是同一个人/)
+  assert.match(system.content, /起笔随你/)
   assert.match(system.content, /有个认真在问的问题，就早点答/)
   assert.match(system.content, /只写一个场景/)
   assert.match(system.content, /省掉开场评语、逐条复述和励志金句/)
@@ -74,7 +75,7 @@ test('legacy tone, style and intent fields never direct a reply', async t => {
   assert.match(current[0].content, /自己决定语气、篇幅和段落/)
 })
 
-test('an offline letter is explicitly marked as a template', async t => {
+test('offline letters return no reply while treehole keeps its labeled fallback', async t => {
   mockProvider(t)
   const backup = process.env.SILICONFLOW_API_KEY
   t.after(() => {
@@ -84,8 +85,8 @@ test('an offline letter is explicitly marked as a template', async t => {
   delete process.env.DEEPSEEK_API_KEY
   delete process.env.SILICONFLOW_API_KEY
   const result = await generateLetterReply({ content: '今天有点累。' })
-  assert.equal(result.source, 'template')
-  assert.ok(result.reply)
+  assert.equal(result, null)
+  assert.equal((await generateTreeholeReply({ content: '今天有点累。' })).source, 'template')
 })
 
 test('an attached note is private to this request and a flagged draft gets one revision', async t => {
@@ -123,4 +124,39 @@ test('revise stock imagery and unsupported inferences but keep imagery from the 
   fetch.mock.mockImplementationOnce(async () => Response.json({ choices: [{ message: { content: tea } }] }))
   assert.equal((await generateLetterReply({ content: '还泡茶吗？' })).reply, tea)
   assert.equal(fetch.mock.callCount(), 7)
+})
+
+test('incomplete replies use the backup and never become a saved-looking template', async t => {
+  const { fetch, reply } = mockProvider(t)
+  const backup = process.env.SILICONFLOW_API_KEY
+  process.env.SILICONFLOW_API_KEY = 'backup-test'
+  t.after(() => {
+    if (backup === undefined) delete process.env.SILICONFLOW_API_KEY
+    else process.env.SILICONFLOW_API_KEY = backup
+  })
+  const truncated = async () => Response.json({ choices: [{ finish_reason: 'length', message: { content: '只写了半句' } }] })
+  fetch.mock.mockImplementationOnce(truncated)
+  assert.deepEqual(await generateLetterReply({ content: '到了吗' }), { reply, source: 'ai' })
+  assert.equal(fetch.mock.callCount(), 2)
+  fetch.mock.mockImplementation(truncated)
+  assert.equal(await generateLetterReply({ content: '另一封' }), null)
+  assert.equal(fetch.mock.callCount(), 4)
+})
+
+test('a simple update does not invite invented parallels or follow-up questions', async t => {
+  const { fetch, reply } = mockProvider(t)
+  for (const draft of ['我后来没换盆。', '我前几天也坐过站。', '那两站你在想什么？', '风大不大。', '我也把椅子转了个方向。']) {
+    fetch.mock.mockImplementationOnce(async () => Response.json({ choices: [{ message: { content: draft } }] }))
+    assert.equal((await generateLetterReply({ content: '就是想跟你说一声。' })).reply, reply)
+  }
+  assert.equal(fetch.mock.callCount(), 10)
+})
+
+test('family cues are scoped to letters about parents', async t => {
+  const { fetch } = mockProvider(t)
+  await generateLetterReply({ content: '薄荷冒了两片叶子。' })
+  await generateLetterReply({ content: '爸吃完了我烤的面包。' })
+  const [plant, family] = fetch.mock.calls.map(call => JSON.parse(call.arguments[1].body).messages[0].content)
+  assert.doesNotMatch(plant, /爸|妈|父母/)
+  assert.match(family, /沿用来信的称呼/)
 })

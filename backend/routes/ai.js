@@ -39,6 +39,12 @@ router.post('/reply', auth, aiLimit, async (ctx) => {
       note: validateString(note, { max: 300, field: '私人便笺' })
     })
 
+    if (!result) {
+      ctx.status = 503
+      ctx.body = { code: 503, message: '暂时没能收到回信，请稍后再试' }
+      return
+    }
+
     ctx.body = {
       code: 200,
       message: '生成成功',

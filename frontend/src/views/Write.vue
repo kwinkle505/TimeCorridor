@@ -1,7 +1,7 @@
 <template>
   <div class="write-page container">
     <h1 class="page-title">{{ replyText ? '来自十年后的回信' : savedLetter ? '投递回执' : '写一封信' }}</h1>
-    <p class="page-subtitle">{{ replyText ? (source === 'ai' ? 'AI 生成 · 原信和回信已存入信箱' : '本次使用备用模板 · 原信和回信已存入信箱') : savedLetter ? '到约定的那天，再回来读它' : '有些话，写下来就好。' }}</p>
+    <p class="page-subtitle">{{ replyText ? 'AI 回信 · 原信和回信已存入信箱' : savedLetter ? '到约定的那天，再回来读它' : '有些话，写下来就好。' }}</p>
 
     <div v-if="!currentUser" class="auth-tip">
       <AppIcon name="el-icon-lock" style="font-size:48px;color:#D4926A" />
@@ -11,10 +11,15 @@
     </div>
 
     <template v-else>
+      <div v-if="replyError && !showLoading" class="reply-error" role="alert">
+        <strong>{{ replyError }}</strong>
+        <p>信还在这里，尚未寄出。稍后可以重新寄出。</p>
+      </div>
       <LetterForm
         v-show="!showLoading && !savedLetter"
         ref="letterForm"
         @submit="handleSubmit"
+        @reset="replyError = ''"
       />
 
       <div v-if="showLoading" class="loading-section" role="status" aria-live="polite">
@@ -47,38 +52,16 @@
 
 <script>
 import { mapActions, mapGetters } from 'vuex'
-import { generateReply as generateTemplateReply, getGreeting, getSigner, getFutureDate } from '@/utils/replyTemplates'
+import { getSigner, getFutureDate } from '@/utils/letterSignature'
 import { letterApi, aiApi, tokenStorage } from '@/api'
 import LetterForm from '@/components/letter/LetterForm.vue'
 import LetterReply from '@/components/letter/LetterReply.vue'
 
 async function generateAIReply(content, recipient, memory, note) {
-  const greeting = getGreeting(recipient)
   const signer = getSigner(recipient)
-  let body = ''
-  let source = 'template'
-  try {
-    const res = await aiApi.generateReply({ content, recipient, ...(note ? { note } : {}), ...(memory ? { memory } : {}) })
-    if (res && res.reply) {
-      body = res.reply
-      source = res.source === 'template' ? 'template' : 'ai'
-    }
-  } catch (err) {
-    console.error('[AI] 后端 API 调用失败，将降级到模板引擎:', err.message)
-  }
-  const fallback = () => ({ reply: generateTemplateReply(content, recipient), source: 'template' })
-  if (!body) return fallback()
-  const lines = body.split(/\r?\n/)
-  const shortGreeting = /^(?:展信安|你好|hi|hello|嘿|喂)[，,。！？!?:：]?$/i
-  const addressedGreeting = /^(?:嘿[，,]\s*)?(?:十年前的我|亲爱的[^，,。！？?!:：]{0,16}|宝贝|老朋友|兄弟|姐妹)[：:]$/
-  while (lines.length > 0) {
-    const first = lines[0].trim()
-    if (first === '' || first === greeting || shortGreeting.test(first) || addressedGreeting.test(first)) {
-      lines.shift()
-    } else {
-      break
-    }
-  }
+  const res = await aiApi.generateReply({ content, recipient, ...(note ? { note } : {}), ...(memory ? { memory } : {}) })
+  if (res?.source !== 'ai' || typeof res.reply !== 'string') return ''
+  const lines = res.reply.split(/\r?\n/)
   while (lines.length > 0) {
     const last = lines[lines.length - 1].trim()
     const signature = last.replace(/^[—–-]+\s*/, '')
@@ -89,8 +72,8 @@ async function generateAIReply(content, recipient, memory, note) {
     }
   }
   const cleanBody = lines.join('\n').trim()
-  if (!cleanBody) return fallback()
-  return { source, reply: greeting + '\n\n' + cleanBody + '\n\n—— ' + signer + '，于' + getFutureDate() }
+  if (!cleanBody || /^(?:嘿，十年前的我|亲爱的孩子|老朋友|亲爱的你)[：:]$/.test(cleanBody)) return ''
+  return cleanBody + '\n\n—— ' + signer + '，于' + getFutureDate()
 }
 
 export default {
@@ -102,7 +85,7 @@ export default {
       loadingText: '',
       replyText: '',
       savedLetter: null,
-      source: '',
+      replyError: '',
       sharing: false
     }
   },
@@ -127,22 +110,37 @@ export default {
         this.$message.error('登录账号已变化，请刷新后再寄信')
         return
       }
+      this.replyError = ''
       this.showLoading = true
       window.scrollTo(0, 0)
       this.loadingText = formData.deliverOn ? '正在封存信件…' : '正在等回信…'
+      let waitingForReply = !formData.deliverOn
+      const slow = waitingForReply && setTimeout(() => {
+        this.loadingText = '回信还在路上，信纸上的字都还在。'
+      }, 8000)
       try {
         const { content, recipient } = formData
-        const { reply, source } = formData.deliverOn ? { reply: '', source: '' } : await generateAIReply(content, recipient, memory, note)
+        const reply = waitingForReply ? await generateAIReply(content, recipient, memory, note) : ''
+        if (waitingForReply && !reply) {
+          this.replyError = '这次没能收到完整的回信。'
+          return
+        }
+        waitingForReply = false
+        clearTimeout(slow)
         if (session !== tokenStorage.getToken()) throw new Error('登录账号已变化，信件未保存')
         this.loadingText = '正在保存信件…'
         this.savedLetter = await this.saveLetter({ ...formData, reply })
         if (!this.savedLetter) throw new Error('保存信件失败，请重试')
         this.$refs.letterForm?.clearDraft()
-        this.source = source
         this.replyText = reply
       } catch (err) {
-        this.$message.error(err.message || '保存信件失败，请重试')
+        if (waitingForReply) {
+          this.replyError = err.response?.data?.message || '暂时没能收到回信。'
+        } else {
+          this.$message.error(err.message || '保存信件失败，请重试')
+        }
       } finally {
+        clearTimeout(slow)
         this.showLoading = false
       }
     },
@@ -191,6 +189,8 @@ export default {
 .page-title { font-family: 'Songti SC', SimSun, serif; color: #57372a; }
 .dark-mode .page-title { color: @dark-text-color; }
 .page-subtitle { margin-bottom: 24px; }
+.reply-error { max-width: 720px; margin: 0 auto 16px; padding: 16px 20px; border-left: 3px solid var(--seal); background: var(--paper); border-radius: 6px; }
+.reply-error p { margin: 6px 0 0; font-size: 14px; }
 .loading-section { max-width: 500px; margin: 32px auto; }
 .loading-box { text-align: center; padding: 40px 20px; }
 .loading-box > i { font-size: 23px; color: @accent-color; }
