@@ -1,6 +1,7 @@
 const { createHash } = require('node:crypto')
 const { transaction } = require('../db')
 const { validateString, validateDate, validateArray, toBoolean, getLocalDateString } = require('../utils/validate')
+const { parseReference, memoryOrigin } = require('./memories')
 const { generateLetterReply } = require('./ai')
 const { letterIdentity, formatReply } = require('./letterIdentity')
 
@@ -26,6 +27,10 @@ function normalize(body) {
   const isPublic = toBoolean(body.isPublic)
   const str = (value, field, max, required = false) => validateString(value, { field, max, required }) || ''
   if (deliverOn && isPublic) fail(400, '定时信须先设为私密')
+  if ([body.note, body.memory].some(value => value != null && typeof value !== 'string')) {
+    fail(400, '便笺和回忆摘录必须是文字')
+  }
+  if (body.memoryRef != null && !body.memory?.trim()) fail(400, '回忆摘录不能为空')
   if ((deliverOn || isPublic) && (body.memory || body.note)) fail(400, '只有私密即时信可以附加回忆或便笺')
   return {
     content: str(body.content, '正文', deliverOn ? 10000 : 5000, true),
@@ -33,6 +38,7 @@ function normalize(body) {
     salutation: str(body.salutation, '称呼', 50),
     writeDate: str(body.writeDate, '写信日期', 50),
     moods: validateArray(body.moods).filter(m => typeof m === 'string' && m.length <= 50).slice(0, 8),
+    memoryRef: parseReference(body.memoryRef),
     note: str(body.note, '便笺', 300), memory: str(body.memory, '回忆', 400), isPublic, deliverOn
   }
 }
@@ -51,10 +57,11 @@ async function dispatch(uid, requestId, letter, fingerprint, key) {
     if (row && row.fingerprint !== fingerprint) fail(409, '寄信内容已变化，请检查草稿')
     if (row?.letter_id) return { saved: completed(db, row, uid) }
     if (letter.deliverOn && letter.deliverOn <= getLocalDateString()) fail(400, '请选择未来的投递日期')
-    if (row) return row
+    const origin = memoryOrigin(db.get, uid, getLocalDateString(), letter)
+    if (row) return { ...row, origin }
     db.run("DELETE FROM letter_receipts WHERE user_id=? AND letter_id IS NULL AND created_at < datetime('now','-1 day')", [uid])
     db.run('INSERT INTO letter_receipts(user_id, request_id, fingerprint) VALUES(?,?,?)', [...args, fingerprint])
-    return lookup(db)
+    return { ...lookup(db), origin }
   })
   if (reservation.saved) return reservation.saved
 
@@ -63,7 +70,7 @@ async function dispatch(uid, requestId, letter, fingerprint, key) {
   const cached = pending.get(key)
   let reply = cached?.fingerprint === fingerprint && cached.ticket === reservation.ticket ? cached.reply : ''
   if (!letter.deliverOn && !reply) {
-    const result = await generateLetterReply(letter)
+    const result = await generateLetterReply({ ...letter, memoryOrigin: reservation.origin })
     if (result?.source === 'ai') reply = formatReply(result.reply, signer)
     if (!reply) fail(503, '暂时没能收到完整的回信，请稍后再试')
     if (pending.size >= 500) forget(pending.keys().next().value)

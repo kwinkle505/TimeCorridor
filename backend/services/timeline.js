@@ -1,8 +1,10 @@
 const { all } = require('../db')
 const { journalMoods } = require('./journal')
+const { searchMemories } = require('./memories')
 
 // 只取原文片段。未送达信件与胶囊内容不进入预览或 AI 选择列表。
 async function timeline(userId, today, { size, offset, mode, keyword = '' }) {
+  if (mode === 'memory') return searchMemories(userId, today, { size, offset, keyword })
   const rows = await all(`
     WITH events AS (
       SELECT 'letter' AS kind, id, date(created_at, 'localtime') AS day,
@@ -17,12 +19,11 @@ async function timeline(userId, today, { size, offset, mode, keyword = '' }) {
         FROM capsules WHERE user_id = $userId
     )
     SELECT kind, id, day, label, due,
-      substr(body, max(1, instr(lower(body), lower($keyword)) - 40), 160) AS excerpt
+      substr(body, 1, 160) AS excerpt
     FROM events WHERE day <= $today
-      AND ($mode <> 'memory' OR (length(trim(body)) > 0 AND instr(lower(body), lower($keyword)) > 0))
       AND ($mode <> 'anniversary' OR (day < $today AND substr(day, 6) = substr($today, 6)))
     ORDER BY day DESC, kind, id DESC LIMIT $limit OFFSET $offset
-  `, { $userId: userId, $today: today, $mode: mode, $keyword: keyword, $limit: size + 1, $offset: offset })
+  `, { $userId: userId, $today: today, $mode: mode, $limit: size + 1, $offset: offset })
   const list = rows.slice(0, size).map(row => ({
     ...row,
     label: row.kind === 'journal' ? journalMoods.find(m => m.value === row.label)?.label || '日记' : row.label,

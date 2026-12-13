@@ -13,7 +13,8 @@
     <template v-else>
       <div v-if="replyError && !showLoading" class="reply-error" role="alert">
         <strong>{{ replyError }}</strong>
-        <p>正文还在这里。可以先查看信箱，或保持原文不变再试一次。</p>
+        <p v-if="sendConflict">正文已保留，可以返回修改。</p>
+        <p v-else>正文还在这里。可以先查看信箱，或保持原文不变再试一次。</p>
       </div>
       <LetterForm
         v-show="!showLoading && !savedLetter"
@@ -64,6 +65,7 @@ export default {
       replyText: '',
       savedLetter: null,
       replyError: '',
+      sendConflict: false,
       sharing: false
     }
   },
@@ -100,6 +102,7 @@ export default {
         this.$refs.letterForm?.clearDraft()
         this.replyText = this.savedLetter.reply || ''
       } catch (err) {
+        this.sendConflict = err.response?.status === 409
         this.replyError = err.response?.data?.message || '还没确认信件是否送达。'
       } finally {
         clearTimeout(slow)

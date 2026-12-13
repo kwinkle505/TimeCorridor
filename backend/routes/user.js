@@ -7,6 +7,7 @@ const { clearUserContent, exportUserData, readUserStats } = require('../services
 const { recordVisit, syncBadges } = require('../services/badges')
 const { favorites } = require('../services/community')
 const { timeline } = require('../services/timeline')
+const { suggestMemories } = require('../services/memories')
 const { getAnnualReview } = require('../services/annualReview')
 const { validatePagination, getLocalDateString, validateEnum, validateString, handleValidationError } = require('../utils/validate')
 
@@ -89,6 +90,18 @@ router.post('/memories/search', auth, async ctx => {
   ctx.body = { code: 200, data: await timeline(ctx.state.user.id, getLocalDateString(), {
     mode: 'memory', keyword: keyword.trim(), offset, size
   }) }
+})
+
+// 用户点选查找后才在本站匹配，不调用模型，不记录来信或候选内容。
+const suggestionLimit = rateLimit({ max: 20, keyFn: ctx => ctx.state.user.id })
+router.post('/memories/suggest', auth, suggestionLimit, async ctx => {
+  ctx.set('Cache-Control', 'private, no-store')
+  const { recipient, salutation = '', content = '' } = ctx.request.body || {}
+  if (typeof recipient !== 'string' || !recipient.trim() || recipient.length > 100 ||
+      typeof salutation !== 'string' || salutation.length > 50 ||
+      typeof content !== 'string' || content.length > 5000) ctx.throw(400, '请检查收信人、称呼和正文')
+  const data = await suggestMemories(ctx.state.user.id, getLocalDateString(), { recipient, salutation, content })
+  ctx.body = { code: 200, data }
 })
 
 router.get('/annual-review', auth, async (ctx) => {

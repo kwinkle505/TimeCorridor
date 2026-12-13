@@ -172,3 +172,48 @@ test('custom family recipients speak as the addressee without switching to futur
   assert.doesNotMatch(system.content, /你和写信人是同一个人/)
   assert.match(user.content, /^收信人：外婆/)
 })
+
+test('a reply can naturally reuse a small detail without naming or reciting its source', async t => {
+  const { fetch } = mockProvider(t)
+  const reply = '下回请我坐第一排吧。你肯让我听，我可就当真了。'
+  fetch.mock.mockImplementationOnce(async () => Response.json({ choices: [{ message: { content: reply } }] }))
+  const result = await generateLetterReply({
+    content: '那首曲子，我今天终于弹完了。', recipient: '十年后的朋友', salutation: '阿禾',
+    memory: '想邀请阿禾坐第一排，哪怕只有一首曲子。', memoryOrigin: 'journal'
+  })
+  assert.equal(result.reply, reply)
+  assert.equal(fetch.mock.callCount(), 1)
+})
+
+test('an attachment copied at length, contact details or source disclosure triggers one clean rewrite', async t => {
+  const { fetch, reply } = mockProvider(t)
+  const memory = '码头那间小店的木门上贴着画了三只燕子的剪纸。'
+  const note = '代号 12345678901，也写在 test-person@example.invalid。'
+  for (const draft of [
+    '码头那间小店的木门上，贴着画了三只燕子的剪纸。', '电话是 123 4567 8901，到时再打。',
+    '还可以写给 test-person@example.invalid。', '你在日记里写过，我愿意等你。'
+  ]) {
+    fetch.mock.mockImplementationOnce(async () => Response.json({ choices: [{ message: { content: draft } }] }))
+    assert.equal((await generateLetterReply({ content: '回家了。', recipient: '十年后的朋友', salutation: '阿禾', memory, note })).reply, reply)
+    const clean = JSON.parse(fetch.mock.calls.at(-1).arguments[1].body).messages
+    assert.deepEqual(clean.map(message => message.role), ['system', 'user'])
+    assert.match(clean[1].content, /阿禾[\s\S]*回家了/)
+    assert.doesNotMatch(JSON.stringify(clean), /燕子|123|example\.invalid|日记里写过/)
+  }
+  assert.equal(fetch.mock.callCount(), 8)
+})
+
+test('repeated disclosures cannot return a rejected reply or resend attachments to the backup', async t => {
+  const { fetch } = mockProvider(t)
+  const backup = process.env.SILICONFLOW_API_KEY
+  t.after(() => {
+    if (backup === undefined) delete process.env.SILICONFLOW_API_KEY
+    else process.env.SILICONFLOW_API_KEY = backup
+  })
+  process.env.SILICONFLOW_API_KEY = 'test-only'
+  const memory = '在门口等我的第一排观众是我高中时最好的朋友。'
+  fetch.mock.mockImplementation(async () => Response.json({ choices: [{ message: { content: memory } }] }))
+  assert.equal(await generateLetterReply({ content: '还记得演出吗？', memory }), null)
+  assert.equal(fetch.mock.callCount(), 3)
+  for (const call of fetch.mock.calls.slice(1)) assert.ok(!call.arguments[1].body.includes(memory))
+})

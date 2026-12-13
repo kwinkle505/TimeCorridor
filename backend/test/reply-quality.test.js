@@ -143,3 +143,70 @@ test('an expansion cannot replace a brief reply with invented history or break r
   assert.equal((await generateLetterReply(input)).reply, '我也想你。')
   assert.equal(fetch.mock.callCount(), 4)
 })
+
+test('a diary wish is not a mutual promise or evidence of a past habit', () => {
+  const input = {
+    recipient: '十年后的朋友', salutation: '阿禾',
+    content: '那首曲子今天我弹完了。中间错了一个音，没停。',
+    memory: '哪天弹完了，第一排的座位想留给阿禾。', memoryOrigin: 'journal'
+  }
+  const diary = prepareLetter(input)
+  assert.match(diary.messages[0].content, /写信人的日记/)
+  assert.equal(inspectReply('第一排有我的位置吗？我想听你弹。', diary).usable, true)
+  assert.equal(inspectReply('你以前总在错的地方跟自己较劲。', diary).usable, false)
+  assert.equal(inspectReply('第一排的位子，我记着呢。', diary).usable, false)
+  assert.equal(inspectReply('从前你准要重来一遍。', diary).usable, false)
+  assert.equal(inspectReply('你答应过我，要把第一排留给我。', diary).usable, false)
+  assert.ok(inspectReply('阿禾收到信了。很想去听。', diary).issues.length > 0)
+  const promised = prepareLetter({ ...input, content: '我们说好了，第一排留给你。' })
+  assert.equal(inspectReply('咱俩说好了的，我可要坐第一排。', promised).usable, true)
+})
+
+test('a family update does not introduce rivalry or offer unsolicited decision advice', () => {
+  const update = prepareLetter({ ...mother, content: '我今天一个人游到了泳池对面。' })
+  assert.doesNotMatch(update.messages[0].content, /偏心|倾向与理由/)
+  assert.equal(inspectReply('家里偏着谁，我不打算装看不见。', update).usable, false)
+  const decision = prepareLetter({ ...mother, content: '我该选哪份工作？想听你的意见。' })
+  assert.match(decision.messages[0].content, /倾向与理由/)
+})
+
+test('a rejected draft that mistakes a journal wish for a promise retries with the letter alone', async t => {
+  const final = '真想听你再弹一回，听到最后一个音再使劲给你鼓掌。'
+  const fetch = provider(t, ['你答应过我，要把第一排留给我。', final])
+  const input = { recipient: '十年后的朋友', salutation: '阿禾', content: '整首曲子我弹下来了。',
+    memoryOrigin: 'journal', memory: '第一排想留给阿禾。' }
+  assert.equal((await generateLetterReply(input)).reply, final)
+  const retry = JSON.parse(fetch.mock.calls[1].arguments[1].body).messages
+  assert.equal(retry.length, 2)
+  assert.doesNotMatch(JSON.stringify(retry), /第一排|答应过我/)
+  assert.ok(retry[1].content.includes(input.content))
+})
+
+test('a memory addressed to someone else cannot move an old arrangement to a sibling', async t => {
+  const input = { recipient: '十年后的哥哥', salutation: '哥', memoryOrigin: 'other',
+    memory: '小禾，说好了一起修那台旧收音机，你可别忘了带螺丝刀。',
+    content: '哥，刚刚末班车在路口多等了我两秒，我赶上了。' }
+  const invalid = '赶上就好。我这边也记着一件事：螺丝刀我收好了，等哪天咱们坐下来，把那台旧收音机拆开看看。'
+  const final = '还好等了这两秒。要是我坐在车上，一准也替你喊一声。'
+  const fetch = provider(t, [invalid, final])
+  assert.equal((await generateLetterReply(input)).reply, final)
+  const retry = JSON.parse(fetch.mock.calls[1].arguments[1].body).messages
+  assert.doesNotMatch(JSON.stringify(retry), /螺丝刀|收音机|小禾/)
+  const letter = prepareLetter(input)
+  for (const text of ['螺丝刀我收好了。', '那台旧收音机到时候咱们试试，螺丝刀也带来。']) {
+    assert.equal(inspectReply(text, letter).omitAttachments, true)
+  }
+  const mentions = prepareLetter({ ...input, content: '哥，我想找把螺丝刀，拆开那台旧收音机。' })
+  assert.equal(inspectReply('螺丝刀你拿稳了，我想跟你一块儿修那台旧收音机。', mentions).usable, true)
+})
+
+test('an addressee does not narrate a private journal as shared history, while the explicit future self can remember it', () => {
+  const input = { recipient: '十年后的朋友', salutation: '阿禾', memoryOrigin: 'journal',
+    memory: '曲子才练到第八小节。哪天能弹完，第一排的位子一定给阿禾。',
+    content: '那首曲子我从头弹到尾了。' }
+  const draft = '那第八小节总算过去了。我有点想坐到第一排，听你再弹一次。'
+  assert.equal(inspectReply(draft, prepareLetter(input)).omitAttachments, true)
+  const self = prepareLetter({ ...input, recipient: '十年后的自己', salutation: '我' })
+  assert.match(self.messages[0].content, /当年你写的日记/)
+  assert.equal(inspectReply('我记得那第八小节。你终于弹完了。', self).usable, true)
+})

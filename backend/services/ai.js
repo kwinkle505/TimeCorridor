@@ -75,6 +75,7 @@ async function callAI(messages, letter) {
     const draft = await callSingleAPI(messages, url, key, model, name, letter ? 0.78 : 0.55)
     if (!draft || !letter) return draft
     const first = inspectReply(draft, letter)
+    if (first.omitAttachments) messages = letter.withoutAttachments()
     const fallback = first.usable ? first.text : null
     if (!first.issues.length || edited || Date.now() - started > 30000) return fallback
     edited = true
@@ -91,6 +92,7 @@ async function callAI(messages, letter) {
       const revised = await callSingleAPI(edit, url, key, model, name, 0.48, 8000)
       if (revised) {
         const next = inspectReply(revised, letter)
+        if (next.omitAttachments) messages = letter.withoutAttachments()
         // 不以减少问题总数为由接受新增的错误或串错身份的改稿。
         const improved = next.issues.length < first.issues.length &&
           next.issues.every(issue => first.issues.includes(issue))
@@ -144,8 +146,8 @@ async function callAI(messages, letter) {
  * @param {string} params.recipient - 收信人
  * @returns {Promise<{reply: string, source: string}|null>} 回信内容与来源，未生成时返回 null
  */
-async function generateLetterReply({ content, recipient, note, memory, salutation }) {
-  const letter = prepareLetter({ content, recipient, note, memory, salutation })
+async function generateLetterReply({ content, recipient, note, memory, salutation, memoryOrigin }) {
+  const letter = prepareLetter({ content, recipient, note, memory, salutation, memoryOrigin })
   const reply = await callAI(letter.messages, letter)
   return reply ? { reply, source: 'ai' } : null
 }

@@ -52,7 +52,7 @@
         <div v-show="!focused">
           <p class="delivery-hint" role="status">{{ deliveryHint }}</p>
           <details ref="extras" class="extras">
-            <summary>投递设置与附件</summary>
+            <summary>投递设置与附件<span v-if="includedNote || includedMemory"> · 已附私人内容</span></summary>
             <el-form-item label="心情标记（仅用于整理信件）">
               <div class="mood-tags">
                 <button v-for="mood in moodOptions" :key="mood" type="button"
@@ -76,7 +76,7 @@
             <el-form-item v-else>
               <el-switch v-model="form.isPublic" active-text="公开原信和回信" inactive-text="仅自己可见" />
             </el-form-item>
-            <section v-if="form.deliveryMode === 'immediate' && !form.isPublic" class="memory">
+            <section v-if="acceptsExtras" class="memory">
               <button type="button" class="pick-toggle" :aria-expanded="noteOpen" @click="toggleNote">
                 私人便笺 · {{ attachNote ? '本次附上' : noteOpen ? '收起' : '展开' }}
               </button>
@@ -92,15 +92,16 @@
               </template>
               <p v-else-if="noteBusy" class="delivery-hint">正在读取便笺…</p>
             </section>
-            <section v-if="form.deliveryMode === 'immediate' && !form.isPublic" class="memory">
+            <section v-if="acceptsExtras" class="memory">
               <button type="button" class="pick-toggle" :aria-expanded="picking" @click="picking = !picking">
-                {{ picking ? '收起列表' : memory ? '换一段回忆' : '附上一段回忆' }}
+                {{ picking ? '回忆摘录 · 收起' : memoryEntry ? '换一段回忆' : '附上一段回忆' }}
               </button>
-              <p v-if="picking || memory !== null" class="delivery-hint">只把选中的摘录随本次正文发给 AI，回信可能提到其中的细节。</p>
-              <TimelineFeed v-if="picking" mode="memory" @pick="pickMemory" />
-              <template v-if="memory !== null">
-                <el-input v-model="memory" type="textarea" :rows="4" aria-label="编辑回忆摘录" maxlength="400" show-word-limit />
-                <p class="delivery-hint">可删改摘录，不会改动原记录。</p>
+              <MemoryPicker v-if="picking" :recipient="form.recipient" :salutation="form.salutation"
+                :content="form.content" @pick="pickMemory" />
+              <template v-if="memoryEntry">
+                <p class="delivery-hint">{{ memoryLabel }}</p>
+                <el-input ref="memoryInput" v-model="memory" type="textarea" :rows="4" aria-label="编辑回忆摘录" maxlength="400" show-word-limit />
+                <p class="delivery-hint">{{ includedMemory ? '仅本次附上框内的文字。删改不影响原记录。' : '摘录已清空，本次不会附上。' }}</p>
                 <el-button link @click="clearMemory">移除回忆</el-button>
               </template>
             </section>
@@ -114,7 +115,12 @@
       <LetterPaper v-if="reviewing" :letter="form" />
       <p v-if="form.moods.length" class="dispatch">心情标记 · {{ form.moods.join(' · ') }}</p>
       <aside v-if="includedNote" class="memory">本次发送给 AI 的私人便笺<p class="excerpt">{{ includedNote }}</p></aside>
-      <aside v-if="memory" class="memory">仅本次发送给 AI 的旧记录<p class="excerpt">{{ memory }}</p></aside>
+      <aside v-if="includedMemory" class="memory">
+        <div>{{ memoryLabel }}</div>
+        <div class="delivery-hint">仅本次发送给 AI 的摘录</div>
+        <p class="excerpt">{{ includedMemory }}</p>
+      </aside>
+      <p v-if="includedNote || includedMemory" class="delivery-hint">回信可能提到其中的细节。以后分享回信前，请再检查一遍。</p>
       <p v-if="form.deliveryMode === 'scheduled'" class="dispatch">{{ form.deliverOn }} 送达站内信箱 · 仅自己可见 · 不生成回信</p>
       <p v-else class="dispatch" :class="{ publishing: form.isPublic }">
         即时回信 · {{ form.isPublic ? '寄出后，访客可看到昵称、心情标记、原信和自动生成的回信。想先读回信，可以返回修改并取消公开。' : '仅自己可见' }}
@@ -136,7 +142,7 @@
 <script>
 import { userApi, tokenStorage } from '@/api'
 import LetterPaper from './LetterPaper.vue'
-import TimelineFeed from '@/components/TimelineFeed.vue'
+import MemoryPicker from './MemoryPicker.vue'
 import { formatDate } from '@/utils/helpers'
 
 function getTodayDate() {
@@ -164,7 +170,7 @@ function createForm() {
 
 export default {
   name: 'LetterForm',
-  components: { TimelineFeed, LetterPaper },
+  components: { MemoryPicker, LetterPaper },
   emits: ['submit', 'reset'],
   data() {
     return {
@@ -173,7 +179,7 @@ export default {
       focused: false,
       promptIndex: -1,
       prompts: ['今天有一件小事，我怕以后会忘记。', '如果十年后还能听见今天的声音……', '有个问题，我一直想问你。', '刚才经过一个熟悉的地方，忽然想起……'],
-      memory: null, picking: false,
+      memory: '', memoryEntry: null, picking: false,
       noteOpen: false, noteLoaded: false, noteBusy: false,
       savedNote: '', note: '', attachNote: false,
       hasDraft: false, draftFailed: false, restored: false,
@@ -192,9 +198,18 @@ export default {
     try {
       const draft = JSON.parse(sessionStorage.getItem(this.draftKey))
       if (draft?.content && typeof draft.content === 'string' && Array.isArray(draft.types) && Array.isArray(draft.moods)) {
-        this.form = { ...createForm(), ...draft, types: [], isPublic: false }
-        if (!draft.requestId) this.form.requestId = newRequestId()
-        if (draft.deliverOn && draft.deliverOn <= formatDate(new Date(), 'YYYY-MM-DD')) this.form.deliverOn = null
+        const form = createForm()
+        // 草稿只恢复信纸内容，附件、选中的记录和公开状态不能从存储带入。
+        for (const key of ['recipient', 'salutation', 'content', 'writeDate']) {
+          if (typeof draft[key] === 'string') form[key] = draft[key]
+        }
+        form.moods = draft.moods.filter(mood => this.moodOptions.includes(mood))
+        if (typeof draft.requestId === 'string' && /^[a-f0-9]{32}$/.test(draft.requestId)) form.requestId = draft.requestId
+        if (draft.deliveryMode === 'scheduled') {
+          form.deliveryMode = 'scheduled'
+          if (typeof draft.deliverOn === 'string' && draft.deliverOn > formatDate(new Date(), 'YYYY-MM-DD')) form.deliverOn = draft.deliverOn
+        }
+        this.form = form
 
         this.choosing = !this.form.recipient
         this.$refs.extras.open = draft.deliveryMode === 'scheduled'
@@ -204,12 +219,17 @@ export default {
     } catch {
       this.draftFailed = true
     }
+    window.addEventListener('storage', this.checkSession)
     window.addEventListener('beforeunload', this.warnBeforeClose)
   },
   beforeUnmount() {
+    window.removeEventListener('storage', this.checkSession)
     window.removeEventListener('beforeunload', this.warnBeforeClose)
   },
   watch: {
+    'form.salutation'() {
+      this.resetContext()
+    },
     'form.isPublic'(value) {
       if (value) this.resetContext()
     },
@@ -223,7 +243,7 @@ export default {
         this.restoringDraft = false
         try {
           sessionStorage.setItem(this.draftKey, JSON.stringify({ ...form, isPublic: false,
-            requestId: form.isPublic || this.includedNote || this.memory?.trim() ? null : form.requestId }))
+            requestId: form.isPublic || this.includedNote || this.includedMemory ? null : form.requestId }))
           this.hasDraft = true
           this.draftFailed = false
         } catch {
@@ -232,6 +252,8 @@ export default {
       }
     },
     reviewing(value) {
+      if (!value) this.$emit('reset')
+      if (this.sent) return
       this.$nextTick(() => {
         const title = value ? this.$el.querySelector('.step-title') : this.$refs.bodyInput
         title?.focus({ preventScroll: true })
@@ -243,13 +265,25 @@ export default {
     submission() {
       const { content, recipient, salutation, moods, deliveryMode, deliverOn, isPublic } = this.form
       return { content, recipient, salutation, moods, deliveryMode, deliverOn, isPublic,
-        memory: this.memory?.trim(), note: this.includedNote }
+        memory: this.includedMemory, memoryRef: this.includedMemory ? this.memoryEntry.ref : null, note: this.includedNote }
+    },
+    acceptsExtras() {
+      return !this.form.isPublic && this.form.deliveryMode === 'immediate'
     },
     includedNote() {
-      return this.attachNote && !this.form.isPublic && this.form.deliveryMode === 'immediate' ? this.note.trim() : ''
+      return this.acceptsExtras && this.attachNote ? this.note.trim() : ''
+    },
+    includedMemory() {
+      return this.acceptsExtras && this.memoryEntry ? this.memory.trim() : ''
+    },
+    memoryLabel() {
+      if (!this.memoryEntry) return ''
+      const { day, label, ref } = this.memoryEntry
+      const kind = ref.kind === 'journal' ? '日记' : '旧信'
+      return day + ' · ' + kind + (label && label !== kind ? ' · ' + label : '')
     },
     needsReview() {
-      return this.form.deliveryMode === 'scheduled' || this.form.isPublic || !!this.includedNote || !!this.memory?.trim()
+      return this.form.deliveryMode === 'scheduled' || this.form.isPublic || !!this.includedNote || !!this.includedMemory
     },
     deliveryHint() {
       if (this.form.deliveryMode === 'scheduled') return '定时投递 · 仅保存原信，到期在信箱拆开'
@@ -269,6 +303,12 @@ export default {
         this.$refs.bodyInput?.focus({ preventScroll: true })
         this.$el.querySelector('.stationery')?.scrollIntoView({ block: 'start' })
       })
+    },
+    checkSession() {
+      if (this.$store.state.auth.token === tokenStorage.getToken() && this.$store.state.auth.token) return
+      this.noteLoaded = this.reviewing = false
+      this.savedNote = ''
+      this.resetContext()
     },
     async toggleNote() {
       if (this.noteBusy) return
@@ -291,7 +331,7 @@ export default {
       try {
         const reading = value === undefined
         const { note } = await (reading ? userApi.replyNote() : userApi.saveReplyNote(value))
-        if (session !== tokenStorage.getToken()) return
+        if (session !== tokenStorage.getToken() || session !== this.$store.state.auth.token) return
         this.savedNote = this.note = note
         this.noteLoaded = true
         if (!note) this.attachNote = false
@@ -303,12 +343,19 @@ export default {
         this.noteBusy = false
       }
     },
-    pickMemory(entry) {
-      this.memory = entry.day + (entry.kind === 'journal' ? ' 的日记' : ' 的信') + '\n' + entry.excerpt
+    pickMemory({ kind, id, version, day, label, excerpt }) {
+      if (!this.acceptsExtras) return
+      this.memoryEntry = { ref: { kind, id, version }, day, label }
+      this.memory = excerpt
       this.picking = false
+      this.$nextTick(() => {
+        this.$refs.memoryInput?.focus({ preventScroll: true })
+        this.$refs.memoryInput?.$el.scrollIntoView({ block: 'nearest' })
+      })
     },
     clearMemory() {
-      this.memory = null
+      this.memoryEntry = null
+      this.memory = ''
       this.picking = false
     },
     resetContext() {
@@ -323,6 +370,7 @@ export default {
     },
     clearDraft() {
       this.sent = true
+      this.reviewing = false
       this.resetContext()
       this.removeDraft()
     },
@@ -347,8 +395,8 @@ export default {
     },
     chooseRecipient(value) {
       const greeting = recipient => this.recipients.find(r => r.value === recipient)?.greeting || recipient.slice(4)
-      if (this.form.recipient !== value) this.resetContext()
-      if (!this.form.salutation || this.form.salutation === greeting(this.form.recipient)) {
+      if (this.form.recipient !== value || !this.form.salutation) {
+        this.resetContext()
         this.form.salutation = greeting(value)
       }
       this.form.recipient = value
@@ -373,8 +421,12 @@ export default {
     },
     handleSubmit() {
       if (!this.canSend) return
+      if (this.needsReview && !this.reviewing) {
+        this.reviewing = true
+        return
+      }
       this.$emit('submit', { ...this.form, ...(this.includedNote ? { note: this.includedNote } : {}),
-        ...(this.memory?.trim() && !this.form.isPublic && !this.form.deliverOn ? { memory: this.memory.trim() } : {}) })
+        ...(this.includedMemory ? { memory: this.includedMemory, memoryRef: this.memoryEntry.ref } : {}) })
     },
     resetForm() {
       this.$emit('reset')
@@ -399,7 +451,8 @@ export default {
 .draft-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 0; }
 .pick-toggle { background: transparent; border: none; font: inherit; color: var(--seal); cursor: pointer; min-height: 36px; }
 .excerpt { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }
-.memory .delivery-hint { margin-bottom: 10px; }
+.memory { overflow-wrap: anywhere; }
+.memory .delivery-hint { margin: 6px 0 10px; }
 .step-content { min-height: 300px; }
 .step-title { font-size: 20px; font-weight: 500; color: @primary-color; text-align: center; margin-bottom: 24px; }
 .address-line { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--rule); padding-bottom: 8px; }

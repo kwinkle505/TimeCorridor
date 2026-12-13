@@ -34,13 +34,22 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { useStore } from 'vuex'
 import { RouterLink } from 'vue-router'
-import { userApi } from '@/api'
+import { userApi, tokenStorage } from '@/api'
 
 const props = defineProps({ mode: { type: String, required: true } })
 const emit = defineEmits(['pick'])
 const picking = props.mode === 'memory'
+const store = useStore()
+const session = store.state.auth.token
+function checkSession() {
+  if (session && session === store.state.auth.token && session === tokenStorage.getToken()) return true
+  entries.value = []
+  failed.value = true
+  return false
+}
 const names = { letter: '信件', journal: '日记', capsule: '时光胶囊' }
 const entries = ref([])
 const today = ref('')
@@ -64,7 +73,7 @@ function destination(entry) {
   return { path: '/capsule', query: { capsule: entry.id } }
 }
 async function load() {
-  if (busy.value) return
+  if (busy.value || !checkSession()) return
   const id = ++request
   busy.value = true
   failed.value = false
@@ -72,7 +81,7 @@ async function load() {
     const data = picking && applied.value
       ? await userApi.searchMemories(applied.value, page)
       : await userApi.getTimeline(props.mode, page)
-    if (id !== request) return
+    if (id !== request || !checkSession()) return
     entries.value.push(...data.list)
     today.value = data.today
     more.value = data.hasMore
@@ -83,7 +92,14 @@ async function load() {
     if (id === request) busy.value = false
   }
 }
-onMounted(load)
+onMounted(() => {
+  window.addEventListener('storage', checkSession)
+  load()
+})
+onBeforeUnmount(() => {
+  request++
+  window.removeEventListener('storage', checkSession)
+})
 </script>
 
 <style scoped lang="less">

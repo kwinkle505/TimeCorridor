@@ -58,6 +58,7 @@ export const userApi = {
   getProfile: () => api.get('/api/user/profile'),
   recordVisit: () => api.post('/api/user/visit'),
   syncBadges: () => api.post('/api/user/badges/sync'),
+  suggestMemories: (letter, signal) => api.post('/api/user/memories/suggest', letter, { signal }),
   searchMemories: (keyword, page) => api.post('/api/user/memories/search', { keyword }, { params: { page } }),
   getTimeline: (mode, page) => api.get('/api/user/timeline', { params: { mode, page } }),
   getFavorites: (kind, page) => api.get('/api/user/favorites', { params: { kind, page } }),
