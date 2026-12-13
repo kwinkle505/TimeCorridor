@@ -1,65 +1,68 @@
 <template>
-  <div class="bgm-player">
-    <!-- 上一首 -->
-    <button
-      class="bgm-btn bgm-btn-small"
-      v-if="isPlaying"
-      aria-label="上一首"
-      title="上一首"
-      @click="prevTrack"
-    >
-      <span class="note-icon">
-        <svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14">
-          <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/>
-        </svg>
-      </span>
-    </button>
+  <details ref="panel" class="music-controls" @keydown.esc="closePlayer(true)" @focusout="onFocusOut">
+    <summary aria-label="音乐控制" :class="{ active: isPlaying }" title="背景音乐">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <path d="M9 17V6L20 3V14M9 9L20 6"/><ellipse cx="6" cy="17.5" rx="3" ry="2.5"/><ellipse cx="17" cy="14.5" rx="3" ry="2.5"/>
+      </svg>
+    </summary>
+    <div class="music-paper">
+      <div class="bgm-song-name">{{ currentTrack.name }}</div>
+      <div class="bgm-player">
+        <!-- 上一首 -->
+        <button
+          class="bgm-btn bgm-btn-small"
+          v-if="isPlaying"
+          aria-label="上一首"
+          title="上一首"
+          @click="prevTrack"
+        >
+          <span class="note-icon">
+            <svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14">
+              <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/>
+            </svg>
+          </span>
+        </button>
 
-    <!-- 播放/暂停主按钮 -->
-    <button
-      class="bgm-btn"
-      :class="{ 'is-playing': isPlaying, 'is-fading': isFading }"
-      aria-label="背景音乐"
-      @click="togglePlay"
-      @contextmenu.prevent="nextTrack"
-      :title="isPlaying ? '右键切换下一首' : '点击播放'"
-    >
-      <span class="note-icon">
-        <svg v-if="isPlaying" viewBox="0 0 24 24" fill="currentColor" width="18" height="18">
-          <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
-        </svg>
-        <svg v-else viewBox="0 0 24 24" fill="currentColor" width="18" height="18">
-          <path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/>
-        </svg>
-      </span>
-    </button>
+        <!-- 播放/暂停主按钮 -->
+        <button
+          class="bgm-btn"
+          :class="{ 'is-playing': isPlaying, 'is-fading': isFading }"
+          :aria-label="isPlaying ? '暂停音乐' : '播放音乐'"
+          @click="togglePlay"
+          @contextmenu.prevent="nextTrack"
+          :title="isPlaying ? '右键切换下一首' : '点击播放'"
+        >
+          <span class="note-icon">
+            <svg v-if="isPlaying" viewBox="0 0 24 24" fill="currentColor" width="18" height="18">
+              <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+            </svg>
+            <svg v-else viewBox="0 0 24 24" fill="currentColor" width="18" height="18">
+              <path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/>
+            </svg>
+          </span>
+        </button>
 
-    <!-- 下一首 -->
-    <button
-      class="bgm-btn bgm-btn-small"
-      v-if="isPlaying"
-      aria-label="下一首"
-      title="下一首"
-      @click="nextTrack"
-    >
-      <span class="note-icon">
-        <svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14">
-          <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/>
-        </svg>
-      </span>
-    </button>
+        <!-- 下一首 -->
+        <button
+          class="bgm-btn bgm-btn-small"
+          v-if="isPlaying"
+          aria-label="下一首"
+          title="下一首"
+          @click="nextTrack"
+        >
+          <span class="note-icon">
+            <svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14">
+              <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/>
+            </svg>
+          </span>
+        </button>
 
-    <!-- 歌曲名 -->
-    <transition name="bgm-fade">
-      <span v-show="isPlaying" class="bgm-song-name" @click="nextTrack" title="点击切换下一首">
-        {{ currentTrack.name }}
-      </span>
-    </transition>
-
+      </div>
+    </div>
     <!-- 两个 audio 元素用于交叉淡入淡出 -->
     <audio ref="audioA" preload="none" @ended="handleEnded" />
     <audio ref="audioB" preload="none" @ended="handleEnded" />
-  </div>
+  </details>
 </template>
 
 <script>
@@ -112,7 +115,12 @@ export default {
     }
   },
 
+  watch: {
+    '$route.fullPath'() { this.closePlayer() }
+  },
+
   mounted() {
+    document.addEventListener('pointerdown', this.onOutside)
     if (this.$refs.audioA) this.$refs.audioA.volume = 0
     if (this.$refs.audioB) this.$refs.audioB.volume = 0
 
@@ -125,6 +133,7 @@ export default {
   },
 
   beforeUnmount() {
+    document.removeEventListener('pointerdown', this.onOutside)
     this.clearFadeTimer()
     if (this.$refs.audioA) this.$refs.audioA.pause()
     if (this.$refs.audioB) this.$refs.audioB.pause()
@@ -133,6 +142,18 @@ export default {
   },
 
   methods: {
+    closePlayer(focus) {
+      const panel = this.$refs.panel
+      if (!panel?.open) return
+      panel.open = false
+      if (focus) panel.querySelector('summary').focus()
+    },
+    onOutside(e) {
+      if (!this.$refs.panel?.contains(e.target)) this.closePlayer()
+    },
+    onFocusOut(e) {
+      if (e.relatedTarget && !this.$refs.panel?.contains(e.relatedTarget)) this.closePlayer()
+    },
     togglePlay() {
       if (this.isPlaying) {
         if (this.isFading) return
@@ -298,162 +319,17 @@ export default {
 }
 </script>
 
-<style lang="less" scoped>
-
-.bgm-player {
-  position: fixed;
-  left: @spacing-xl;
-  bottom: @spacing-xl;
-  z-index: @z-fixed;
-  display: flex;
-  align-items: center;
-  gap: @spacing-8;
-}
-
-.bgm-btn {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  border: 1px solid @glass-border;
-  background: @glass-bg;
-  backdrop-filter: @glass-blur;
-  -webkit-backdrop-filter: @glass-blur;
-  box-shadow: @shadow-sm, 0 0 0 0 @accent-glow;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: @transition-base;
-  outline: none;
-  padding: 0;
-
-  .note-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: @accent-color;
-    transition: @transition-base;
-  }
-
-  &:hover {
-    transform: scale(1.15);
-    box-shadow: @shadow-md, 0 0 16px @accent-glow;
-    background: rgba(255, 255, 255, 0.9);
-    border-color: @accent-light;
-
-    .note-icon {
-      color: @secondary-color;
-    }
-  }
-
-  &:active {
-    transform: scale(1.05);
-  }
-
-  &.is-playing {
-    border-color: rgba(232, 155, 108, 0.4);
-    box-shadow: @shadow-md, 0 0 20px @accent-glow;
-  }
-
-  &.is-fading {
-    .note-icon {
-      animation: note-pulse 0.8s ease-in-out infinite;
-    }
-  }
-
-  // 小按钮（上一首/下一首）
-  &.bgm-btn-small {
-    width: 30px;
-    height: 30px;
-    opacity: 0;
-    transform: translateX(8px) scale(0.8);
-    pointer-events: none;
-
-    &:hover {
-      transform: scale(1.1);
-    }
-  }
-}
-
-// 播放时显示上下首按钮
-.bgm-player:hover .bgm-btn-small,
-.bgm-btn-small.is-visible {
-  opacity: 1;
-  transform: translateX(0) scale(1);
-  pointer-events: auto;
-}
-
-.bgm-song-name {
-  font-size: 12px;
-  color: @text-secondary;
-  white-space: nowrap;
-  max-width: 0;
-  overflow: hidden;
-  opacity: 0;
-  transition: max-width 0.5s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.5s ease;
-  pointer-events: none;
-  font-family: @font-family-en, @font-family-cn;
-  letter-spacing: 0.5px;
-  cursor: pointer;
-
-  &:hover {
-    color: @accent-color;
-  }
-}
-
-.bgm-fade-enter-active,
-.bgm-fade-leave-active {
-  transition: opacity 0.4s ease, max-width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.bgm-fade-enter-to,
-.bgm-fade-leave-from {
-  max-width: 260px;
-  opacity: 1;
-}
-
-.bgm-fade-enter-from,
-.bgm-fade-leave-to {
-  max-width: 0;
-  opacity: 0;
-}
-
-@keyframes note-pulse {
-  0%, 100% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(0.85); opacity: 0.6; }
-}
-
-// 暗色模式适配
-html.dark {
-  .bgm-btn {
-    background: @glass-bg-dark;
-    border-color: @glass-border-dark;
-    box-shadow: @shadow-dark-sm, 0 0 0 0 @accent-glow;
-
-    .note-icon {
-      color: @accent-light;
-    }
-
-    &:hover {
-      background: rgba(26, 35, 50, 0.9);
-      border-color: rgba(232, 155, 108, 0.3);
-    }
-
-    &.is-playing {
-      border-color: rgba(232, 155, 108, 0.25);
-    }
-  }
-
-  .bgm-song-name {
-    color: @dark-text-secondary;
-  }
-}
-
-// 响应式
-@media (max-width: 768px) {
-  .bgm-player {
-    left: @spacing-md;
-    bottom: max(@spacing-md, env(safe-area-inset-bottom));
-  }
-}
+<style scoped>
+.music-controls { position: relative; }
+summary { display: grid; place-items: center; list-style: none; width: 44px; height: 44px; cursor: pointer; color: var(--nav-muted); border-radius: 8px; }
+summary::-webkit-details-marker { display: none; }
+summary svg { width: 20px; height: 20px; }
+summary.active, summary:hover, details[open] summary { background: var(--nav-hover); color: var(--nav-accent); }
+.music-paper { position: absolute; z-index: 2; right: 0; top: calc(100% + 8px); padding: 16px 12px 12px; border: 1px solid var(--nav-line); background: var(--nav-bg); border-radius: 12px; width: min(260px, 90vw); box-shadow: 0 12px 26px #25130320; }
+.bgm-song-name { color: var(--nav-muted); text-align: center; font-size: .85rem; }
+.bgm-player { display: flex; justify-content: center; align-items: center; gap: 14px; margin-top: 10px; }
+.bgm-btn { display: grid; place-items: center; padding: 0; width: 44px; height: 44px; border-radius: 50%; cursor: pointer; border: 0; background: #93462f; color: white; }
+.bgm-btn-small { color: var(--nav-accent); background: var(--nav-hover); }
+.note-icon { display: flex; }
+@media(max-width: 600px) { .music-paper { right: -78px; width: min(250px, 80vw); } }
 </style>

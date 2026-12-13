@@ -52,7 +52,7 @@ function letter(overrides = {}) {
 }
 function provider(t) {
   return t.mock.method(global, 'fetch', async () => Response.json({
-    choices: [{ message: { content: '给我留两个。\n\n—— 爱你的爸妈' } }]
+    choices: [{ message: { content: '给我留两个。我想尝尝你包的。\n\n—— 爱你的爸妈' } }]
   }))
 }
 
@@ -86,6 +86,8 @@ test('concurrent sends and lost responses replay once per account with consisten
   assert.equal(a.recipient, '十年后的妈妈')
   assert.equal(saved.recipient, a.recipient)
   assert.equal(saved.salutation, '妈妈')
+  assert.equal(saved.reply_source, 'ai')
+  assert.equal((await request(user, 'letters/' + a.id)).reply_source, 'ai')
   assert.doesNotMatch(JSON.stringify(saved), /仅本次|旧日记|fingerprint/)
 })
 
@@ -130,7 +132,9 @@ test('scheduled requests do not call AI or disclose the sealed text', async t =>
   const a = await request(user, 'letters/send', body)
   assert.deepEqual(await request(user, 'letters/send', body), a)
   assert.equal(ai.mock.callCount(), 0)
-  assert.equal((await request(user, 'letters/my/' + a.id)).content, undefined)
+  const locked = await request(user, 'letters/my/' + a.id)
+  assert.equal(locked.content, undefined)
+  assert.equal(locked.reply_source, undefined)
 })
 
 test('moderation removes the listing, keeps the owner copy and records a reason', async t => {
@@ -161,6 +165,8 @@ test('migration covers all batches, counts invalid rows and skips prior imports 
   }
   const first = await request(user, 'migrate/import', body)
   assert.equal(first.letters, 201)
+  const oldId = (await db.get("SELECT id FROM letters WHERE content='旧信0'")).id
+  assert.equal((await request(user, 'letters/my/' + oldId)).reply_source, null)
   assert.equal((await db.get("SELECT recipient FROM letters WHERE content='旧信0'")).recipient, '')
   assert.equal(first.issues[0].index, 202)
   assert.equal(first.ignoredReplies, 1)
@@ -171,4 +177,30 @@ test('migration covers all batches, counts invalid rows and skips prior imports 
   assert.equal(replay.failed, 1)
   assert.equal((await db.get("SELECT is_public FROM letters WHERE content='旧信0'")).is_public, 0)
   assert.equal((await request(admin, 'migrate/import', { letters: records.slice(0, 1) })).letters, 1)
+})
+
+test('body limits differ by delivery mode, with no AI requests for invalid or scheduled text', async t => {
+  const ai = provider(t)
+  const immediate = letter({ content: '信'.repeat(5000) })
+  const scheduled = letter({ deliverOn: '2099-01-01', content: '信'.repeat(10000) })
+  for (const draft of [immediate, scheduled]) {
+    await assert.rejects(sendLetter(user.id, { ...draft, content: draft.content + '信' }), /长度/)
+    const saved = await sendLetter(user.id, draft)
+    const row = await db.get('SELECT content FROM letters WHERE id=?', [saved.id])
+    assert.equal(row.content, draft.content)
+  }
+  assert.equal(ai.mock.callCount(), 1)
+})
+
+test('only replies with server receipts get an AI label on the story wall and in the inbox', async t => {
+  provider(t)
+  const sent = await sendLetter(user.id, letter({ isPublic: true }))
+  const older = await request(user, 'letters', letter({ reply: '一封旧回信。', isPublic: true }))
+  for (const endpoint of ['letters/public', 'letters/my?visibility=public']) {
+    const { list } = await request(user, endpoint)
+    assert.equal(list.find(row => row.id === sent.id).reply_source, 'ai')
+    assert.equal(list.find(row => row.id === older.id).reply_source, null)
+  }
+  assert.equal((await request(admin, 'letters/' + older.id)).reply_source, null)
+  for (const row of [sent, older]) await request(user, 'letters/' + row.id, null, 'DELETE')
 })

@@ -1,5 +1,7 @@
 const { transaction } = require('../db')
 
+const { replySourceSQL } = require('./letterDelivery')
+
 const sources = {
   story: { table: 'letters', likes: 'letter_likes', key: 'letter_id' },
   wall: { table: 'wall_messages', likes: 'wall_likes', key: 'message_id' }
@@ -53,7 +55,7 @@ async function listPosts(kind, userId, query, { page, size, offset }) {
     WHERE ${conditions.join(' AND ')}`
   const params = [userId, kind, ...args]
   const fields = kind === 'story'
-    ? 'p.*, (SELECT nickname FROM users WHERE id = p.user_id) AS author_name'
+    ? `p.*, ${replySourceSQL('p')}, (SELECT nickname FROM users WHERE id = p.user_id) AS author_name`
     : 'p.id, p.content, p.type, p.likes, p.created_at'
   const order = query.sort === 'hot' ? 'p.likes DESC, ' : kind === 'wall' && query.sort === 'random' ? 'random(), ' : ''
   return transaction(async ({ get, all }) => {

@@ -19,13 +19,14 @@ function voiceFor({ name, parent }, content) {
 
 // 这些线索只决定哪些提醒与这封信有关，不为写信人分配语气、格式或固定开头。
 function readingCues(content) {
+  const brief = /(?:只|就|简单|简短)(?:要|想听|用|需|需要|想要)?(?:你)?(?:回|答|说|写|回复|回答)(?:我|个|复|答)?(?:一|几|两|三|四|五|半|\d+)(?:个)?(?:句|字)|(?:一句|几个字|简短|简洁)(?:话)?(?:就好|就行|即可|一点)|不用回|别多说|别说太多|别展开/.test(content)
   const sharing = /(?:只|就)是?想.{0,8}(?:说一声|告诉你|跟你说说)|不用回答|别问我|不用回我|不用回信/.test(content)
   const imaginedDay = /(?:讲|说|写|告诉我|分享|想听|想象)[^。！？\n]{0,16}(?:你今天|你的今天|今天的你|今天.{0,8}(?:小事|趣事))|(?:你今天|今天的你)[^。！？\n]{0,18}(?:怎么样|做了什么|什么事|小事)/.test(content)
   const absence = /去世|过世|离世|走了以后|走后第|你走了.{0,5}年|你不在(?:了|的第)|忌日|墓前|葬礼/.test(content)
   const missingRecipient = /[你您](?:已经|也|都)?(?:离世|去世|过世|走了以后|走后第|走了.{0,5}年|不在(?:了|的第)|的忌日|的墓前)/.test(content)
   const wondering = /你(?:当时|那时|那天)?(?:是想|是不是想|为什么|怎么会)|你当时.{0,8}(?:想|吗)|是我想多了/.test(content)
   const askedWriter = /[你您][^。！？\n]{0,48}(?:问我|问了我)/.test(content)
-  return { sharing, imaginedDay, absence, missingRecipient, wondering, askedWriter }
+  return { brief, sharing, imaginedDay, absence, missingRecipient, wondering, askedWriter }
 }
 
 function prepareLetter({ content, recipient, salutation, note, memory }) {
@@ -45,10 +46,12 @@ function prepareLetter({ content, recipient, salutation, note, memory }) {
     cues.wondering && '当年内心在想什么无法核实。请把当时的动机和现在的心意分开，前者留有余地，后者可以坦白。',
     cues.absence && '有人离开，别擅自推断离开的原因、替巧合安排意义或评判想念。',
     cues.missingRecipient && '只在这封信里陪伴对方。若有乳名，可以轻轻叫一声。不声称在远处看着对方，不安排现实中的见面，不要求对方做什么。',
-    cues.sharing && '对方只想让你知道。应一声就好，不追问，不解释这件事的意义。',
-    content.length <= 12 && '一句可以只回一句。不评论来信长短，不急着找新话题。',
+    cues.sharing && '对方只想让你知道。说说这件事让你心里哪儿动了一下，不追问，不分析意义。',
+    cues.brief ? '对方明说想听简短的回应，尊重这个分寸。' :
+      '别只回几个字或复述原话。想想以你们的关系，除了应声，自己还有什么心里话想说。',
+    !cues.brief && content.length <= 30 && '短笺只需顺着回应多说一两句家常话，一个念头说透就停。别汇报读信过程，别擅自假定两人久未联系。',
     (note || memory) && '正文是唯一要回复的信。旧记录和便笺是写信人的私人背景，合起来至多借一个贴切细节。绰号或愿望不是事实。切忌转述、续写、交换两人的经历或泄露来源。',
-    '省掉开场评语、逐条复述和励志金句。别用对仗或排比讲道理。一句就能回到心坎上，别再写三段。长信里认真的问题要回应。',
+    '省掉开场评语、逐条复述和励志金句。别用对仗或排比讲道理。心意说清楚就收笔，长信里认真的问题也别漏掉。',
     '起笔随你。输出纯正文，省略署名、日期和写作说明。'
   ].filter(Boolean).join('\n')
   const context = [
@@ -132,6 +135,13 @@ function blockingIssues(text, { identity, cues, context }) {
 
 function editorialIssues(text, { cues, content, context, attached }) {
   const issues = []
+  // 这里只判断是否值得多写一点，既不硬性截长补短，也不计入称呼与标点。
+  const words = text.replace(/^[^，,：:\n]{1,12}[：:]\s*\n/, '').replace(/[^\p{L}\p{N}]/gu, '')
+  const echo = value => value.replace(/[我你您也都很真了啊呀呢哦嗯吧]/g, '')
+  const repeated = words.length <= 18 && echo(words) === echo(content.replace(/[^\p{L}\p{N}]/gu, ''))
+  if (!cues.brief && (words.length < 8 || repeated)) {
+    issues.push('保留原来的应声。只多写一两句此刻想对写信人说的家常话，比如一个小小的心愿。不要回顾过往或猜测两人的现状，不另起话题。')
+  }
   const stockScenes = [/泡(?:了杯)?茶|茶叶/, /咖啡/, /夕阳/, /浇花|薄荷|阳台.{0,5}盆/]
   if (stockScenes.some(scene => scene.test(text) && !scene.test(context))) {
     issues.push('去掉与来信无关的通用生活场景，从信里一个具体的动作或物件出发。')
@@ -140,10 +150,10 @@ function editorialIssues(text, { cues, content, context, attached }) {
       (cues.wondering && /我就是想|当时我就是|你猜对了|你没猜错/.test(text))) {
     issues.push('别把过去的动机写成定论，不推测对方已经做了决定。用现在的心意回应当年的疑问。')
   }
-  if (text.length > Math.max(100, content.length * 2) && !cues.imaginedDay && !/详细|展开|长一点|多写/.test(content)) {
+  if (text.length > Math.max(86, content.length * 2) && !cues.imaginedDay && !/详细|展开|长一点|多写/.test(content)) {
     issues.push(attached
       ? '压缩扩写的回忆和近况。便笺、旧记录至多留一个必要细节，不增加新情节，不互换人物。'
-      : '收一收篇幅。保留最想对写信人说的那一层意思，去掉揣测、说理和重复的收尾。')
+      : '只留最想对写信人说的那一层意思，短笺回应后再多说一两句话就好。去掉揣测、说理和重复的收尾。')
   }
   const invented = /我有(?:一)?回也|我这边.{0,12}那|我也把.{1,18}了|我后来|我前几天|前几天我|我也有过|我有时候也|我也曾|我也经常|(?:现在|再也|后来|今天)(?:好像|已经)?没(?:有)?人|前阵子|后来我/.test(text) ||
     /我(?:头一回|第一回|第一次|小时候|年轻时)|我记着是|还记得那年|我早就?不.{1,5}了|你(?:从小|小时候|以前|那时候)(?:就|总|老|每|常|第一次|第一回)|咱俩以前/.test(text)
@@ -166,7 +176,7 @@ function editorialIssues(text, { cues, content, context, attached }) {
     issues.push('信中没有说这是件难为情的事，不评判这种感受，直接跟对方说话。')
   }
   if (cues.sharing && /[?？]|吗[。！\s]*$|([\u4e00-\u9fff])不\1/.test(text)) {
-    issues.push('这封信只需要一句应声。删去追问。')
+    issues.push('对方只想让你知道。删去追问，留一点你自己的心情。')
   }
   const commentary = /你问的那句|我答[：:]|你做得对|让我开心的小事[：:]|就这么点事|缺的那条信息是|能撤回的一步|对结果没区别|你问我[，,：:]|至于你问|意见给你[：:]|允许自己|你已经很棒|这本身就是|这事值得|字里行间|我能感受到|这就对了|(?:这几个字|这句话).{0,5}看了很久|别只写.{1,4}字|(?:你|我)的路.{0,4}自己走/.test(text)
   if (commentary) {

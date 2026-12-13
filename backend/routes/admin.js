@@ -1,3 +1,4 @@
+const { replySourceSQL } = require('../services/letterDelivery')
 const Router = require('koa-router')
 const { run, get, all, transaction } = require('../db')
 const { admin } = require('../middleware/auth')
@@ -108,7 +109,7 @@ router.get('/letters', admin, async (ctx) => {
   const { page, size, offset } = validatePagination(ctx, { page: 1, size: 20, maxSize: 100 })
 
   const letters = await all(`
-    SELECT l.*, u.username, u.nickname
+    SELECT l.*, ${replySourceSQL('l')}, u.username, u.nickname
     FROM letters l
     JOIN users u ON l.user_id = u.id
     WHERE l.is_public = 1 AND (l.deliver_on IS NULL OR l.deliver_on <= date('now','localtime'))

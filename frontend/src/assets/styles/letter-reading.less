@@ -1,0 +1,61 @@
+.el-dialog.letter-dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: 90vh;
+  max-height: 90dvh;
+  margin: 5vh auto;
+  padding: 0;
+  border-radius: 14px;
+  background: #f5efe5;
+  --el-dialog-bg-color: #f5efe5;
+  .el-dialog__header { padding: 15px 54px 14px 24px; margin: 0; }
+  .el-dialog__title { font: 600 1.1rem/1.5 'Songti SC', SimSun, serif; color: var(--seal); }
+  .el-dialog__headerbtn { width: 48px; height: 48px; top: 3px; right: 5px; font-size: 20px; }
+  .el-dialog__close { color: var(--seal); }
+  .el-dialog__body {
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 0 24px 24px;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .reader-tools { margin-top: -5px; }
+  .reply-paper { scroll-margin-top: 8px; box-shadow: 0 2px 6px #38230d0a; }
+  .letter-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; margin-top: 12px; }
+  .letter-actions .el-button, .letter-actions a, .letter-actions summary {
+    display: inline-flex; align-items: center; min-height: 44px;
+    margin-left: 0; font-size: .9rem; color: var(--seal); cursor: pointer;
+  }
+  .letter-actions summary { list-style: none; }
+  .letter-actions details { flex-basis: 100%; }
+  .letter-actions .el-button--danger { color: #b53830; margin-left: 18px; }
+  .letter-actions a { gap: 6px; }
+  @media (max-width: 600px) {
+    margin: 2vh auto;
+    max-height: 96vh;
+    max-height: 96dvh;
+    .el-dialog__header { padding-inline-start: 14px; }
+    .el-dialog__body { padding: 0 10px 14px; }
+    .letter-actions { padding-inline: 6px; }
+    .reader-tools { padding-inline: 6px; }
+  }
+}
+.dark-mode .el-dialog.letter-dialog {
+  background: #18212b;
+  .letter-actions .el-button--danger { color: #ffafa4; }
+}
+.el-message-box.publish-letter {
+  width: 670px;
+  max-width: calc(100vw - 20px);
+  .el-message-box__message, .el-message-box__container { min-width: 0; width: 100%; }
+  .publish-scroll {
+    margin-top: 12px;
+    max-height: 52vh;
+    max-height: 52dvh;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .reply-paper { padding: 16px; box-shadow: none; }
+  .letter-stamp { width: 88px; }
+  .el-message-box__btns .el-button { min-height: 42px; }
+}

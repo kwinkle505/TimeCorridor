@@ -83,9 +83,9 @@ async function callAI(messages, letter) {
       const edit = first.usable ? [
         ...messages,
         { role: 'assistant', content: draft },
-        { role: 'user', content: '请删去不必要的内容，保留有情味的回应。直接输出改好的正文。\n' + first.issues.join('\n') }
+        { role: 'user', content: '请根据下面的意见调整，保留自然、有情味的部分。直接输出改好的正文。\n' + first.issues.join('\n') }
       ] : [
-        { role: 'system', content: messages[0].content + '\n特别留意以下问题。请仅根据来信中明说的细节写一封简短的回信。\n' + first.issues.join('\n') },
+        { role: 'system', content: messages[0].content + '\n特别留意以下问题。请根据来信中明说的细节重新回信。\n' + first.issues.join('\n') },
         messages[1]
       ]
       const revised = await callSingleAPI(edit, url, key, model, name, 0.48, 8000)

@@ -31,10 +31,10 @@ test('only the original sender can be addressed by name, with mutual forms of ad
   }
   assert.equal(inspectReply('妈妈也想尝尝。', mom).usable, true)
   const oldFriend = prepareLetter({ content: '好久不见', recipient: '十年后的朋友', salutation: '老朋友' })
-  assert.deepEqual(inspectReply('老朋友，好久不见。', oldFriend).issues, [])
+  assert.equal(inspectReply('老朋友，好久不见。', oldFriend).usable, true)
   const named = prepareLetter({ content: '我想你了', recipient: '十年后的朋友', salutation: '阿禾' })
   assert.equal(inspectReply('阿禾，我也想你。', named).usable, false)
-  assert.deepEqual(inspectReply('我也想你。', named).issues, [])
+  assert.equal(inspectReply('我也想你。', named).usable, true)
 })
 
 test('private context can support a detail for this letter only', () => {
@@ -85,7 +85,7 @@ test('only an invitation to imagine today permits that specific change in tense'
   assert.deepEqual(inspectReply('会。今天我也把一只旧钟修好了。', letter).issues, [])
   const normal = prepareLetter({ ...input, content: '只是想告诉你，今天下雪了。' })
   assert.equal(normal.cues.imaginedDay, false)
-  assert.deepEqual(inspectReply('那就好。', normal).issues, [])
+  assert.ok(inspectReply('那就好。', normal).issues.length)
   assert.ok(inspectReply('那就好。冷不冷？', normal).issues.length)
 })
 
@@ -95,7 +95,7 @@ test('grief and an old teacher’s question preserve the two speakers', () => {
   assert.deepEqual(inspectReply('小满。再让我叫一声，小满。', grief).issues, [])
   const teacher = prepareLetter({ recipient: '十年后的林老师', content: '您当时问我，手放在什么地方。' })
   assert.equal(inspectReply('那天你问我这话的时候，我不知道。', teacher).usable, false)
-  assert.deepEqual(inspectReply('这回轮到我交作业了。', teacher).issues, [])
+  assert.deepEqual(inspectReply('这回轮到我交作业了。我得再想想。', teacher).issues, [])
 })
 
 test('a printed instruction or stray signature cannot become a second ending', () => {
@@ -123,4 +123,23 @@ test('distinguish missing a recipient from telling a friend about a loss', () =>
   assert.ok(inspectReply('你问的那件事，我想了很久。', absent).issues.length)
   const present = prepareLetter({ recipient: '十年后的朋友', content: '外婆去世了，我有点想家。' })
   assert.equal(inspectReply(meeting, present).usable, true)
+})
+
+test('short greetings get a personal follow-up without padding explicit brief requests', async t => {
+  const input = { recipient: '十年后的朋友', content: '我想你了。' }
+  const better = '我也想你。真想拉你出去走走，走到哪儿算哪儿。'
+  const fetch = provider(t, ['我也想你。', better, '我也想你。'])
+  assert.equal((await generateLetterReply(input)).reply, better)
+  const revision = JSON.parse(fetch.mock.calls[1].arguments[1].body).messages
+  assert.match(revision.at(-1).content, /保留原来的应声/)
+  assert.equal((await generateLetterReply({ ...input, content: '想你了。只回我四个字就好。' })).reply, '我也想你。')
+  assert.equal(fetch.mock.callCount(), 3)
+})
+
+test('an expansion cannot replace a brief reply with invented history or break retries', async t => {
+  const input = { recipient: '十年后的哥哥', content: '我想你了。' }
+  const fetch = provider(t, ['我也想你。', '你小时候一看见我就往我怀里钻。', '我也想你。', null])
+  assert.equal((await generateLetterReply(input)).reply, '我也想你。')
+  assert.equal((await generateLetterReply(input)).reply, '我也想你。')
+  assert.equal(fetch.mock.callCount(), 4)
 })

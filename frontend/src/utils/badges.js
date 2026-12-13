@@ -3,7 +3,7 @@ export const badgeList = [
     id: 'badge_first_letter',
     name: '初次倾诉',
     icon: '📝',
-    description: '写下第一封信，把心事说给未来的自己听。'
+    description: '写下第一封信，把心事说给想念的人听。'
   },
   {
     id: 'badge_treehole_10',

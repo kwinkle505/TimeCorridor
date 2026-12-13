@@ -3,7 +3,7 @@
     <button type="button" class="read" @click="$emit('view', letter.id)">
       <span class="heading"><strong>致{{ letter.recipient || '未来' }}</strong><time>{{ letter.write_date || letter.created_at?.slice(0, 10) }}</time></span>
       <span class="excerpt">{{ letter.content }}</span>
-      <span v-if="letter.reply" class="answer">{{ replyPreview }}</span>
+      <span v-if="letter.reply" class="answer">{{ letter.reply_source === 'ai' ? 'AI 回信 · ' : '回信 · ' }}{{ replyPreview }}</span>
       <span class="tail"><span>{{ moods.join(' · ') }}</span><span>{{ letter.reply ? '读原信与回信' : '读完整信件' }} →</span></span>
     </button>
     <PostActions :post="letter" :busy="busy" @react="(post, action) => $emit('react', post, action)" />

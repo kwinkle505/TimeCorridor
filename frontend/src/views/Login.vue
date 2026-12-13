@@ -18,7 +18,7 @@
           <h1 class="brand-title">时空回廊</h1>
           <p class="brand-slogan">Time Corridor</p>
           <div class="brand-divider"></div>
-          <p class="brand-desc">写给未来的自己<br>让时间见证成长</p>
+          <p class="brand-desc">写给想念的人<br>也写给未来的自己</p>
           <div class="brand-features">
             <div class="brand-feature">
               <AppIcon name="el-icon-message" />

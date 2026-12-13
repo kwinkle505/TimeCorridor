@@ -2,13 +2,15 @@ const Router = require('koa-router')
 const { run, get, all, transaction } = require('../db')
 const { auth, getRequestUser } = require('../middleware/auth')
 const { validateId, validatePagination, validateString, validateArray, validateDate, getLocalDateString, toBoolean, handleValidationError } = require('../utils/validate')
-const { describeLetter, countUnreadDeliveries } = require('../services/letterDelivery')
+const { describeLetter, countUnreadDeliveries, replySourceSQL } = require('../services/letterDelivery')
 
 const { bookmark, listPosts } = require('../services/community')
 const router = new Router({ prefix: '/api/letters' })
 
 const { aiLimit } = require('../middleware/rateLimit')
 const { sendLetter } = require('../services/sendLetter')
+
+const replySource = replySourceSQL('letters')
 
 const limitImmediateReplies = (ctx, next) => ctx.request.body?.deliverOn ? next() : aiLimit(ctx, next)
 
@@ -75,7 +77,7 @@ router.get('/my', auth, async (ctx) => {
   }
   const filter = where.join(' AND ')
   const letters = await all(`
-    SELECT *, (SELECT reason FROM story_moderation WHERE letter_id = letters.id) AS moderation_reason FROM letters WHERE ${filter} ORDER BY julianday(created_at) DESC, id DESC LIMIT ? OFFSET ?
+    SELECT *, ${replySource}, (SELECT reason FROM story_moderation WHERE letter_id = letters.id) AS moderation_reason FROM letters WHERE ${filter} ORDER BY julianday(created_at) DESC, id DESC LIMIT ? OFFSET ?
   `, [...params, size, offset])
   const { total } = await get(`SELECT COUNT(*) as total FROM letters WHERE ${filter}`, params)
   ctx.set('Cache-Control', 'no-store')
@@ -85,7 +87,7 @@ router.get('/my', auth, async (ctx) => {
 router.get('/my/:id', auth, async (ctx) => {
   const id = validateId(ctx)
   if (!id) return
-  const letter = await get('SELECT *, (SELECT reason FROM story_moderation WHERE letter_id = letters.id) AS moderation_reason FROM letters WHERE id = ? AND user_id = ?', [id, ctx.state.user.id])
+  const letter = await get(`SELECT *, ${replySource}, (SELECT reason FROM story_moderation WHERE letter_id = letters.id) AS moderation_reason FROM letters WHERE id = ? AND user_id = ?`, [id, ctx.state.user.id])
   if (!letter) ctx.throw(404, '信件不存在')
   ctx.set('Cache-Control', 'no-store')
   ctx.body = { code: 200, data: describeLetter(letter) }
@@ -141,12 +143,12 @@ router.get('/:id', async (ctx) => {
 
   const reader = await getRequestUser(ctx)
   const letter = await get(`
-    SELECT l.*, u.nickname as author_name,
-      EXISTS (SELECT 1 FROM bookmarks WHERE user_id = ? AND kind = 'story' AND target_id = l.id) AS saved,
-      EXISTS (SELECT 1 FROM letter_likes WHERE user_id = ? AND letter_id = l.id) AS liked
-    FROM letters l
-    JOIN users u ON l.user_id = u.id
-    WHERE l.id = ?
+    SELECT letters.*, ${replySource}, u.nickname as author_name,
+      EXISTS (SELECT 1 FROM bookmarks WHERE user_id = ? AND kind = 'story' AND target_id = letters.id) AS saved,
+      EXISTS (SELECT 1 FROM letter_likes WHERE user_id = ? AND letter_id = letters.id) AS liked
+    FROM letters
+    JOIN users u ON letters.user_id = u.id
+    WHERE letters.id = ?
   `, [reader?.id ?? null, reader?.id ?? null, id])
 
   if (!letter) {

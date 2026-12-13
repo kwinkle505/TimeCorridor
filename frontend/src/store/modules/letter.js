@@ -144,7 +144,7 @@ const actions = {
     const { id, recipient, deliverOn, reply, isPublic } = await letterApi.sendLetter(request)
     if (session !== tokenStorage.getToken() || session !== rootState.auth.token) throw new Error('账号已变化，请回原账号查看信箱')
     const { salutation, content, moods, types, writeDate } = request
-    const payload = { recipient, salutation, content, moods, types, writeDate, reply, isPublic }
+    const payload = { recipient, salutation, content, moods, types, writeDate, reply, isPublic, reply_source: reply ? 'ai' : null }
     const saved = {
       id,
       created_at: new Date().toISOString(),

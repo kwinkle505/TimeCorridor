@@ -131,12 +131,9 @@
             </div>
           </el-tab-pane>
         </el-tabs>
-        <el-dialog :model-value="!!preview" title="审核公开信件" width="min(94vw, 620px)" @close="preview = null">
+        <el-dialog :model-value="!!preview" title="审核公开信件" class="letter-dialog" width="min(96vw, 740px)" @close="preview = null">
           <template v-if="preview">
-            <h3>写给{{ preview.recipient }}</h3>
-            <p class="review-text">{{ preview.salutation }}</p>
-            <p class="review-text">{{ preview.content }}</p>
-            <template v-if="preview.reply"><h3>回信</h3><p class="review-text">{{ preview.reply }}</p></template>
+            <LetterReply class="review-text" :letter="preview" preview />
             <p>下架后，作者仍能在信箱阅读原信与回信，但不能再次公开这封信。下架原因会向作者展示。</p>
             <el-input v-model="reason" type="textarea" maxlength="200" show-word-limit placeholder="填写下架原因" aria-label="下架原因" />
           </template>
@@ -152,10 +149,13 @@
 
 <script>
 import { mapGetters } from 'vuex'
-import { adminApi } from '@/api'
+import { adminApi, letterApi } from '@/api'
+import LetterReply from '@/components/letter/LetterReply.vue'
+import '@/assets/styles/letter-reading.less'
 
 export default {
   name: 'AdminPage',
+  components: { LetterReply },
   data() {
     return {
       activeTab: 'stats',
@@ -195,9 +195,22 @@ export default {
   mounted() {
     if (this.isAdmin) {
       this.loadStats()
+      const id = this.$route.query.letter
+      if (typeof id === 'string' && /^[1-9]\d*$/.test(id)) this.reviewStory(id)
     }
   },
   methods: {
+    async reviewStory(id) {
+      this.activeTab = 'letters'
+      this.$router.replace({ path: '/admin' })
+      try {
+        const post = await letterApi.getLetter(id)
+        if (!post.is_public) throw new Error()
+        if (this.activeTab === 'letters' && !this.preview) this.preview = post
+      } catch {
+        this.$message.info('这封信目前无法公开查看')
+      }
+    },
     formatDate(str) {
       if (!str) return ''
       return str.replace('T', ' ').substring(0, 19)

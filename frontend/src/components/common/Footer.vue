@@ -12,7 +12,7 @@
             <span class="logo-icon">⏳</span>
             <span class="logo-text">时空回廊</span>
           </div>
-          <p class="brand-desc">写给未来的自己，让时间见证成长<br>在这个时空回廊里，每一封信都是一颗穿越时空的星辰</p>
+          <p class="brand-desc">写给想念的人，也写给自己。<br>有些话，隔着十年说给你听。</p>
           <div class="social-icons">
             <button type="button" class="social-item" title="支持一下" @click="showWechat = true">
               <div class="social-icon">

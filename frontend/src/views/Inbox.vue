@@ -11,7 +11,7 @@
 
       <form class="inbox-filters" role="search" @submit.prevent="applyFilters">
         <el-input v-model="keyword" clearable maxlength="100" placeholder="搜索收件人、原信或回信" aria-label="搜索我的信件" @clear="applyFilters" />
-        <el-select v-model="visibility" aria-label="信件可见范围" @change="applyFilters">
+        <el-select v-model="visibility" placeholder="全部信件" :empty-values="[null, undefined]" aria-label="信件可见范围" @change="applyFilters">
           <el-option label="全部信件" value="" />
           <el-option label="仅自己可见" value="private" />
           <el-option label="已公开" value="public" />
@@ -44,7 +44,7 @@
               </el-tag>
             </div>
             <p class="letter-preview">{{ letter.locked ? '封存中，到期即可打开' : letter.content }}</p>
-            <span class="letter-date">{{ letter.deliver_on ? letter.deliver_on + ' 投递' : letterDate(letter) }}<span v-if="letter.reply"> · 有回信</span></span>
+            <span class="letter-date">{{ letter.deliver_on ? letter.deliver_on + ' 投递' : letterDate(letter) }}<span v-if="letter.reply"> · {{ letter.reply_source === 'ai' ? 'AI 回信' : '有回信' }}</span></span>
           </router-link>
         </li>
       </ul>
@@ -53,33 +53,29 @@
         <el-pagination :current-page="page" :page-size="pageSize" :total="total" :pager-count="5" layout="prev, pager, next" background @current-change="changePage" />
       </div>
 
-      <el-dialog :model-value="Boolean(selectedId)" title="我的信件" width="min(94vw, 640px)" @close="closeLetter">
+      <el-dialog :model-value="Boolean(selectedId)" class="letter-dialog" :title="selected?.locked ? '等待送达' : '我的信件'" width="min(96vw, 768px)" destroy-on-close @close="closeLetter">
         <p v-if="detailLoading" role="status">正在打开信件…</p>
         <div v-else-if="detailError" role="alert">
           <p>{{ detailError }}</p>
           <el-button @click="loadLetter(selectedId)">重试</el-button>
         </div>
-        <article v-else-if="selected">
-          <h2>写给{{ selected.recipient || '未来' }}</h2>
-          <p class="letter-date">{{ letterDate(selected) }} · {{ letterStatus(selected) }}</p>
-          <section v-if="selected.locked" class="letter-text">
-            <h3>等待送达</h3>
-            <p>这封信将在 {{ selected.deliver_on }} 投递到你的时光信箱。</p>
+        <article v-else-if="selected" :key="selected.id">
+          <section v-if="selected.locked" class="sealed">
+            <AppIcon name="el-icon-message" />
+            <h2>写给{{ selected.recipient || '未来' }}</h2>
+            <p>{{ letterDate(selected) }} 封存</p>
+            <p>{{ selected.deliver_on }} 送达信箱</p>
           </section>
-          <section v-else class="letter-text">
-            <h3>原信</h3>
-            <p v-if="selected.salutation">{{ selected.salutation }}</p>
-            <p>{{ selected.content }}</p>
-          </section>
-          <section v-if="selected.reply" class="letter-text">
-            <h3>回信</h3>
-            <p>{{ selected.reply }}</p>
-          </section>
+          <LetterReply v-else :letter="selected" />
           <p v-if="selected.moderation_reason" class="letter-text">管理员已下架公开展示。原因：{{ selected.moderation_reason }}</p>
           <div class="letter-actions">
-            <el-button v-if="selected.is_public" size="small" :disabled="saving" @click="changeVisibility(false)">设为私密</el-button>
-            <el-button v-else-if="!selected.locked && !selected.moderation_reason" type="primary" size="small" :disabled="saving" @click="changeVisibility(true)">公开到故事墙</el-button>
-            <el-button type="danger" plain size="small" :disabled="saving" @click="deleteLetter">删除信件</el-button>
+            <router-link to="/write"><AppIcon name="el-icon-edit" />再写一封</router-link>
+            <el-button v-if="selected.is_public" link :disabled="saving" @click="changeVisibility(false)">设为私密</el-button>
+            <el-button v-else-if="!selected.locked && !selected.moderation_reason" link :disabled="saving" @click="changeVisibility(true)">公开到故事墙</el-button>
+            <details>
+              <summary>管理信件 <AppIcon name="el-icon-arrow-down" /></summary>
+              <el-button type="danger" link :disabled="saving" @click="deleteLetter">删除信件</el-button>
+            </details>
           </div>
         </article>
       </el-dialog>
@@ -88,12 +84,15 @@
 </template>
 
 <script>
+import LetterReply from '@/components/letter/LetterReply.vue'
+import { confirmPublish } from '@/components/letter/confirmPublish'
 import { letterApi } from '@/api'
 import { formatDate } from '@/utils/helpers'
 import { mapState, mapActions } from 'vuex'
 
 export default {
   name: 'Inbox',
+  components: { LetterReply },
   data() {
     return {
       letters: [],
@@ -229,9 +228,7 @@ export default {
       try {
         if (isPublic) {
           try {
-            await this.$confirm('访客将能在故事墙看到原信和回信。', '公开信件', {
-              confirmButtonText: '公开', cancelButtonText: '取消', type: 'warning'
-            })
+            await confirmPublish(this.selected)
           } catch {
             return
           }
@@ -283,23 +280,18 @@ export default {
 .letter-list { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .letter-entry { display: block; padding: 20px; color: inherit; }
 .letter-entry:focus-visible { outline: 2px solid @primary-color; outline-offset: 2px; }
-.letter-entry-header, .letter-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.letter-entry-header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .letter-entry-header { justify-content: space-between; }
 .letter-preview { margin: 12px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: @text-secondary; }
 .letter-date { font-size: 13px; color: @text-secondary; }
 .letter-text { margin: 22px 0; overflow-wrap: anywhere; }
-.letter-text p { white-space: pre-wrap; font: 17px/1.95 'Songti SC', SimSun, serif; }
-.letter-list .card { background: var(--paper); border-left: 3px solid var(--seal); overflow: hidden; }
+.sealed { text-align: center; padding: 32px 16px; background: var(--paper); border: 1px solid #af937a70; border-radius: 5px; overflow-wrap: anywhere; }
+.sealed h2 { color: var(--seal); margin: 6px 0 14px; }
+.sealed > .app-icon { font-size: 42px; color: var(--seal); }
+.letter-list .card { background: var(--paper); border-left: 3px solid var(--seal); overflow: hidden; padding: 0; border-radius: 6px 14px 6px 6px; }
 .letter-entry-header strong { overflow-wrap: anywhere; }
 .dark-mode .letter-preview, .dark-mode .letter-date { color: #c9c1b7; }
-@media (prefers-reduced-motion: no-preference) {
-  .letter-text { transform-origin: top; animation: unfold 450ms ease-out; }
-}
-@keyframes unfold {
-  from { opacity: 0; transform: perspective(700px) rotateX(-18deg) translateY(-8px); }
-  to { opacity: 1; transform: perspective(700px) rotateX(0); }
-}
-.letter-actions .el-button { margin: 0; }
+
 @media (max-width: 600px) {
   .inbox-page { padding-top: 32px; }
   .inbox-filters { grid-template-columns: minmax(0, 1fr) auto; }

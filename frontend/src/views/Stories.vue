@@ -23,16 +23,16 @@
       </div>
       <el-pagination v-if="total > size" class="paging" layout="prev,pager,next" :pager-count="5" :current-page="page" :page-size="size" :total="total" @current-change="changePage" />
     </template>
-    <el-dialog :model-value="!!route.query.letter" title="公开信件" width="min(94vw, 680px)" top="6vh" @close="close">
+    <el-dialog :model-value="!!route.query.letter" title="故事墙" class="letter-dialog" width="min(96vw, 768px)" destroy-on-close @close="close">
       <p v-if="error" role="alert">{{ error }}</p>
       <p v-else-if="!letter" role="status">正在拆信…</p>
-      <article v-else class="reading">
-        <header>致{{ letter.recipient || '未来' }} · {{ letter.write_date || letter.created_at?.slice(0,10) }}</header>
-        <p v-if="letter.salutation">{{ letter.salutation }}</p>
-        <p>{{ letter.content }}</p>
-        <template v-if="letter.reply"><h3>十年后的回信</h3><p>{{ letter.reply }}</p></template>
-        <PostActions :post="letter" :busy="pending.has(letter.id)" @react="react" />
-        <el-button v-if="user && (user.id === letter.user_id || user.role === 'admin')" type="danger" plain @click="remove">删除信件</el-button>
+      <article v-else :key="letter.id">
+        <LetterReply :letter="letter" story />
+        <div class="letter-actions">
+          <PostActions :post="letter" :busy="pending.has(letter.id)" @react="react" />
+          <router-link v-if="user && user.id === letter.user_id" :to="{ name: 'Inbox', query: { letter: String(letter.id) } }">在信箱中管理 →</router-link>
+          <router-link v-else-if="user?.role === 'admin'" :to="{ path: '/admin', query: { letter: String(letter.id) } }">前往后台审核 →</router-link>
+        </div>
       </article>
     </el-dialog>
   </div>
@@ -40,8 +40,9 @@
 <script setup>
 import { reactive, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { letterApi, adminApi } from '@/api'
+import LetterReply from '@/components/letter/LetterReply.vue'
+import '@/assets/styles/letter-reading.less'
+import { letterApi } from '@/api'
 import { useCommunity } from '@/utils/useCommunity'
 import StoryCard from '@/components/letter/StoryCard.vue'
 import PostActions from '@/components/PostActions.vue'
@@ -102,21 +103,4 @@ async function openStory(id) {
     if (request === detailRequest) error.value = err.message || '无法打开信件'
   }
 }
-async function remove() {
-  const post = letter.value
-  try {
-    await ElMessageBox.confirm('原信和回信都将永久删除。只想撤回公开，可去信箱设为私密。', '确定删除信件？', { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' })
-  } catch { return }
-  try {
-    await (user.value.id === post.user_id ? letterApi : adminApi).deleteLetter(post.id)
-    close()
-    load(page.value)
-  } catch (err) { ElMessage.error(err.message || '删除失败') }
-}
 </script>
-<style scoped>
-.reading { padding: clamp(10px, 3vw, 26px); background: var(--paper); overflow-wrap: anywhere; color: var(--el-text-color-primary); }
-.reading header, .reading h3 { color: var(--seal); font-size: 15px; margin-bottom: 18px; }
-.reading h3 { border-top: 1px dashed var(--edge); padding-top: 22px; }
-.reading p { white-space: pre-wrap; margin-bottom: 20px; font: 18px/2 'Songti SC', SimSun, serif; }
-</style>

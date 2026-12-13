@@ -2,7 +2,7 @@
   <el-config-provider :locale="locale">
     <div class="app-shell" :class="{ 'dark-mode': darkMode }">
       <a href="#main-content" class="skip-link">跳到主要内容</a>
-      <AppHeader v-if="!$route.meta.hideHeader" />
+      <AppHeader v-show="!$route.meta.hideHeader"><BgmPlayer /></AppHeader>
       <main id="main-content" class="main-content" tabindex="-1">
         <router-view v-slot="{ Component, route }">
           <transition name="page">
@@ -11,8 +11,7 @@
         </router-view>
       </main>
       <AppFooter v-if="!$route.meta.hideHeader" />
-      <BackToTop />
-      <BgmPlayer />
+      <BackToTop v-if="$route.name !== 'Write'" />
     </div>
   </el-config-provider>
 </template>

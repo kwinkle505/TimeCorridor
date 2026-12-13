@@ -1,7 +1,7 @@
 <template>
   <div class="write-page container">
     <h1 class="page-title">{{ replyText ? '来自十年后的回信' : savedLetter ? '投递回执' : '写一封信' }}</h1>
-    <p class="page-subtitle">{{ replyText ? 'AI 回信 · 原信和回信已存入信箱' : savedLetter ? '到约定的那天，再回来读它' : '有些话，写下来就好。' }}</p>
+    <p v-if="!replyText" class="page-subtitle">{{ savedLetter ? '到约定的那天，再回来读它' : '有些话，写下来就好。' }}</p>
 
     <div v-if="!currentUser" class="auth-tip">
       <AppIcon name="el-icon-lock" style="font-size:48px;color:#D4926A" />
@@ -31,10 +31,7 @@
 
       <LetterReply
         v-if="savedLetter && replyText"
-        :replyText="replyText"
-        :original="savedLetter.content"
-        :is-public="savedLetter.isPublic"
-        :letter-id="savedLetter && savedLetter.id"
+        :letter="savedLetter" fresh
         @share="handleShare"
         @reset="handleReset"
       />
@@ -55,6 +52,7 @@ import { mapActions, mapGetters } from 'vuex'
 import { letterApi, tokenStorage } from '@/api'
 import LetterForm from '@/components/letter/LetterForm.vue'
 import LetterReply from '@/components/letter/LetterReply.vue'
+import { confirmPublish } from '@/components/letter/confirmPublish'
 
 export default {
   name: 'Write',
@@ -119,9 +117,7 @@ export default {
       this.sharing = true
       try {
         try {
-          await this.$confirm('公开后，访客可以阅读原信和回信。确定公开吗？', '分享到故事墙', {
-            confirmButtonText: '公开信件', cancelButtonText: '取消', type: 'warning'
-          })
+          await confirmPublish(letter)
         } catch {
           return
         }

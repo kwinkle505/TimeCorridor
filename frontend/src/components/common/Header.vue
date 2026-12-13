@@ -8,21 +8,26 @@
 
       <nav class="desktop-nav" aria-label="主导航">
         <router-link v-for="item in mainItems" :key="item.path" :to="item.path" class="nav-item" active-class="active">
-          {{ item.label }}
+          {{ item.label }}<span v-if="item.path === '/inbox' && unreadDeliveries" class="delivery-indicator">{{ unreadDeliveries }}</span>
         </router-link>
-        <el-dropdown trigger="click" placement="bottom" @command="go">
-          <button type="button" class="nav-item menu-trigger">
-            更多 <AppIcon name="el-icon-arrow-down" />
+        <el-dropdown v-for="group in groups" :key="group.label" trigger="click" placement="bottom" @command="go">
+          <button type="button" class="nav-item menu-trigger" :class="{ active: group.items.some(item => item.path === $route.path) }">
+            {{ group.label }} <AppIcon name="el-icon-arrow-down" />
           </button>
           <template #dropdown>
             <el-dropdown-menu>
-              <el-dropdown-item v-for="item in moreItems" :key="item.path" :command="item.path">{{ item.label }}</el-dropdown-item>
+              <el-dropdown-item v-for="item in group.items" :key="item.path" :command="item.path">{{ item.label }}</el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
       </nav>
 
       <div class="header-actions">
+        <router-link v-if="currentUser" to="/inbox" class="icon-button mobile-inbox" aria-label="我的信箱">
+          <AppIcon name="el-icon-message" />
+          <span v-if="unreadDeliveries" class="delivery-indicator mobile-delivery">{{ unreadDeliveries }}</span>
+        </router-link>
+        <slot />
         <button type="button" class="icon-button" aria-label="深色模式" :aria-pressed="String(isDarkMode)" @click="toggleTheme">
           <AppIcon :name="isDarkMode ? 'el-icon-moon' : 'el-icon-sunny'" />
         </button>
@@ -49,7 +54,6 @@
           :aria-label="mobileMenuOpen ? '关闭菜单' : (unreadDeliveries ? '打开菜单，' + unreadDeliveries + ' 封定时信待查看' : '打开菜单')" :aria-expanded="String(mobileMenuOpen)"
           aria-controls="mobile-navigation" @click="mobileMenuOpen = !mobileMenuOpen">
           <AppIcon :name="mobileMenuOpen ? 'el-icon-close' : 'el-icon-menu'" />
-          <span v-if="unreadDeliveries && !mobileMenuOpen" class="delivery-indicator mobile-delivery" aria-hidden="true">{{ unreadDeliveries }}</span>
         </button>
       </div>
     </div>
@@ -60,17 +64,21 @@
     <transition name="nav-panel">
       <nav v-if="mobileMenuOpen" id="mobile-navigation" class="mobile-nav" aria-label="移动端主导航">
         <div class="mobile-grid">
-          <router-link v-for="item in mobileItems" :key="item.path" :to="item.path" class="mobile-item"
+          <router-link v-for="item in mainItems" :key="item.path" :to="item.path" class="mobile-item"
             active-class="active" @click="closeMobileMenu()">
             {{ item.label }}
           </router-link>
         </div>
+        <div v-for="group in groups" :key="group.label" class="mobile-account">
+          <p class="mobile-username">{{ group.label }}</p>
+          <div class="mobile-grid">
+            <router-link v-for="item in group.items" :key="item.path" :to="item.path" class="mobile-item"
+              active-class="active" @click="closeMobileMenu()">{{ item.label }}</router-link>
+          </div>
+        </div>
         <div v-if="currentUser" class="mobile-account">
           <p class="mobile-username">{{ userName }}</p>
           <div class="mobile-grid">
-            <router-link to="/inbox" class="mobile-item" active-class="active" @click="closeMobileMenu()">
-              我的信箱<span v-if="unreadDeliveries" class="delivery-indicator">{{ unreadDeliveries }}</span>
-            </router-link>
             <router-link to="/profile" class="mobile-item" active-class="active" @click="closeMobileMenu()">我的足迹</router-link>
             <router-link v-if="currentUser.role === 'admin'" to="/admin" class="mobile-item" active-class="active" @click="closeMobileMenu()">后台管理</router-link>
             <button type="button" class="mobile-item logout-button" @click="handleAccount('logout')">退出登录</button>
@@ -85,33 +93,37 @@
 const mainItems = [
   { label: '首页', path: '/' },
   { label: '写信', path: '/write' },
-  { label: '树洞', path: '/treehole' },
-  { label: '时光胶囊', path: '/capsule' },
-  { label: '故事墙', path: '/stories' }
+  { label: '信箱', path: '/inbox' },
+  { label: '时光长廊', path: '/timeline' }
 ]
 
-const moreItems = [
-  { label: '时光长廊', path: '/timeline' },
-  { label: '情绪日记', path: '/journal' },
-  { label: '年度回顾', path: '/review' },
-  { label: '今日句签', path: '/quote' },
-  { label: '胶囊陈列馆', path: '/gallery' },
-  { label: '留言墙', path: '/wall' },
-  { label: '每日挑战', path: '/challenge' },
-  { label: '星光收集册', path: '/badges' }
+const groups = [
+  { label: '记录', items: [
+    { label: '情绪日记', path: '/journal' },
+    { label: '树洞', path: '/treehole' },
+    { label: '时光胶囊', path: '/capsule' },
+    { label: '年度回顾', path: '/review' }
+  ] },
+  { label: '探索', items: [
+    { label: '故事墙', path: '/stories' },
+    { label: '留言墙', path: '/wall' },
+    { label: '胶囊陈列馆', path: '/gallery' },
+    { label: '今日句签', path: '/quote' },
+    { label: '每日挑战', path: '/challenge' },
+    { label: '星光收集册', path: '/badges' }
+  ] }
 ]
 
 export default {
   name: 'AppHeader',
   data() {
-    return { mobileMenuOpen: false, mainItems, moreItems }
+    return { mobileMenuOpen: false, mainItems, groups }
   },
   computed: {
     isDarkMode() { return this.$store.state.settings.darkMode },
     currentUser() { return this.$store.state.auth.user },
     unreadDeliveries() { return this.currentUser ? this.$store.state.letter.unreadDeliveries : 0 },
     userName() { return this.currentUser?.nickname || this.currentUser?.username || '' },
-    mobileItems() { return [...this.mainItems, ...this.moreItems] }
   },
   watch: {
     '$route.fullPath'() { this.closeMobileMenu() },
@@ -280,4 +292,17 @@ export default {
 .nav-fade-enter-active, .nav-fade-leave-active { transition: opacity 170ms ease; }
 .nav-panel-enter-from, .nav-panel-leave-to { opacity: 0; transform: translateY(-6px); }
 .nav-fade-enter-from, .nav-fade-leave-to { opacity: 0; }
+
+.mobile-inbox { display: none; position: relative; }
+@media (max-width: @screen-md) {
+  .mobile-inbox { display: flex; }
+  .header-actions { gap: 0; }
+}
+@media (max-width: 415px) {
+  .header-inner { gap: 3px; padding-inline: 8px; }
+  .logo-link { gap: 4px; }
+  .logo-icon { display: none; }
+  .logo-text { font-size: 16px; }
+  .login-link { padding-inline: 6px; }
+}
 </style>

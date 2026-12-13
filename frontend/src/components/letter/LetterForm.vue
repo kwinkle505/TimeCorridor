@@ -1,7 +1,7 @@
 <template>
   <div class="letter-form" :class="{ focused }" @keydown.esc="setFocus(false)">
     <div v-if="hasDraft || draftFailed" class="draft-status">
-      <span role="status">{{ draftFailed ? '暂存失败，离开前请先复制正文' : restored ? '已恢复本页草稿，公开和回忆选项已重置' : '已暂存于当前标签页，关闭前请寄出' }}</span>
+      <span role="status">{{ draftFailed ? '暂存失败，离开前请先复制正文' : restored ? '已恢复本页草稿，公开和回忆选项已重置' : '草稿仅存于此标签页' }}</span>
       <el-button link @click="discardDraft">丢弃草稿</el-button>
     </div>
 
@@ -43,7 +43,8 @@
           </el-form-item>
           <el-form-item class="manuscript" label="正文">
             <el-input ref="bodyInput" v-model="form.content" type="textarea" :rows="focused ? 13 : 7"
-              :placeholder="prompts[promptIndex] || '从这里写起…'" maxlength="500" show-word-limit />
+              :placeholder="prompts[promptIndex] || '从这里写起…'" :maxlength="bodyLimit" show-word-limit />
+            <span v-if="form.content.length > bodyLimit" role="alert">即时回信支持 5000 字。请精简正文，或改回定时投递，已写的内容会保留。</span>
           </el-form-item>
           <button v-if="!form.content" type="button" class="pick-toggle" @click="promptIndex = (promptIndex + 1) % prompts.length">{{ promptIndex < 0 ? '找点灵感' : '换个开头' }}</button>
           <p v-if="focused" class="focus-note">{{ draftFailed ? '暂存失败，请先复制正文' : hasDraft ? '已暂存于当前标签页' : '写下正文后自动暂存' }}</p>
@@ -110,20 +111,13 @@
 
     <div v-show="reviewing" class="step-content">
       <h3 class="step-title" tabindex="-1">寄出前，再读一遍</h3>
-      <article class="confirm-card">
-        <header class="paper-head">
-          <strong>致{{ form.recipient }}</strong>
-          <span class="postmark">{{ season }} · {{ form.writeDate }}</span>
-        </header>
-        <p v-if="form.salutation">{{ form.salutation }}</p>
-        <p class="paper-body">{{ form.content }}</p>
-        <footer v-if="form.moods.length">{{ form.moods.join(' · ') }}</footer>
-      </article>
+      <LetterPaper v-if="reviewing" :letter="form" />
+      <p v-if="form.moods.length" class="dispatch">心情标记 · {{ form.moods.join(' · ') }}</p>
       <aside v-if="includedNote" class="memory">本次发送给 AI 的私人便笺<p class="excerpt">{{ includedNote }}</p></aside>
       <aside v-if="memory" class="memory">仅本次发送给 AI 的旧记录<p class="excerpt">{{ memory }}</p></aside>
       <p v-if="form.deliveryMode === 'scheduled'" class="dispatch">{{ form.deliverOn }} 送达站内信箱 · 仅自己可见 · 不生成回信</p>
       <p v-else class="dispatch" :class="{ publishing: form.isPublic }">
-        即时回信 · {{ form.isPublic ? '原信和回信将在故事墙公开，访客可读' : '仅自己可见' }}
+        即时回信 · {{ form.isPublic ? '寄出后，访客可看到昵称、心情标记、原信和自动生成的回信。想先读回信，可以返回修改并取消公开。' : '仅自己可见' }}
       </p>
     </div>
 
@@ -141,6 +135,7 @@
 
 <script>
 import { userApi, tokenStorage } from '@/api'
+import LetterPaper from './LetterPaper.vue'
 import TimelineFeed from '@/components/TimelineFeed.vue'
 import { formatDate } from '@/utils/helpers'
 
@@ -169,7 +164,7 @@ function createForm() {
 
 export default {
   name: 'LetterForm',
-  components: { TimelineFeed },
+  components: { TimelineFeed, LetterPaper },
   emits: ['submit', 'reset'],
   data() {
     return {
@@ -253,9 +248,6 @@ export default {
     includedNote() {
       return this.attachNote && !this.form.isPublic && this.form.deliveryMode === 'immediate' ? this.note.trim() : ''
     },
-    season() {
-      return ['冬', '春', '夏', '秋'][Math.floor(((new Date().getMonth() + 1) % 12) / 3)]
-    },
     needsReview() {
       return this.form.deliveryMode === 'scheduled' || this.form.isPublic || !!this.includedNote || !!this.memory?.trim()
     },
@@ -264,8 +256,9 @@ export default {
       if (this.form.isPublic) return '称呼和正文将交给 AI，昵称、原信和回信将在故事墙公开'
       return '仅自己可见 · ' + (this.needsReview ? '称呼、正文和所附内容将在确认后发给 AI' : '寄出后，AI 会根据收信人、称呼和正文回信')
     },
+    bodyLimit() { return this.form.deliveryMode === 'scheduled' ? 10000 : 5000 },
     canSend() {
-      return !this.choosing && !!this.form.recipient && !this.noteBusy && !!this.form.content.trim() && (this.form.deliveryMode !== 'scheduled' || !!this.form.deliverOn)
+      return this.form.content.length <= this.bodyLimit && !this.choosing && !!this.form.recipient && !this.noteBusy && !!this.form.content.trim() && (this.form.deliveryMode !== 'scheduled' || !!this.form.deliverOn)
     }
   },
   methods: {
@@ -462,18 +455,6 @@ export default {
 .focused .write-form { max-width: none; }
 .focused .stationery { padding: clamp(14px, 4vw, 38px); box-shadow: @shadow-card; }
 .focused :deep(.el-textarea__inner) { height: clamp(250px, 55dvh, 700px); }
-.confirm-card {
-  padding: clamp(16px, 4vw, 32px);
-  color: #412e25;
-  background: #fffaf0;
-  border: 1px solid #e5d3be;
-  border-radius: 5px;
-  font: 17px/2 'Songti SC', SimSun, serif;
-}
-.paper-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
-.postmark { border: 3px double currentColor; border-radius: 50%; color: #984a34; padding: 4px 14px; transform: rotate(-6deg); font: 13px/2 Georgia, serif; }
-.paper-body { white-space: pre-wrap; background: repeating-linear-gradient(transparent 0 calc(2em - 1px), #ebdecb calc(2em - 1px) 2em); }
-.confirm-card footer { font: 13px/1.7 @font-family-cn; margin-top: 20px; color: #775b4d; }
 .dispatch { margin-top: 18px; text-align: center; font-size: 14px; }
 .publishing { font-weight: bold; color: #963c28; }
 .form-actions { display: flex; justify-content: center; gap: 16px; margin-top: 32px; padding-top: 24px; border-top: 1px solid @border-color; }
@@ -489,11 +470,8 @@ export default {
   .custom-tag.checked { border-color: @accent-light; background: #52352b; }
   .publishing { color: @accent-light; }
   .form-actions { border-color: @dark-border-color-light; }
-  .confirm-card { background: #272a31; border-color: #514944; color: #f3e9db; }
-  .postmark, .confirm-card footer { color: #ecab89; }
-  .paper-body { background: none; }
 }
-.confirm-card { overflow-wrap: anywhere; }
+
 .form-actions .el-button { margin-left: 0; white-space: normal; min-height: 44px; }
 @media (max-width: @screen-sm) {
   .letter-form { padding: 16px; }
