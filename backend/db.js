@@ -99,6 +99,22 @@ async function initTables() {
     )
   `)
 
+  // 仅保存请求指纹和结果引用，私密附件不写入回执。
+  await run(`CREATE TABLE IF NOT EXISTS letter_receipts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, request_id TEXT NOT NULL, fingerprint TEXT NOT NULL,
+    letter_id INTEGER UNIQUE, created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(user_id, request_id)
+  )`)
+  await run(`CREATE TABLE IF NOT EXISTS story_moderation (
+    letter_id INTEGER PRIMARY KEY, admin_id INTEGER NOT NULL, reason TEXT NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`)
+  await run(`CREATE TRIGGER IF NOT EXISTS forget_letter_metadata AFTER DELETE ON letters
+    BEGIN
+      DELETE FROM letter_receipts WHERE letter_id=OLD.id;
+      DELETE FROM story_moderation WHERE letter_id=OLD.id;
+    END`)
+
   // 树洞消息表
   await run(`
     CREATE TABLE IF NOT EXISTS treehole_messages (

@@ -14,11 +14,11 @@ const router = new Router({ prefix: '/api/ai' })
 /**
  * 生成信件 AI 回信
  * POST /api/ai/reply
- * Body: { content, recipient, memory, note }
+ * Body: { content, recipient, salutation, memory, note }
  */
 router.post('/reply', auth, aiLimit, async (ctx) => {
   try {
-    const { content, recipient, memory, note } = ctx.request.body
+    const { content, recipient, salutation, memory, note } = ctx.request.body
 
     const validContent = validateString(content, {
       required: true,
@@ -36,6 +36,7 @@ router.post('/reply', auth, aiLimit, async (ctx) => {
       memory: validateString(memory, { max: 400, field: '本次回忆' }),
       content: validContent,
       recipient: validRecipient,
+      salutation: validateString(salutation, { max: 50, field: '称呼' }) || undefined,
       note: validateString(note, { max: 300, field: '私人便笺' })
     })
 

@@ -58,7 +58,11 @@
           <el-button type="primary" plain :loading="exporting" :disabled="clearing || migrating" @click="exportData">导出账号数据</el-button>
           <el-button type="danger" plain :loading="clearing" :disabled="exporting || migrating" @click="confirmClear">清空账号内容</el-button>
         </div>
-        <p v-if="migrateResult" class="migrate-result">{{ migrateResult }}</p>
+        <p v-if="migrateResult" role="status" class="migrate-result">{{ migrateResult }}</p>
+        <details v-if="migrationIssues.length">
+          <summary>查看 {{ migrationIssues.length }} 条失败原因</summary>
+          <p v-for="issue in migrationIssues" :key="issue">{{ issue }}</p>
+        </details>
       </div>
     </div>
   </div>
@@ -68,7 +72,8 @@
 import { mapState, mapGetters } from 'vuex'
 import Favorites from '@/components/Favorites.vue'
 import storage from '@/utils/storage'
-import { migrateApi, userApi } from '@/api'
+import { userApi } from '@/api'
+import { readLegacyData, importBatches } from '@/utils/legacyImport'
 
 export default {
   name: 'Profile',
@@ -80,7 +85,7 @@ export default {
       migrating: false,
       exporting: false,
       clearing: false,
-      migrateResult: '',
+      migrateResult: '', migrationIssues: [],
       editGender: 'secret'
     }
   },
@@ -167,7 +172,7 @@ export default {
         let password
         try {
           const { value } = await this.$prompt(
-            '这会永久删除本账号的信件、日记、树洞、胶囊、留言、收藏、打卡、点赞、访问记录和徽章。请输入当前密码确认。',
+            '这会永久删除本账号的信件、私人便笺、日记、树洞、胶囊、留言、收藏、打卡、点赞、访问记录和徽章。请输入当前密码确认。',
             '清空账号内容',
             { inputType: 'password', inputValidator: value => Boolean(value) || '请输入当前密码',
               confirmButtonText: '永久清空', cancelButtonText: '取消', type: 'warning' }
@@ -185,6 +190,7 @@ export default {
         this.$store.commit('treehole/CLEAR_MESSAGES')
         try { sessionStorage.removeItem('tc_letter_draft_' + this.currentUser.id) } catch { /* 暂存不可用 */ }
         this.migrateResult = ''
+        this.migrationIssues = []
         await this.refreshData()
         this.$message.success('账号内容已清空')
       } catch (err) {
@@ -205,43 +211,36 @@ export default {
       }
     },
     async migrateOldData() {
-      // 从 localStorage 读取旧数据
-      const oldLetters = storage.get('letters', [])
-      const oldTreehole = storage.get('treehole_messages', [])
-      const oldCapsules = storage.get('capsules', [])
-      const oldWall = storage.get('wall_messages', [])
-
-      const hasData = oldLetters.length || oldTreehole.length || oldCapsules.length || oldWall.length
-      if (!hasData) {
-        this.migrateResult = 'localStorage 中没有找到旧数据'
-        return
-      }
-
-      this.$confirm(
-        `检测到旧数据：${oldLetters.length}封信、${oldTreehole.length}条树洞、${oldCapsules.length}个胶囊、${oldWall.length}条留言。确认导入？`,
-        '导入旧数据',
-        { confirmButtonText: '确认导入', cancelButtonText: '取消', type: 'info' }
-      ).then(async () => {
-        this.migrating = true
-        this.migrateResult = ''
-        try {
-          const result = await migrateApi.importData({
-            letters: oldLetters,
-            treehole: oldTreehole,
-            capsules: oldCapsules,
-            wall: oldWall
-          })
-          const r = result || {}
-          this.migrateResult = `导入成功！信件${r.letters || 0}封、树洞${r.treehole || 0}条、胶囊${r.capsules || 0}个、留言${r.wall || 0}条`
-          this.$message.success('数据导入成功')
-          await this.refreshData()
-        } catch (err) {
-          this.migrateResult = '导入失败: ' + (err.message || '未知错误')
-          this.$message.error('导入失败')
-        } finally {
-          this.migrating = false
+      if (this.migrating) return
+      const session = this.$store.state.auth.token
+      this.migrationIssues = []
+      this.migrateResult = ''
+      let progress = ''
+      try {
+        const { data, total, summary, visibility } = readLegacyData()
+        if (!total) {
+          this.migrateResult = '此浏览器中没有找到旧数据'
+          return
         }
-      }).catch(() => {})
+        try {
+          await this.$confirm('将此浏览器中的旧记录导入当前账号 ' + this.currentUser.username + '。' +
+            summary + '。' + visibility + ' 请确认这些记录属于你。相同记录会跳过，原数据将保留。',
+          '导入旧数据', { confirmButtonText: '确认导入', cancelButtonText: '取消', type: 'warning' })
+        } catch { return }
+        this.migrating = true
+        const result = await importBatches(data, session, counts => {
+          progress = '新增 ' + counts.added + ' 条，重复 ' + counts.skipped + ' 条，失败 ' + counts.failed +
+            ' 条，忽略独立 AI 回复 ' + counts.ignored + ' 条'
+          this.migrateResult = '正在导入… ' + progress
+          this.migrationIssues = [...counts.issues]
+        })
+        this.migrateResult = '处理完毕。' + progress
+        if (result.added) await this.refreshData()
+      } catch (err) {
+        this.migrateResult = progress + ' 导入中断，已完成的批次保留，可重新导入。' + (err.message || '')
+      } finally {
+        this.migrating = false
+      }
     }
   }
 }

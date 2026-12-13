@@ -73,6 +73,7 @@ export const userApi = {
 // 信件相关 API
 export const letterApi = {
   // 创建信件
+  sendLetter: data => api.post('/api/letters/send', data, { timeout: 50000 }),
   createLetter: (data) => api.post('/api/letters', data),
   // 获取我的信件列表
   getMyLetters: (params) => api.get('/api/letters/my', { params }),
@@ -170,8 +171,7 @@ export const adminApi = {
   getStats: () => api.get('/api/admin/stats'),
   // 获取所有信件
   getAllLetters: (params) => api.get('/api/admin/letters', { params }),
-  // 删除信件
-  deleteLetter: (id) => api.delete(`/api/admin/letters/${id}`)
+  takeDownLetter: (id, reason) => api.put(`/api/admin/letters/${id}/takedown`, { reason })
 }
 
 // 数据迁移 API

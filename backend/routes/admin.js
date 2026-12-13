@@ -111,12 +111,12 @@ router.get('/letters', admin, async (ctx) => {
     SELECT l.*, u.username, u.nickname
     FROM letters l
     JOIN users u ON l.user_id = u.id
-    WHERE l.is_public = 1
+    WHERE l.is_public = 1 AND (l.deliver_on IS NULL OR l.deliver_on <= date('now','localtime'))
     ORDER BY l.created_at DESC
     LIMIT ? OFFSET ?
   `, [size, offset])
 
-  const { total } = await get('SELECT COUNT(*) as total FROM letters WHERE is_public = 1')
+  const { total } = await get("SELECT COUNT(*) as total FROM letters WHERE is_public = 1 AND (deliver_on IS NULL OR deliver_on <= date('now','localtime'))")
 
   ctx.body = {
     code: 200,
@@ -124,18 +124,18 @@ router.get('/letters', admin, async (ctx) => {
   }
 })
 
-// 删除信件（管理员）
-router.delete('/letters/:id', admin, async (ctx) => {
+// 仅下架公开展示，保留作者的原件和回信。
+router.put('/letters/:id/takedown', admin, async ctx => {
   const id = validateId(ctx)
   if (!id) return
-
-  await transaction(async ({ get, run }) => {
-    const letter = await get('SELECT id FROM letters WHERE id = ? AND is_public = 1', [id])
-    if (!letter) ctx.throw(404, '公开信件不存在')
-    await run('DELETE FROM letter_likes WHERE letter_id = ?', [id])
-    await run('DELETE FROM letters WHERE id = ?', [id])
+  const reason = ctx.request.body?.reason
+  if (typeof reason !== 'string' || !reason.trim() || reason.length > 200) ctx.throw(400, '请填写 1 至 200 字的下架原因')
+  await transaction(({ run }) => {
+    const { changes } = run("UPDATE letters SET is_public = 0 WHERE id = ? AND is_public = 1 AND (deliver_on IS NULL OR deliver_on <= date('now','localtime'))", [id])
+    if (!changes) ctx.throw(404, '该信件已不在故事墙')
+    run('INSERT INTO story_moderation(letter_id, admin_id, reason) VALUES (?, ?, ?)', [id, ctx.state.user.id, reason.trim()])
   })
-  ctx.body = { code: 200, message: '删除成功' }
+  ctx.body = { code: 200, message: '已下架，原信与回信仍在作者信箱' }
 })
 
 module.exports = router

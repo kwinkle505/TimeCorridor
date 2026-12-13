@@ -152,13 +152,16 @@ test('a simple update does not invite invented parallels or follow-up questions'
   assert.equal(fetch.mock.callCount(), 10)
 })
 
-test('family cues are scoped to letters about parents', async t => {
+test('family cues for future self require that explicit recipient and a mention of parents', async t => {
   const { fetch } = mockProvider(t)
-  await generateLetterReply({ content: '薄荷冒了两片叶子。' })
-  await generateLetterReply({ content: '爸吃完了我烤的面包。' })
-  const [plant, family] = fetch.mock.calls.map(call => JSON.parse(call.arguments[1].body).messages[0].content)
+  const content = '爸吃完了我烤的面包。'
+  await generateLetterReply({ content: '薄荷冒了两片叶子。', recipient: '十年后的自己' })
+  await generateLetterReply({ content, recipient: '十年后的自己' })
+  await generateLetterReply({ content })
+  const [plant, family, unspecified] = fetch.mock.calls.map(call => JSON.parse(call.arguments[1].body).messages[0].content)
   assert.doesNotMatch(plant, /爸|妈|父母/)
   assert.match(family, /沿用来信的称呼/)
+  assert.doesNotMatch(unspecified, /你和写信人是同一个人|沿用来信的称呼/)
 })
 
 test('custom family recipients speak as the addressee without switching to future self', async t => {

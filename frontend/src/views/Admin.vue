@@ -115,13 +115,7 @@
               </el-table-column>
               <el-table-column label="操作" width="100">
                 <template #default="{ row }">
-                  <el-button link
-                    size="small"
-                    style="color: #e07070;"
-                    @click="deleteLetter(row)"
-                  >
-                    删除
-                  </el-button>
+                  <el-button link type="primary" @click="preview = row; reason = ''">查看审核</el-button>
                 </template>
               </el-table-column>
             </el-table>
@@ -137,6 +131,20 @@
             </div>
           </el-tab-pane>
         </el-tabs>
+        <el-dialog :model-value="!!preview" title="审核公开信件" width="min(94vw, 620px)" @close="preview = null">
+          <template v-if="preview">
+            <h3>写给{{ preview.recipient }}</h3>
+            <p class="review-text">{{ preview.salutation }}</p>
+            <p class="review-text">{{ preview.content }}</p>
+            <template v-if="preview.reply"><h3>回信</h3><p class="review-text">{{ preview.reply }}</p></template>
+            <p>下架后，作者仍能在信箱阅读原信与回信，但不能再次公开这封信。下架原因会向作者展示。</p>
+            <el-input v-model="reason" type="textarea" maxlength="200" show-word-limit placeholder="填写下架原因" aria-label="下架原因" />
+          </template>
+          <template #footer>
+            <el-button @click="preview = null">关闭</el-button>
+            <el-button type="danger" :loading="moderating" :disabled="!reason.trim()" @click="takeDown">下架公开展示</el-button>
+          </template>
+        </el-dialog>
       </template>
     </div>
   </div>
@@ -161,6 +169,7 @@ export default {
       userPageSize: 20,
       userTotal: 0,
       // 信件管理
+      preview: null, reason: '', moderating: false,
       letterList: [],
       letterLoading: false,
       letterPage: 1,
@@ -274,21 +283,20 @@ export default {
       }
     },
 
-    // 删除信件
-    deleteLetter(row) {
-      this.$confirm(`确定删除信件 "${row.recipient || '未知收信人'}" 吗？此操作不可恢复。`, '警告', {
-        confirmButtonText: '确定删除',
-        cancelButtonText: '取消',
-        type: 'warning'
-      }).then(async () => {
-        try {
-          await adminApi.deleteLetter(row.id)
-          this.$message.success('删除成功')
-          this.loadLetters()
-        } catch (err) {
-          this.$message.error('删除失败: ' + (err.message || '未知错误'))
-        }
-      }).catch(() => {})
+    async takeDown() {
+      if (!this.preview || this.moderating || !this.reason.trim()) return
+      this.moderating = true
+      try {
+        await adminApi.takeDownLetter(this.preview.id, this.reason.trim())
+        this.preview = null
+        this.$message.success('已下架，作者的信件已保留')
+        if (this.letterList.length === 1 && this.letterPage > 1) this.letterPage--
+        await Promise.all([this.loadLetters(), this.loadStats()])
+      } catch (err) {
+        this.$message.error(err.message || '下架失败')
+      } finally {
+        this.moderating = false
+      }
     }
   },
   watch: {
@@ -308,6 +316,7 @@ export default {
 </script>
 
 <style lang="less" scoped>
+.review-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 10px 0 18px; }
 
 .admin-page {
   padding-bottom: @spacing-48;

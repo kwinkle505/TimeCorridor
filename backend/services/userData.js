@@ -1,3 +1,4 @@
+const { forgetReplies } = require('./sendLetter')
 const { transaction } = require('../db')
 const { getLocalDateString } = require('../utils/validate')
 const { describeLetter } = require('./letterDelivery')
@@ -40,6 +41,8 @@ function exportUserData(userId) {
 }
 
 async function clearUserContent(run, userId) {
+  forgetReplies(userId)
+  await run('DELETE FROM letter_receipts WHERE user_id = ?', [userId])
   for (const [content, likes, foreignKey] of likeTables) {
     await run(`
       UPDATE ${content} SET likes = MAX(0, COALESCE(likes, 0) - 1)

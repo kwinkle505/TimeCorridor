@@ -75,9 +75,10 @@
             <h3>回信</h3>
             <p>{{ selected.reply }}</p>
           </section>
+          <p v-if="selected.moderation_reason" class="letter-text">管理员已下架公开展示。原因：{{ selected.moderation_reason }}</p>
           <div class="letter-actions">
             <el-button v-if="selected.is_public" size="small" :disabled="saving" @click="changeVisibility(false)">设为私密</el-button>
-            <el-button v-else-if="!selected.locked" type="primary" size="small" :disabled="saving" @click="changeVisibility(true)">公开到故事墙</el-button>
+            <el-button v-else-if="!selected.locked && !selected.moderation_reason" type="primary" size="small" :disabled="saving" @click="changeVisibility(true)">公开到故事墙</el-button>
             <el-button type="danger" plain size="small" :disabled="saving" @click="deleteLetter">删除信件</el-button>
           </div>
         </article>
@@ -141,6 +142,7 @@ export default {
       this.applyFilters()
     },
     letterStatus(letter) {
+      if (letter.moderation_reason) return '已下架 · 仅自己可见'
       if (letter.locked) return '等待送达'
       if (letter.unread) return '待查看'
       return letter.is_public ? '已公开' : '仅自己可见'

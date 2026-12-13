@@ -1,0 +1,158 @@
+const { before, after, test } = require('node:test')
+const assert = require('node:assert/strict')
+const { mkdtempSync, rmSync, rmdirSync } = require('node:fs')
+const { tmpdir } = require('node:os')
+const { join } = require('node:path')
+const { once } = require('node:events')
+const { randomBytes } = require('node:crypto')
+const dir = mkdtempSync(join(tmpdir(), 'tc-delivery-'))
+const file = join(dir, 'test.sqlite')
+Object.assign(process.env, {
+  NODE_ENV: 'test', DB_PATH: file, JWT_SECRET: randomBytes(32).toString('hex'),
+  DEEPSEEK_API_KEY: 'test-only', SILICONFLOW_API_KEY: '', TRUST_PROXY: '0'
+})
+const app = require('../server')
+const db = require('../db')
+const { generateToken } = require('../middleware/auth')
+const { sendLetter } = require('../services/sendLetter')
+const { letterIdentity, formatReply } = require('../services/letterIdentity')
+const http = global.fetch
+let server, user, admin
+
+async function account(role) {
+  const { lastID: id } = await db.run("INSERT INTO users(username, password_hash, role) VALUES (?, 'test', ?)", [role, role])
+  return { id, token: generateToken({ id, role, username: role }) }
+}
+
+before(async () => {
+  await db.ready
+  user = await account('user')
+  admin = await account('admin')
+  server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+})
+after(async () => {
+  if (server) await new Promise(resolve => server.close(resolve))
+  await db.close()
+  for (const suffix of ['', '-shm', '-wal']) rmSync(file + suffix, { force: true })
+  rmdirSync(dir)
+})
+
+async function request(owner, route, body, method = body ? 'POST' : 'GET', status = 200) {
+  const res = await http('http://127.0.0.1:' + server.address().port + '/api/' + route, {
+    method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + owner.token },
+    body: body ? JSON.stringify(body) : undefined
+  })
+  const result = await res.json()
+  assert.equal(res.status, status, JSON.stringify(result))
+  return result.data
+}
+function letter(overrides = {}) {
+  return { content: '我学会包饺子了。', recipient: '十年后的父母', salutation: '妈妈', requestId: randomBytes(16).toString('hex'), ...overrides }
+}
+function provider(t) {
+  return t.mock.method(global, 'fetch', async () => Response.json({
+    choices: [{ message: { content: '给我留两个。\n\n—— 爱你的爸妈' } }]
+  }))
+}
+
+test('identity and signature reflect the actual recipient and leap years', () => {
+  for (const [recipient, address, expected] of [
+    ['父母', '亲爱的妈妈：', '妈妈'], ['父母', '爸爸', '爸爸'], ['父母', '爸爸妈妈', '爸妈'],
+    ['自己', '亲爱的我', '十年后的你'], ['外婆', '姥姥', '外婆'], ['哥哥', '', '哥哥'],
+    ['朋友', '小满', '你的朋友'], ['爱人', '亲爱的', '你的爱人'], ['林老师', '', '林老师']
+  ]) assert.equal(letterIdentity('十年后的' + recipient, address).signer, expected)
+  assert.equal(formatReply('好。', '妈妈', new Date(2024, 1, 29)), '好。\n\n—— 妈妈，于2034年2月28日')
+})
+
+test('concurrent sends and lost responses replay once per account with consistent role', async t => {
+  const ai = provider(t)
+  const body = letter({ note: '仅本次', memory: '旧日记' })
+  const send = () => request(user, 'letters/send', body)
+  const [a, b] = await Promise.all([send(), send()])
+  assert.deepEqual(a, b)
+  assert.deepEqual(await send(), a)
+  assert.equal(ai.mock.callCount(), 1)
+  assert.match(a.reply, /—— 妈妈，于/)
+  assert.doesNotMatch(a.reply, /爸妈/)
+  const prompt = JSON.parse(ai.mock.calls[0].arguments[1].body).messages
+  assert.match(prompt[0].content, /母亲/)
+  assert.match(prompt[1].content, /收信人：妈妈/)
+  await request(user, 'letters/send', { ...body, content: '变了' }, 'POST', 409)
+  await request(user, 'letters/send', { ...body, isPublic: true }, 'POST', 400)
+  assert.notEqual((await request(admin, 'letters/send', body)).id, a.id)
+  assert.equal(ai.mock.callCount(), 2)
+  const saved = await request(user, 'letters/my/' + a.id)
+  assert.equal(a.recipient, '十年后的妈妈')
+  assert.equal(saved.recipient, a.recipient)
+  assert.equal(saved.salutation, '妈妈')
+  assert.doesNotMatch(JSON.stringify(saved), /仅本次|旧日记|fingerprint/)
+})
+
+test('database failure after generation reuses the response and commits only once', async t => {
+  const ai = provider(t)
+  const body = letter({ content: '临时写入失败' })
+  await db.run("CREATE TEMP TRIGGER fail_save BEFORE INSERT ON letters BEGIN SELECT RAISE(ABORT, 'fixture'); END")
+  try { await assert.rejects(sendLetter(user.id, body), /fixture/) }
+  finally { await db.run('DROP TRIGGER fail_save') }
+  const data = await sendLetter(user.id, body)
+  assert.equal(ai.mock.callCount(), 1)
+  assert.equal((await db.get('SELECT COUNT(*) n FROM letters WHERE content=?', [body.content])).n, 1)
+  assert.equal((await sendLetter(user.id, body)).id, data.id)
+})
+
+test('sending without a recipient cannot silently select future self', async t => {
+  const ai = provider(t)
+  await request(user, 'letters/send', letter({ recipient: '' }), 'POST', 400)
+  await request(user, 'ai/reply', letter({ recipient: undefined }), 'POST', 400)
+  assert.equal(ai.mock.callCount(), 0)
+})
+
+test('scheduled requests do not call AI or disclose the sealed text', async t => {
+  const ai = provider(t)
+  const body = letter({ deliverOn: '2099-01-01' })
+  const a = await request(user, 'letters/send', body)
+  assert.deepEqual(await request(user, 'letters/send', body), a)
+  assert.equal(ai.mock.callCount(), 0)
+  assert.equal((await request(user, 'letters/my/' + a.id)).content, undefined)
+})
+
+test('moderation removes the listing, keeps the owner copy and records a reason', async t => {
+  provider(t)
+  const { id } = await request(user, 'letters/send', letter({ isPublic: true }))
+  await request(admin, 'letters/' + id + '/bookmark', { saved: true }, 'PUT')
+  const action = 'admin/letters/' + id + '/takedown'
+  await request(user, action, { reason: '示例' }, 'PUT', 403)
+  await request(admin, action, { reason: '  ' }, 'PUT', 400)
+  await request(admin, action, { reason: '误含联系方式' }, 'PUT')
+  const mine = await request(user, 'letters/my/' + id)
+  assert.equal(mine.moderation_reason, '误含联系方式')
+  assert.ok(mine.content && mine.reply && !mine.is_public)
+  assert.equal((await request(admin, 'letters/public')).total, 0)
+  assert.equal((await request(admin, 'user/favorites')).total, 0)
+  await request(user, 'letters/' + id + '/public', { isPublic: true }, 'PUT', 409)
+  assert.equal((await db.get('SELECT admin_id FROM story_moderation WHERE letter_id=?', [id])).admin_id, admin.id)
+  await request(user, 'letters/' + id, null, 'DELETE')
+  assert.equal(await db.get('SELECT 1 FROM story_moderation WHERE letter_id=?', [id]), undefined)
+})
+
+test('migration covers all batches, counts invalid rows and skips prior imports without republishing', async () => {
+  const records = Array.from({ length: 201 }, (_, n) => ({ content: '旧信' + n, isPublic: 'false' }))
+  const body = {
+    letters: [...records, { content: '' }], wall: [{ content: '留言' }],
+    treehole: [{ content: '你好' }, { type: 'ai', content: '收到' }],
+    capsules: [{ name: '胶囊', openDate: '2099-05-05', items: [] }]
+  }
+  const first = await request(user, 'migrate/import', body)
+  assert.equal(first.letters, 201)
+  assert.equal((await db.get("SELECT recipient FROM letters WHERE content='旧信0'")).recipient, '')
+  assert.equal(first.issues[0].index, 202)
+  assert.equal(first.ignoredReplies, 1)
+  await db.run("UPDATE letters SET recipient='自己' WHERE content='旧信1'")
+  records[0].isPublic = true
+  const replay = await request(user, 'migrate/import', body)
+  assert.equal(replay.skipped, 204)
+  assert.equal(replay.failed, 1)
+  assert.equal((await db.get("SELECT is_public FROM letters WHERE content='旧信0'")).is_public, 0)
+  assert.equal((await request(admin, 'migrate/import', { letters: records.slice(0, 1) })).letters, 1)
+})

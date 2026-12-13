@@ -1,8 +1,8 @@
 /**
  * 信件模块 (letter)
- * 管理用户写给未来自己的信件，通过后端 API 操作
+ * 管理用户写给亲友和自己的信件，通过后端 API 操作
  */
-import { letterApi } from '@/api'
+import { letterApi, tokenStorage } from '@/api'
 
 const state = {
   letters: [],
@@ -43,7 +43,7 @@ const mutations = {
     state.currentLetter = letter
   },
   ADD_LETTER(state, letter) {
-    state.letters.unshift(letter)
+    state.letters = [letter, ...state.letters.filter(item => item.id !== letter.id)]
   },
   UPDATE_LETTER(state, updatedLetter) {
     const index = state.letters.findIndex(item => item.id == updatedLetter.id)
@@ -139,8 +139,12 @@ const actions = {
   /**
    * 保存信件（新增）- 通过后端 API
    */
-  async saveLetter({ commit }, payload) {
-    const { id, deliverOn } = await letterApi.createLetter(payload)
+  async saveLetter({ commit, rootState }, request) {
+    const session = rootState.auth.token
+    const { id, recipient, deliverOn, reply, isPublic } = await letterApi.sendLetter(request)
+    if (session !== tokenStorage.getToken() || session !== rootState.auth.token) throw new Error('账号已变化，请回原账号查看信箱')
+    const { salutation, content, moods, types, writeDate } = request
+    const payload = { recipient, salutation, content, moods, types, writeDate, reply, isPublic }
     const saved = {
       id,
       created_at: new Date().toISOString(),

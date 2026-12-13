@@ -1,0 +1,107 @@
+const { createHash } = require('node:crypto')
+const { transaction } = require('../db')
+const { validateString, validateDate, validateArray, toBoolean, getLocalDateString } = require('../utils/validate')
+const { generateLetterReply } = require('./ai')
+const { letterIdentity, formatReply } = require('./letterIdentity')
+
+const inFlight = new Map()
+const pending = new Map()
+const ttl = 15 * 60 * 1000
+
+function forget(key) {
+  clearTimeout(pending.get(key)?.timer)
+  pending.delete(key)
+}
+
+function forgetReplies(uid) {
+  for (const key of pending.keys()) if (key.startsWith(uid + ':')) forget(key)
+}
+
+function fail(status, message) {
+  throw Object.assign(new Error(message), { status, expose: true })
+}
+
+function normalize(body) {
+  const deliverOn = validateDate(body.deliverOn)
+  const isPublic = toBoolean(body.isPublic)
+  const str = (value, field, max, required = false) => validateString(value, { field, max, required }) || ''
+  if (deliverOn && isPublic) fail(400, '定时信须先设为私密')
+  if ((deliverOn || isPublic) && (body.memory || body.note)) fail(400, '只有私密即时信可以附加回忆或便笺')
+  return {
+    content: str(body.content, '正文', deliverOn ? 10000 : 5000, true),
+    recipient: str(body.recipient, '收信人', 100, true),
+    salutation: str(body.salutation, '称呼', 50),
+    writeDate: str(body.writeDate, '写信日期', 50),
+    moods: validateArray(body.moods).filter(m => typeof m === 'string' && m.length <= 50).slice(0, 8),
+    note: str(body.note, '便笺', 300), memory: str(body.memory, '回忆', 400), isPublic, deliverOn
+  }
+}
+
+function completed(db, row, uid) {
+  const letter = db.get('SELECT id, recipient, reply, is_public, deliver_on FROM letters WHERE user_id=? AND id=?', [uid, row.letter_id])
+  if (!letter) fail(409, '信件状态已变化，请查看信箱')
+  return { id: letter.id, recipient: letter.recipient, reply: letter.reply, isPublic: !!letter.is_public, deliverOn: letter.deliver_on }
+}
+
+async function dispatch(uid, requestId, letter, fingerprint, key) {
+  const args = [uid, requestId]
+  const lookup = db => db.get('SELECT rowid AS ticket, fingerprint, letter_id FROM letter_receipts WHERE user_id=? AND request_id=?', args)
+  const reservation = await transaction(db => {
+    const row = lookup(db)
+    if (row && row.fingerprint !== fingerprint) fail(409, '寄信内容已变化，请检查草稿')
+    if (row?.letter_id) return { saved: completed(db, row, uid) }
+    if (letter.deliverOn && letter.deliverOn <= getLocalDateString()) fail(400, '请选择未来的投递日期')
+    if (row) return row
+    db.run("DELETE FROM letter_receipts WHERE user_id=? AND letter_id IS NULL AND created_at < datetime('now','-1 day')", [uid])
+    db.run('INSERT INTO letter_receipts(user_id, request_id, fingerprint) VALUES(?,?,?)', [...args, fingerprint])
+    return lookup(db)
+  })
+  if (reservation.saved) return reservation.saved
+
+  // 网络请求不占用 SQLite 写事务。保存失败的回信仅在此进程短暂保留。
+  const { label, signer } = letterIdentity(letter.recipient, letter.salutation)
+  const cached = pending.get(key)
+  let reply = cached?.fingerprint === fingerprint && cached.ticket === reservation.ticket ? cached.reply : ''
+  if (!letter.deliverOn && !reply) {
+    const result = await generateLetterReply(letter)
+    if (result?.source === 'ai') reply = formatReply(result.reply, signer)
+    if (!reply) fail(503, '暂时没能收到完整的回信，请稍后再试')
+    if (pending.size >= 500) forget(pending.keys().next().value)
+    forget(key)
+    const entry = { fingerprint, ticket: reservation.ticket, reply }
+    pending.set(key, entry)
+    entry.timer = setTimeout(() => pending.delete(key), ttl).unref()
+  }
+
+  const saved = await transaction(db => {
+    const row = lookup(db)
+    if (!row || row.ticket !== reservation.ticket || row.fingerprint !== fingerprint) fail(409, '寄信已取消')
+    if (row.letter_id) return completed(db, row, uid)
+    const { lastID } = db.run(
+      "INSERT INTO letters(user_id,recipient,salutation,content,moods,types,reply,is_public,write_date,deliver_on) VALUES(?,?,?,?,?,'[]',?,?,?,?)",
+      [uid, label, letter.salutation, letter.content, JSON.stringify(letter.moods), reply, letter.isPublic, letter.writeDate, letter.deliverOn]
+    )
+    db.run('UPDATE letter_receipts SET letter_id=? WHERE user_id=? AND request_id=?', [lastID, ...args])
+    return { id: lastID, recipient: label, reply, isPublic: letter.isPublic, deliverOn: letter.deliverOn }
+  })
+  forget(key)
+  return saved
+}
+
+async function sendLetter(uid, body) {
+  const { requestId } = body
+  if (typeof requestId !== 'string' || !/^[a-f0-9]{32}$/.test(requestId)) fail(400, '寄信编号无效')
+  const letter = normalize(body)
+  const key = uid + ':' + requestId
+  const fingerprint = createHash('sha256').update(JSON.stringify(letter)).digest('hex')
+  const running = inFlight.get(key)
+  if (running) {
+    if (running.fingerprint !== fingerprint) fail(409, '本次寄信内容不一致')
+    return running.task
+  }
+  const task = dispatch(uid, requestId, letter, fingerprint, key)
+  inFlight.set(key, { task, fingerprint })
+  try { return await task } finally { inFlight.delete(key) }
+}
+
+module.exports = { sendLetter, forgetReplies }

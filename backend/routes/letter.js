@@ -7,6 +7,21 @@ const { describeLetter, countUnreadDeliveries } = require('../services/letterDel
 const { bookmark, listPosts } = require('../services/community')
 const router = new Router({ prefix: '/api/letters' })
 
+const { aiLimit } = require('../middleware/rateLimit')
+const { sendLetter } = require('../services/sendLetter')
+
+const limitImmediateReplies = (ctx, next) => ctx.request.body?.deliverOn ? next() : aiLimit(ctx, next)
+
+router.post('/send', auth, limitImmediateReplies, async ctx => {
+  try {
+    const data = await sendLetter(ctx.state.user.id, ctx.request.body)
+    ctx.set('Cache-Control', 'no-store')
+    ctx.body = { code: 200, data }
+  } catch (err) {
+    if (!handleValidationError(ctx, err)) throw err
+  }
+})
+
 // 创建信件
 router.post('/', auth, async (ctx) => {
   const { recipient, salutation, content, moods, types, reply, isPublic, writeDate, deliverOn } = ctx.request.body
@@ -60,7 +75,7 @@ router.get('/my', auth, async (ctx) => {
   }
   const filter = where.join(' AND ')
   const letters = await all(`
-    SELECT * FROM letters WHERE ${filter} ORDER BY julianday(created_at) DESC, id DESC LIMIT ? OFFSET ?
+    SELECT *, (SELECT reason FROM story_moderation WHERE letter_id = letters.id) AS moderation_reason FROM letters WHERE ${filter} ORDER BY julianday(created_at) DESC, id DESC LIMIT ? OFFSET ?
   `, [...params, size, offset])
   const { total } = await get(`SELECT COUNT(*) as total FROM letters WHERE ${filter}`, params)
   ctx.set('Cache-Control', 'no-store')
@@ -70,7 +85,7 @@ router.get('/my', auth, async (ctx) => {
 router.get('/my/:id', auth, async (ctx) => {
   const id = validateId(ctx)
   if (!id) return
-  const letter = await get('SELECT * FROM letters WHERE id = ? AND user_id = ?', [id, ctx.state.user.id])
+  const letter = await get('SELECT *, (SELECT reason FROM story_moderation WHERE letter_id = letters.id) AS moderation_reason FROM letters WHERE id = ? AND user_id = ?', [id, ctx.state.user.id])
   if (!letter) ctx.throw(404, '信件不存在')
   ctx.set('Cache-Control', 'no-store')
   ctx.body = { code: 200, data: describeLetter(letter) }
@@ -158,6 +173,7 @@ router.put('/:id/public', auth, async (ctx) => {
   await transaction(async ({ get, run }) => {
     const letter = await get('SELECT deliver_on FROM letters WHERE id = ? AND user_id = ?', [id, ctx.state.user.id])
     if (!letter) ctx.throw(403, '无权操作')
+    if (isPublic && await get('SELECT 1 FROM story_moderation WHERE letter_id = ?', [id])) ctx.throw(409, '该信件已被管理员下架，不能重新公开')
     if (isPublic && letter.deliver_on > getLocalDateString()) ctx.throw(409, '信件送达后才能公开')
     await run('UPDATE letters SET is_public = ? WHERE id = ?', [Number(isPublic), id])
   })

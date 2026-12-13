@@ -148,8 +148,13 @@ function getTodayDate() {
   var d = new Date()
   return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日'
 }
+function newRequestId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('')
+}
+
 function createForm() {
   return {
+    requestId: newRequestId(),
     recipient: '',
     types: [],
     salutation: '',
@@ -192,11 +197,13 @@ export default {
     try {
       const draft = JSON.parse(sessionStorage.getItem(this.draftKey))
       if (draft?.content && typeof draft.content === 'string' && Array.isArray(draft.types) && Array.isArray(draft.moods)) {
-        this.form = { ...createForm(), ...draft, types: [], isPublic: false, writeDate: getTodayDate() }
+        this.form = { ...createForm(), ...draft, types: [], isPublic: false }
+        if (!draft.requestId) this.form.requestId = newRequestId()
         if (draft.deliverOn && draft.deliverOn <= formatDate(new Date(), 'YYYY-MM-DD')) this.form.deliverOn = null
 
         this.choosing = !this.form.recipient
         this.$refs.extras.open = draft.deliveryMode === 'scheduled'
+        this.restoringDraft = true
         this.hasDraft = this.restored = true
       }
     } catch {
@@ -211,12 +218,17 @@ export default {
     'form.isPublic'(value) {
       if (value) this.resetContext()
     },
-    form: {
+    submission: {
       deep: true,
-      handler(form) {
+      handler() {
+        if (this.sent) return
+        const form = this.form
         if (!form.content.trim()) return this.removeDraft()
+        if (!this.restoringDraft) form.requestId = newRequestId()
+        this.restoringDraft = false
         try {
-          sessionStorage.setItem(this.draftKey, JSON.stringify({ ...form, isPublic: false }))
+          sessionStorage.setItem(this.draftKey, JSON.stringify({ ...form, isPublic: false,
+            requestId: form.isPublic || this.includedNote || this.memory?.trim() ? null : form.requestId }))
           this.hasDraft = true
           this.draftFailed = false
         } catch {
@@ -233,6 +245,11 @@ export default {
     }
   },
   computed: {
+    submission() {
+      const { content, recipient, salutation, moods, deliveryMode, deliverOn, isPublic } = this.form
+      return { content, recipient, salutation, moods, deliveryMode, deliverOn, isPublic,
+        memory: this.memory?.trim(), note: this.includedNote }
+    },
     includedNote() {
       return this.attachNote && !this.form.isPublic && this.form.deliveryMode === 'immediate' ? this.note.trim() : ''
     },
@@ -244,8 +261,8 @@ export default {
     },
     deliveryHint() {
       if (this.form.deliveryMode === 'scheduled') return '定时投递 · 仅保存原信，到期在信箱拆开'
-      if (this.form.isPublic) return '正文将交给 AI，原信和回信将在故事墙公开'
-      return '仅自己可见 · ' + (this.needsReview ? '正文和所附内容将在确认后发给 AI' : '寄出后，AI 会读信并回信')
+      if (this.form.isPublic) return '称呼和正文将交给 AI，昵称、原信和回信将在故事墙公开'
+      return '仅自己可见 · ' + (this.needsReview ? '称呼、正文和所附内容将在确认后发给 AI' : '寄出后，AI 会根据收信人、称呼和正文回信')
     },
     canSend() {
       return !this.choosing && !!this.form.recipient && !this.noteBusy && !!this.form.content.trim() && (this.form.deliveryMode !== 'scheduled' || !!this.form.deliverOn)
@@ -312,6 +329,7 @@ export default {
       event.returnValue = true
     },
     clearDraft() {
+      this.sent = true
       this.resetContext()
       this.removeDraft()
     },
@@ -362,13 +380,15 @@ export default {
     },
     handleSubmit() {
       if (!this.canSend) return
-      this.$emit('submit', { ...this.form }, this.form.isPublic || this.form.deliverOn ? '' : this.memory?.trim(), this.includedNote)
+      this.$emit('submit', { ...this.form, ...(this.includedNote ? { note: this.includedNote } : {}),
+        ...(this.memory?.trim() && !this.form.isPublic && !this.form.deliverOn ? { memory: this.memory.trim() } : {}) })
     },
     resetForm() {
       this.$emit('reset')
       this.$refs.extras.open = false
       this.focused = false
       this.clearDraft()
+      this.sent = false
       this.choosing = true
       this.customName = ''
       this.reviewing = false

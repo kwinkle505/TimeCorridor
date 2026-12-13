@@ -13,7 +13,7 @@
     <template v-else>
       <div v-if="replyError && !showLoading" class="reply-error" role="alert">
         <strong>{{ replyError }}</strong>
-        <p>信还在这里，尚未寄出。稍后可以重新寄出。</p>
+        <p>正文还在这里。可以先查看信箱，或保持原文不变再试一次。</p>
       </div>
       <LetterForm
         v-show="!showLoading && !savedLetter"
@@ -52,29 +52,9 @@
 
 <script>
 import { mapActions, mapGetters } from 'vuex'
-import { getSigner, getFutureDate } from '@/utils/letterSignature'
-import { letterApi, aiApi, tokenStorage } from '@/api'
+import { letterApi, tokenStorage } from '@/api'
 import LetterForm from '@/components/letter/LetterForm.vue'
 import LetterReply from '@/components/letter/LetterReply.vue'
-
-async function generateAIReply(content, recipient, memory, note) {
-  const signer = getSigner(recipient)
-  const res = await aiApi.generateReply({ content, recipient, ...(note ? { note } : {}), ...(memory ? { memory } : {}) })
-  if (res?.source !== 'ai' || typeof res.reply !== 'string') return ''
-  const lines = res.reply.split(/\r?\n/)
-  while (lines.length > 0) {
-    const last = lines[lines.length - 1].trim()
-    const signature = last.replace(/^[—–-]+\s*/, '')
-    if (last === '' || signature === signer || signature.startsWith(signer + '，于')) {
-      lines.pop()
-    } else {
-      break
-    }
-  }
-  const cleanBody = lines.join('\n').trim()
-  if (!cleanBody || /^(?:嘿，十年前的我|亲爱的孩子|老朋友|亲爱的你)[：:]$/.test(cleanBody)) return ''
-  return cleanBody + '\n\n—— ' + signer + '，于' + getFutureDate()
-}
 
 export default {
   name: 'Write',
@@ -103,7 +83,7 @@ export default {
   methods: {
     ...mapActions('letter', ['saveLetter']),
 
-    async handleSubmit(formData, memory, note) {
+    async handleSubmit(formData) {
       if (this.showLoading) return
       const session = this.$store.state.auth.token
       if (!session || session !== tokenStorage.getToken()) {
@@ -114,31 +94,15 @@ export default {
       this.showLoading = true
       window.scrollTo(0, 0)
       this.loadingText = formData.deliverOn ? '正在封存信件…' : '正在等回信…'
-      let waitingForReply = !formData.deliverOn
-      const slow = waitingForReply && setTimeout(() => {
+      const slow = formData.deliverOn ? undefined : setTimeout(() => {
         this.loadingText = '回信还在路上，信纸上的字都还在。'
       }, 8000)
       try {
-        const { content, recipient } = formData
-        const reply = waitingForReply ? await generateAIReply(content, recipient, memory, note) : ''
-        if (waitingForReply && !reply) {
-          this.replyError = '这次没能收到完整的回信。'
-          return
-        }
-        waitingForReply = false
-        clearTimeout(slow)
-        if (session !== tokenStorage.getToken()) throw new Error('登录账号已变化，信件未保存')
-        this.loadingText = '正在保存信件…'
-        this.savedLetter = await this.saveLetter({ ...formData, reply })
-        if (!this.savedLetter) throw new Error('保存信件失败，请重试')
+        this.savedLetter = await this.saveLetter(formData)
         this.$refs.letterForm?.clearDraft()
-        this.replyText = reply
+        this.replyText = this.savedLetter.reply || ''
       } catch (err) {
-        if (waitingForReply) {
-          this.replyError = err.response?.data?.message || '暂时没能收到回信。'
-        } else {
-          this.$message.error(err.message || '保存信件失败，请重试')
-        }
+        this.replyError = err.response?.data?.message || '还没确认信件是否送达。'
       } finally {
         clearTimeout(slow)
         this.showLoading = false
