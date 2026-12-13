@@ -108,6 +108,22 @@ test('sending without a recipient cannot silently select future self', async t =
   assert.equal(ai.mock.callCount(), 0)
 })
 
+test('a rejected public reply is not saved and the same request can be retried', async t => {
+  const ai = provider(t)
+  const invalid = async () => Response.json({ choices: [{ message: { content: '你外婆去世了。' } }] })
+  ai.mock.mockImplementationOnce(invalid)
+  ai.mock.mockImplementationOnce(invalid, 1)
+  const body = letter({ content: '能留一碗给你吗', isPublic: true })
+  await request(admin, 'letters/send', body, 'POST', 503)
+  const count = () => db.get('SELECT count(*) AS n FROM letters WHERE content=?', [body.content])
+  assert.equal((await count()).n, 0)
+  assert.equal(ai.mock.callCount(), 2)
+  const retried = await request(admin, 'letters/send', body)
+  assert.match(retried.reply, /给我留两个/)
+  assert.equal((await count()).n, 1)
+  await request(admin, 'letters/' + retried.id, null, 'DELETE')
+})
+
 test('scheduled requests do not call AI or disclose the sealed text', async t => {
   const ai = provider(t)
   const body = letter({ deliverOn: '2099-01-01' })

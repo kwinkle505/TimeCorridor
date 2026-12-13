@@ -13,25 +13,32 @@ function letterIdentity(recipient, salutation = '') {
   if (name === '朋友') signer = '你的朋友'
   if (name === '爱人') signer = '你的爱人'
   const label = name === relation ? recipient : recipient.replace(/父母$/, name)
-  return { name, label, signer, parent: mother.test(name) ? '母亲' : father.test(name) ? '父亲' : '' }
+  return { name, label, signer, address, parent: mother.test(name) ? '母亲' : father.test(name) ? '父亲' : '' }
 }
 
-function formatReply(reply, signer, now = new Date()) {
+function replyBody(reply, signer) {
   const lines = reply.trim().split(/\r?\n/)
   while (lines.length) {
     const last = lines.at(-1).trim()
     const signature = last.replace(/^[—–-]+\s*/, '')
-    if (!last || signature === signer || signature.startsWith(signer + '，于') ||
+    const instruction = /^[（(]?(?:落款(?:和|与)日期|日期和落款|署名和日期|信纸自带落款).{0,28}(?:信纸|自带|另写|省略|印好).{0,14}$/.test(last)
+    if (!last || instruction || signature === signer || signature.startsWith(signer + '，于') ||
         /^[—–-]{2,}\s*(?:爱你的爸妈|十年后的你|你最好的朋友|永远爱你的我|爸妈|妈妈|爸爸)(?:，于.*)?$/.test(last)) {
       lines.pop()
     } else break
   }
   const body = lines.join('\n').trim()
   if (!body || /^(?:嘿，十年前的我|亲爱的孩子|老朋友|亲爱的你)[：:]$/.test(body)) return ''
+  return body
+}
+
+function formatReply(reply, signer, now = new Date()) {
+  const body = replyBody(reply, signer)
+  if (!body) return ''
   const year = now.getFullYear() + 10
   const month = now.getMonth()
   const day = Math.min(now.getDate(), new Date(year, month + 1, 0).getDate())
   return body + '\n\n—— ' + signer + '，于' + year + '年' + (month + 1) + '月' + day + '日'
 }
 
-module.exports = { letterIdentity, formatReply }
+module.exports = { letterIdentity, replyBody, formatReply }
