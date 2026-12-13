@@ -27,7 +27,7 @@ router.post('/reply', auth, aiLimit, async (ctx) => {
       field: '来信内容'
     })
     const validRecipient = validateString(recipient, {
-      required: false,
+      required: true,
       max: 100,
       field: '收件人'
     })
@@ -35,7 +35,7 @@ router.post('/reply', auth, aiLimit, async (ctx) => {
     const result = await generateLetterReply({
       memory: validateString(memory, { max: 400, field: '本次回忆' }),
       content: validContent,
-      recipient: validRecipient || '自己',
+      recipient: validRecipient,
       note: validateString(note, { max: 300, field: '私人便笺' })
     })
 

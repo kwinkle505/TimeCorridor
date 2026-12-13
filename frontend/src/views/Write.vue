@@ -6,7 +6,7 @@
     <div v-if="!currentUser" class="auth-tip">
       <AppIcon name="el-icon-lock" style="font-size:48px;color:#D4926A" />
       <h2>需要登录</h2>
-      <p>登录后可以写一封信寄给未来的自己</p>
+      <p>登录后，给你想念的人写封信</p>
       <el-button type="primary" @click="$router.push('/login')">去登录</el-button>
     </div>
 

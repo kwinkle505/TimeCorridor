@@ -15,5 +15,5 @@ const aiSignerMap = {
 
 export function getSigner(recipient) {
   const name = (recipient || '自己').replace('十年后的', '')
-  return aiSignerMap[name] || name
+  return Object.hasOwn(aiSignerMap, name) ? aiSignerMap[name] : name
 }

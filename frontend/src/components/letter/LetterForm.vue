@@ -5,16 +5,31 @@
       <el-button link @click="discardDraft">丢弃草稿</el-button>
     </div>
 
-    <div v-show="!reviewing" class="step-content">
+    <section v-if="choosing" class="recipient-picker">
+      <h2 class="step-title">这封信，你想写给谁？</h2>
+      <div class="choices">
+        <button v-for="item in recipients" :key="item.value" type="button"
+          :aria-pressed="form.recipient === item.value" @click="chooseRecipient(item.value)">
+          {{ item.value.slice(4) }}
+        </button>
+      </div>
+      <form class="custom-address" @submit.prevent="chooseCustom">
+        <label for="custom-address">或写下你平时对这个人的称呼</label>
+        <div>
+          <el-input id="custom-address" v-model="customName" maxlength="20" placeholder="比如妈妈、外婆、哥哥、林老师" />
+          <el-button native-type="submit" :disabled="!customName.trim()">写给这个人</el-button>
+        </div>
+      </form>
+      <button v-if="form.recipient" class="pick-toggle" type="button" @click="choosing = false">继续写给{{ form.recipient }}</button>
+    </section>
+    <div v-show="!choosing && !reviewing" class="step-content">
 
       <el-form label-position="top" class="write-form" @submit.prevent>
         <section class="stationery" aria-label="信纸">
           <div class="address-line">
-            <label>写给
-              <select :value="form.recipient" aria-label="收信人" @change="chooseRecipient($event.target.value)">
-                <option v-for="item in recipients" :key="item.value" :value="item.value">{{ item.value }}</option>
-              </select>
-            </label>
+            <button type="button" class="pick-toggle change-recipient" @click="choosing = true">
+              写给{{ form.recipient }} <small>更换</small>
+            </button>
             <time>{{ form.writeDate }}</time>
           </div>
           <header class="desk-tools">
@@ -113,7 +128,7 @@
     </div>
 
     <!-- 操作按钮 -->
-    <div v-show="!focused" class="form-actions">
+    <div v-show="!choosing && !focused" class="form-actions">
       <el-button v-if="reviewing" @click="reviewing = false">返回修改</el-button>
 
       <el-button v-if="!reviewing && needsReview" type="primary" :disabled="!canSend" @click="reviewing = true">寄出前确认</el-button>
@@ -135,9 +150,9 @@ function getTodayDate() {
 }
 function createForm() {
   return {
-    recipient: '十年后的自己',
+    recipient: '',
     types: [],
-    salutation: '亲爱的我',
+    salutation: '',
     content: '',
     moods: [],
     isPublic: false,
@@ -153,6 +168,7 @@ export default {
   emits: ['submit', 'reset'],
   data() {
     return {
+      choosing: true, customName: '',
       reviewing: false,
       focused: false,
       promptIndex: -1,
@@ -164,10 +180,10 @@ export default {
       draftKey: 'tc_letter_draft_' + this.$store.state.auth.user.id,
       form: createForm(),
       recipients: [
-        { value: '十年后的自己', greeting: '亲爱的我' },
         { value: '十年后的父母', greeting: '亲爱的爸爸妈妈' },
         { value: '十年后的朋友', greeting: '老朋友' },
-        { value: '十年后的爱人', greeting: '亲爱的' }
+        { value: '十年后的爱人', greeting: '亲爱的' },
+        { value: '十年后的自己', greeting: '亲爱的我' }
       ],
       moodOptions: ['迷茫', '期待', '遗憾', '感恩', '焦虑', '幸福', '思念', '勇敢']
     }
@@ -179,6 +195,7 @@ export default {
         this.form = { ...createForm(), ...draft, types: [], isPublic: false, writeDate: getTodayDate() }
         if (draft.deliverOn && draft.deliverOn <= formatDate(new Date(), 'YYYY-MM-DD')) this.form.deliverOn = null
 
+        this.choosing = !this.form.recipient
         this.$refs.extras.open = draft.deliveryMode === 'scheduled'
         this.hasDraft = this.restored = true
       }
@@ -231,7 +248,7 @@ export default {
       return '仅自己可见 · ' + (this.needsReview ? '正文和所附内容将在确认后发给 AI' : '寄出后，AI 会读信并回信')
     },
     canSend() {
-      return !this.noteBusy && !!this.form.content.trim() && (this.form.deliveryMode !== 'scheduled' || !!this.form.deliverOn)
+      return !this.choosing && !!this.form.recipient && !this.noteBusy && !!this.form.content.trim() && (this.form.deliveryMode !== 'scheduled' || !!this.form.deliverOn)
     }
   },
   methods: {
@@ -313,13 +330,20 @@ export default {
         this.resetForm()
       } catch { /* 保留草稿 */ }
     },
+    chooseCustom() {
+      const name = this.customName.trim().replace(/^十年后的/, '').trim()
+      if (name) this.chooseRecipient('十年后的' + name)
+    },
     chooseRecipient(value) {
-      const item = this.recipients.find(r => r.value === value)
-      if (!item) return
-      if (this.form.recipient !== item.value) this.resetContext()
-      const previous = this.recipients.find(r => r.value === this.form.recipient)
-      if (this.form.salutation === previous?.greeting) this.form.salutation = item.greeting
-      this.form.recipient = item.value
+      const greeting = recipient => this.recipients.find(r => r.value === recipient)?.greeting || recipient.slice(4)
+      if (this.form.recipient !== value) this.resetContext()
+      if (!this.form.salutation || this.form.salutation === greeting(this.form.recipient)) {
+        this.form.salutation = greeting(value)
+      }
+      this.form.recipient = value
+      this.customName = ''
+      this.choosing = false
+      this.$nextTick(() => this.$refs.bodyInput?.focus({ preventScroll: true }))
     },
     isDeliveryDateDisabled(date) {
       return formatDate(date, 'YYYY-MM-DD') <= formatDate(new Date(), 'YYYY-MM-DD')
@@ -337,6 +361,7 @@ export default {
       else this.form.moods.push(m)
     },
     handleSubmit() {
+      if (!this.canSend) return
       this.$emit('submit', { ...this.form }, this.form.isPublic || this.form.deliverOn ? '' : this.memory?.trim(), this.includedNote)
     },
     resetForm() {
@@ -344,6 +369,8 @@ export default {
       this.$refs.extras.open = false
       this.focused = false
       this.clearDraft()
+      this.choosing = true
+      this.customName = ''
       this.reviewing = false
       this.promptIndex = -1
       this.form = createForm()
@@ -363,9 +390,14 @@ export default {
 .step-content { min-height: 300px; }
 .step-title { font-size: 20px; font-weight: 500; color: @primary-color; text-align: center; margin-bottom: 24px; }
 .address-line { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--rule); padding-bottom: 8px; }
-.address-line label { font: 18px/1.6 'Songti SC', SimSun, serif; }
-.address-line select { cursor: pointer; color: inherit; font: inherit; border: 0; background: transparent; min-height: 38px; }
-.dark-mode .address-line select { color-scheme: dark; }
+.recipient-picker { max-width: 480px; margin: 12px auto; }
+.choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.choices button { color: var(--seal); background: var(--paper); border: 1px solid var(--el-border-color); border-radius: 10px; padding: 24px 0; font: 20px 'Songti SC', SimSun, serif; cursor: pointer; }
+.choices button:hover, .choices button[aria-pressed=true] { border-color: var(--seal); }
+.custom-address { margin-top: 24px; font-size: 14px; }
+.custom-address div { display: flex; gap: 8px; margin: 8px 0; }
+.change-recipient { font: 18px/1.6 'Songti SC', SimSun, serif; overflow-wrap: anywhere; }
+.change-recipient small { font: 13px sans-serif; text-decoration: underline; }
 .address-line time { font-size: 13px; color: var(--seal); }
 
 .extras { margin-top: 12px; }

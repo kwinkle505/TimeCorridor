@@ -160,3 +160,12 @@ test('family cues are scoped to letters about parents', async t => {
   assert.doesNotMatch(plant, /爸|妈|父母/)
   assert.match(family, /沿用来信的称呼/)
 })
+
+test('custom family recipients speak as the addressee without switching to future self', async t => {
+  const { fetch } = mockProvider(t)
+  await generateLetterReply({ content: '我学会包饺子了。', recipient: '十年后的外婆' })
+  const [system, user] = JSON.parse(fetch.mock.calls[0].arguments[1].body).messages
+  assert.match(system.content, /你是被这样称呼的那个人/)
+  assert.doesNotMatch(system.content, /你和写信人是同一个人/)
+  assert.match(user.content, /^收信人：外婆/)
+})
