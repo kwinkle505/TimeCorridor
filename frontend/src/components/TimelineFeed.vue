@@ -15,7 +15,7 @@
         <span class="meta"><time>{{ entry.day }}</time> · {{ names[entry.kind] }}<span v-if="mode === 'anniversary'"> · {{ Number(today.slice(0,4)) - Number(entry.day.slice(0,4)) }} 年前</span></span>
         <strong>{{ entry.label || names[entry.kind] }}</strong>
         <span v-if="entry.excerpt" class="excerpt">{{ entry.excerpt }}</span>
-        <span v-if="entry.due" class="meta">{{ entry.due }} {{ entry.kind === 'letter' ? '投递' : '起可开启' }}{{ entry.locked ? ' · 封存中' : '' }}</span>
+        <span v-if="entry.due" class="meta">{{ entry.due }} {{ entry.kind === 'letter' ? '投递' : '起可开启' }}{{ entry.locked ? ' · 封存中' : entry.unread ? ' · 待拆封' : '' }}</span>
       </component>
     </template>
     <div class="status" role="status">

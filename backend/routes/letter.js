@@ -2,7 +2,7 @@ const Router = require('koa-router')
 const { run, get, all, transaction } = require('../db')
 const { auth, getRequestUser } = require('../middleware/auth')
 const { validateId, validatePagination, validateString, validateArray, validateDate, getLocalDateString, toBoolean, handleValidationError } = require('../utils/validate')
-const { describeLetter, countUnreadDeliveries, replySourceSQL } = require('../services/letterDelivery')
+const { describeLetter, countUnreadDeliveries, replySourceSQL, readableLetterSQL } = require('../services/letterDelivery')
 
 const { bookmark, listPosts } = require('../services/community')
 const router = new Router({ prefix: '/api/letters' })
@@ -11,6 +11,8 @@ const { aiLimit } = require('../middleware/rateLimit')
 const { sendLetter } = require('../services/sendLetter')
 
 const replySource = replySourceSQL('letters')
+const ownerFields = `*, ${replySource}, (SELECT reason FROM story_moderation WHERE letter_id = letters.id) AS moderation_reason`
+const ownerDetail = `SELECT ${ownerFields} FROM letters WHERE id = ? AND user_id = ?`
 
 const limitImmediateReplies = (ctx, next) => ctx.request.body?.deliverOn ? next() : aiLimit(ctx, next)
 
@@ -71,13 +73,13 @@ router.get('/my', auth, async (ctx) => {
   }
   if (keyword) {
     where.push(`instr(lower(COALESCE(recipient, '') ||
-      CASE WHEN deliver_on IS NULL OR deliver_on <= ? THEN ' ' || COALESCE(salutation, '') || ' ' ||
+      CASE WHEN ${readableLetterSQL('?')} THEN ' ' || COALESCE(salutation, '') || ' ' ||
       content || ' ' || COALESCE(reply, '') ELSE '' END), lower(?)) > 0`)
     params.push(today, keyword)
   }
   const filter = where.join(' AND ')
   const letters = await all(`
-    SELECT *, ${replySource}, (SELECT reason FROM story_moderation WHERE letter_id = letters.id) AS moderation_reason FROM letters WHERE ${filter} ORDER BY julianday(created_at) DESC, id DESC LIMIT ? OFFSET ?
+    SELECT ${ownerFields} FROM letters WHERE ${filter} ORDER BY julianday(created_at) DESC, id DESC LIMIT ? OFFSET ?
   `, [...params, size, offset])
   const { total } = await get(`SELECT COUNT(*) as total FROM letters WHERE ${filter}`, params)
   ctx.set('Cache-Control', 'no-store')
@@ -87,7 +89,7 @@ router.get('/my', auth, async (ctx) => {
 router.get('/my/:id', auth, async (ctx) => {
   const id = validateId(ctx)
   if (!id) return
-  const letter = await get(`SELECT *, ${replySource}, (SELECT reason FROM story_moderation WHERE letter_id = letters.id) AS moderation_reason FROM letters WHERE id = ? AND user_id = ?`, [id, ctx.state.user.id])
+  const letter = await get(ownerDetail, [id, ctx.state.user.id])
   if (!letter) ctx.throw(404, '信件不存在')
   ctx.set('Cache-Control', 'no-store')
   ctx.body = { code: 200, data: describeLetter(letter) }
@@ -104,16 +106,21 @@ router.post('/:id/read', auth, async (ctx) => {
   if (!id) return
   const userId = ctx.state.user.id
   const today = getLocalDateString()
-  const unread = await transaction(async ({ get, run }) => {
+  // 拆封、首次阅读时间和未读数一起提交。响应丢失后可安全重试。
+  const data = await transaction(async ({ get, run }) => {
     const letter = await get('SELECT deliver_on FROM letters WHERE id = ? AND user_id = ?', [id, userId])
     if (!letter) ctx.throw(404, '信件不存在')
     if (letter.deliver_on && letter.deliver_on > today) ctx.throw(409, '信件尚未送达')
     if (letter.deliver_on) {
-      await run('UPDATE letters SET read_at = CURRENT_TIMESTAMP WHERE id = ? AND read_at IS NULL', [id])
+      await run('UPDATE letters SET read_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND read_at IS NULL', [id, userId])
     }
-    return countUnreadDeliveries(get, userId, today)
+    return {
+      letter: describeLetter(await get(ownerDetail, [id, userId]), today),
+      unread: await countUnreadDeliveries(get, userId, today)
+    }
   })
-  ctx.body = { code: 200, data: { unread } }
+  ctx.set('Cache-Control', 'no-store')
+  ctx.body = { code: 200, data }
 })
 
 // 获取公开信件
@@ -173,10 +180,11 @@ router.put('/:id/public', auth, async (ctx) => {
   const { isPublic = true } = ctx.request.body || {}
   if (typeof isPublic !== 'boolean') ctx.throw(400, '公开状态无效')
   await transaction(async ({ get, run }) => {
-    const letter = await get('SELECT deliver_on FROM letters WHERE id = ? AND user_id = ?', [id, ctx.state.user.id])
+    const letter = await get('SELECT deliver_on, read_at FROM letters WHERE id = ? AND user_id = ?', [id, ctx.state.user.id])
     if (!letter) ctx.throw(403, '无权操作')
     if (isPublic && await get('SELECT 1 FROM story_moderation WHERE letter_id = ?', [id])) ctx.throw(409, '该信件已被管理员下架，不能重新公开')
     if (isPublic && letter.deliver_on > getLocalDateString()) ctx.throw(409, '信件送达后才能公开')
+    if (isPublic && letter.deliver_on && letter.read_at == null) ctx.throw(409, '请先拆开这封信，再决定是否公开')
     await run('UPDATE letters SET is_public = ? WHERE id = ?', [Number(isPublic), id])
   })
   ctx.body = { code: 200, message: isPublic ? '已公开' : '已设为私密', data: { isPublic } }

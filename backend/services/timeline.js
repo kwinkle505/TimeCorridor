@@ -1,15 +1,16 @@
 const { all } = require('../db')
 const { journalMoods } = require('./journal')
 const { searchMemories } = require('./memories')
+const { readableLetterSQL } = require('./letterDelivery')
 
-// 只取原文片段。未送达信件与胶囊内容不进入预览或 AI 选择列表。
+// 未拆封的定时信只展示信封，胶囊始终不预览正文。
 async function timeline(userId, today, { size, offset, mode, keyword = '' }) {
   if (mode === 'memory') return searchMemories(userId, today, { size, offset, keyword })
   const rows = await all(`
     WITH events AS (
       SELECT 'letter' AS kind, id, date(created_at, 'localtime') AS day,
         recipient AS label, deliver_on AS due,
-        CASE WHEN deliver_on IS NULL OR deliver_on <= $today THEN content END AS body
+        CASE WHEN ${readableLetterSQL('$today')} THEN content END AS body
         FROM letters WHERE user_id = $userId
       UNION ALL
       SELECT 'journal', id, entry_date, mood, NULL, content
@@ -27,7 +28,8 @@ async function timeline(userId, today, { size, offset, mode, keyword = '' }) {
   const list = rows.slice(0, size).map(row => ({
     ...row,
     label: row.kind === 'journal' ? journalMoods.find(m => m.value === row.label)?.label || '日记' : row.label,
-    locked: Boolean(row.due && row.due > today)
+    locked: Boolean(row.due && row.due > today),
+    unread: Boolean(row.kind === 'letter' && row.due && row.due <= today && row.excerpt == null)
   }))
   return { list, hasMore: rows.length > size, today }
 }

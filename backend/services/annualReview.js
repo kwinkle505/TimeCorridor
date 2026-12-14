@@ -1,4 +1,5 @@
 const { transaction } = require('../db')
+const { readableLetterSQL } = require('./letterDelivery')
 const { getLocalDateString } = require('../utils/validate')
 const { getChallengeProgress } = require('./challengeProgress')
 const { yearThemes } = require('./yearThemes')
@@ -57,7 +58,7 @@ async function getAnnualReview(userId, year, today = getLocalDateString()) {
     }
     const records = await all(`
       SELECT content FROM letters WHERE user_id = ? AND date(created_at, 'localtime') BETWEEN ? AND ?
-        AND (deliver_on IS NULL OR deliver_on <= ?)
+        AND ${readableLetterSQL('?')}
       UNION ALL SELECT content FROM journal_entries WHERE user_id = ? AND entry_date BETWEEN ? AND ?
     `, [userId, start, end, today, userId, start, end])
     const moodCounts = new Map(moodRows.map(row => [row.mood, row.count]))

@@ -16,12 +16,12 @@
           <el-option label="仅自己可见" value="private" />
           <el-option label="已公开" value="public" />
           <el-option label="等待送达" value="scheduled" />
-          <el-option label="送达待查看" value="unread" />
+          <el-option label="已送达待拆封" value="unread" />
         </el-select>
         <el-button native-type="submit" icon="el-icon-search">搜索</el-button>
       </form>
       <p v-if="unreadDeliveries" class="delivery-notice" role="status">
-        {{ unreadDeliveries }} 封定时信已送达。 <el-button link @click="showUnread">查看待读</el-button>
+        {{ unreadDeliveries }} 封定时信等你拆开。 <el-button link @click="showUnread">查看信封</el-button>
       </p>
 
       <p v-if="loading" class="inbox-status" role="status">正在加载信件…</p>
@@ -35,15 +35,16 @@
         <router-link v-else to="/write">写下第一封信</router-link>
       </div>
       <ul v-else class="letter-list" aria-label="我的信件">
-        <li v-for="letter in letters" :key="letter.id" class="card">
+        <li v-for="letter in letters" :key="letter.id" class="card" :class="{ arrived: letter.unread }">
           <router-link :to="letterLink(letter.id)" class="letter-entry">
             <div class="letter-entry-header">
               <strong>写给{{ letter.recipient || '未来' }}</strong>
-              <el-tag size="small" :type="letter.locked ? 'warning' : (letter.is_public ? 'success' : 'info')">
+              <el-tag size="small" :type="letter.locked || letter.unread ? 'warning' : (letter.is_public ? 'success' : 'info')">
                 {{ letterStatus(letter) }}
               </el-tag>
             </div>
-            <p class="letter-preview">{{ letter.locked ? '封存中，到期即可打开' : letter.content }}</p>
+            <p v-if="letter.unread" class="letter-preview"><AppIcon name="el-icon-message" /> {{ letterDate(letter) }} 封存的信到了</p>
+            <p v-else class="letter-preview">{{ letter.locked ? '封存中，到期即可打开' : letter.content }}</p>
             <span class="letter-date">{{ letter.deliver_on ? letter.deliver_on + ' 投递' : letterDate(letter) }}<span v-if="letter.reply"> · {{ letter.reply_source === 'ai' ? 'AI 回信' : '有回信' }}</span></span>
           </router-link>
         </li>
@@ -53,28 +54,26 @@
         <el-pagination :current-page="page" :page-size="pageSize" :total="total" :pager-count="5" layout="prev, pager, next" background @current-change="changePage" />
       </div>
 
-      <el-dialog :model-value="Boolean(selectedId)" class="letter-dialog" :title="selected?.locked ? '等待送达' : '我的信件'" width="min(96vw, 768px)" destroy-on-close @close="closeLetter">
+      <el-dialog :model-value="Boolean(selectedId)" class="letter-dialog" :title="selected?.locked ? '等待送达' : selected?.unread ? '有一封信到了' : '我的信件'" width="min(96vw, 768px)" destroy-on-close @close="closeLetter">
         <p v-if="detailLoading" role="status">正在打开信件…</p>
         <div v-else-if="detailError" role="alert">
           <p>{{ detailError }}</p>
           <el-button @click="loadLetter(selectedId)">重试</el-button>
         </div>
         <article v-else-if="selected" :key="selected.id">
-          <section v-if="selected.locked" class="sealed">
-            <AppIcon name="el-icon-message" />
-            <h2>写给{{ selected.recipient || '未来' }}</h2>
-            <p>{{ letterDate(selected) }} 封存</p>
-            <p>{{ selected.deliver_on }} 送达信箱</p>
-          </section>
-          <LetterReply v-else :letter="selected" />
+          <DeliveryEnvelope v-if="selected.locked || selected.unread" :letter="selected" :sent="letterDate(selected)"
+            :opening="opening" :error="openError" @open="openDelivery" />
+          <div v-else ref="openedLetter" tabindex="-1" role="region" aria-label="信件正文">
+            <LetterReply :letter="selected" />
+          </div>
           <p v-if="selected.moderation_reason" class="letter-text">管理员已下架公开展示。原因：{{ selected.moderation_reason }}</p>
           <div class="letter-actions">
             <router-link to="/write"><AppIcon name="el-icon-edit" />再写一封</router-link>
             <el-button v-if="selected.is_public" link :disabled="saving" @click="changeVisibility(false)">设为私密</el-button>
-            <el-button v-else-if="!selected.locked && !selected.moderation_reason" link :disabled="saving" @click="changeVisibility(true)">公开到故事墙</el-button>
+            <el-button v-else-if="!selected.locked && !selected.unread && !selected.moderation_reason" link :disabled="saving" @click="changeVisibility(true)">公开到故事墙</el-button>
             <details>
               <summary>管理信件 <AppIcon name="el-icon-arrow-down" /></summary>
-              <el-button type="danger" link :disabled="saving" @click="deleteLetter">删除信件</el-button>
+              <el-button type="danger" link :disabled="saving || opening" @click="deleteLetter">删除信件</el-button>
             </details>
           </div>
         </article>
@@ -85,6 +84,7 @@
 
 <script>
 import LetterReply from '@/components/letter/LetterReply.vue'
+import DeliveryEnvelope from '@/components/letter/DeliveryEnvelope.vue'
 import { confirmPublish } from '@/components/letter/confirmPublish'
 import { letterApi } from '@/api'
 import { formatDate } from '@/utils/helpers'
@@ -92,7 +92,7 @@ import { mapState, mapActions } from 'vuex'
 
 export default {
   name: 'Inbox',
-  components: { LetterReply },
+  components: { LetterReply, DeliveryEnvelope },
   data() {
     return {
       letters: [],
@@ -109,6 +109,8 @@ export default {
       detailRequest: 0,
       detailLoading: false,
       detailError: '',
+      opening: false,
+      openError: '',
       saving: false
     }
   },
@@ -128,13 +130,15 @@ export default {
     window.addEventListener('focus', this.refreshInbox)
   },
   beforeUnmount() {
+    this.detailRequest++
+    this.listRequest++
     window.removeEventListener('focus', this.refreshInbox)
   },
   methods: {
     ...mapActions('letter', ['refreshDeliveries', 'readDelivery']),
     refreshInbox() {
       this.loadLetters()
-      if (this.selectedId) this.loadLetter(this.selectedId)
+      if (this.selectedId && !this.opening && !this.saving) this.loadLetter(this.selectedId)
     },
     showUnread() {
       this.visibility = 'unread'
@@ -143,7 +147,7 @@ export default {
     letterStatus(letter) {
       if (letter.moderation_reason) return '已下架 · 仅自己可见'
       if (letter.locked) return '等待送达'
-      if (letter.unread) return '待查看'
+      if (letter.unread) return '待拆封'
       return letter.is_public ? '已公开' : '仅自己可见'
     },
     letterDate(letter) {
@@ -198,6 +202,8 @@ export default {
     async loadLetter(id) {
       const request = ++this.detailRequest
       this.selected = null
+      this.opening = false
+      this.openError = ''
       this.detailError = ''
       this.detailLoading = Boolean(id)
       if (!id) return
@@ -206,19 +212,30 @@ export default {
         const letter = await letterApi.getMyLetter(id)
         if (this.detailRequest !== request) return
         this.selected = letter
-        if (letter.unread) {
-          try {
-            await this.readDelivery(letter.id)
-            if (this.selected?.id === letter.id) this.selected.unread = false
-            await this.loadLetters()
-          } catch {
-            this.refreshDeliveries()
-          }
-        }
       } catch (err) {
         if (this.detailRequest === request) this.detailError = err.message || '无法打开信件'
       } finally {
         if (this.detailRequest === request) this.detailLoading = false
+      }
+    },
+    async openDelivery() {
+      if (!this.selected?.unread || this.opening || this.saving) return
+      const request = this.detailRequest
+      const id = this.selected.id
+      this.opening = true
+      this.openError = ''
+      try {
+        const letter = await this.readDelivery(id)
+        if (this.$route.name === 'Inbox') this.loadLetters()
+        if (request !== this.detailRequest) return
+        if (letter?.id !== id || letter.unread || letter.locked) throw new Error('暂时无法打开，请重试')
+        this.selected = letter
+        await this.$nextTick()
+        if (request === this.detailRequest) this.$refs.openedLetter?.focus()
+      } catch (err) {
+        if (request === this.detailRequest) this.openError = err.response?.data?.message || '未能取回信件，请再试一次。'
+      } finally {
+        if (request === this.detailRequest) this.opening = false
       }
     },
     async changeVisibility(isPublic) {
@@ -249,7 +266,7 @@ export default {
       this.saving = true
       try {
         try {
-          await this.$confirm('原信和回信将一并删除，此操作无法恢复。', '删除信件', {
+          await this.$confirm(this.selected.deliver_on ? '这封定时信将被删除，无法恢复。' : '原信和回信将一并删除，此操作无法恢复。', '删除信件', {
             confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning'
           })
         } catch {
@@ -285,9 +302,9 @@ export default {
 .letter-preview { margin: 12px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: @text-secondary; }
 .letter-date { font-size: 13px; color: @text-secondary; }
 .letter-text { margin: 22px 0; overflow-wrap: anywhere; }
-.sealed { text-align: center; padding: 32px 16px; background: var(--paper); border: 1px solid #af937a70; border-radius: 5px; overflow-wrap: anywhere; }
-.sealed h2 { color: var(--seal); margin: 6px 0 14px; }
-.sealed > .app-icon { font-size: 42px; color: var(--seal); }
+.letter-list .arrived .letter-preview { display: flex; gap: 8px; align-items: center; color: var(--seal); white-space: normal; overflow-wrap: anywhere; }
+.letter-list .arrived .letter-entry { background: linear-gradient(120deg, #c8914914, transparent); }
+.envelope + .letter-actions details { flex-basis: auto; }
 .letter-list .card { background: var(--paper); border-left: 3px solid var(--seal); overflow: hidden; padding: 0; border-radius: 6px 14px 6px 6px; }
 .letter-entry-header strong { overflow-wrap: anywhere; }
 .dark-mode .letter-preview, .dark-mode .letter-date { color: #c9c1b7; }

@@ -7,12 +7,18 @@ function replySourceSQL(alias) {
   ) THEN 'ai' END AS reply_source`
 }
 
+// 与 describeLetter 保持一致。仅接受查询内部的列前缀与日期占位符。
+function readableLetterSQL(today = "date('now','localtime')", prefix = '') {
+  return `(${prefix}deliver_on IS NULL OR (${prefix}deliver_on <= ${today} AND ${prefix}read_at IS NOT NULL))`
+}
+
 function describeLetter(letter, today = getLocalDateString()) {
-  if (letter.deliver_on && letter.deliver_on > today) {
+  const locked = Boolean(letter.deliver_on && letter.deliver_on > today)
+  if (locked || (letter.deliver_on && letter.read_at == null)) {
     const { id, user_id, recipient, write_date, created_at, deliver_on } = letter
-    return { id, user_id, recipient, write_date, created_at, deliver_on, is_public: 0, locked: true }
+    return { id, user_id, recipient, write_date, created_at, deliver_on, is_public: 0, locked, unread: !locked }
   }
-  return { ...letter, locked: false, unread: Boolean(letter.deliver_on && !letter.read_at) }
+  return { ...letter, locked: false, unread: false }
 }
 
 async function countUnreadDeliveries(get, userId, today) {
@@ -23,4 +29,4 @@ async function countUnreadDeliveries(get, userId, today) {
   return count
 }
 
-module.exports = { replySourceSQL, describeLetter, countUnreadDeliveries }
+module.exports = { replySourceSQL, readableLetterSQL, describeLetter, countUnreadDeliveries }

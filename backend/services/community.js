@@ -1,6 +1,6 @@
 const { transaction } = require('../db')
 
-const { replySourceSQL } = require('./letterDelivery')
+const { replySourceSQL, readableLetterSQL } = require('./letterDelivery')
 
 const sources = {
   story: { table: 'letters', likes: 'letter_likes', key: 'letter_id' },
@@ -8,7 +8,7 @@ const sources = {
 }
 
 function visible(kind) {
-  return kind === 'story' ? "p.is_public = 1 AND (p.deliver_on IS NULL OR p.deliver_on <= date('now','localtime'))" : '1'
+  return kind === 'story' ? 'p.is_public = 1 AND ' + readableLetterSQL(undefined, 'p.') : '1'
 }
 
 async function bookmark(kind, userId, id, saved) {

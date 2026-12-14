@@ -58,6 +58,7 @@
           <el-button type="primary" plain :loading="exporting" :disabled="clearing || migrating" @click="exportData">导出账号数据</el-button>
           <el-button type="danger" plain :loading="clearing" :disabled="exporting || migrating" @click="confirmClear">清空账号内容</el-button>
         </div>
+        <p class="migrate-result">未拆封的定时信和未开启的胶囊只导出基本信息。要备份正文，请先打开再导出。</p>
         <p v-if="migrateResult" role="status" class="migrate-result">{{ migrateResult }}</p>
         <details v-if="migrationIssues.length">
           <summary>查看 {{ migrationIssues.length }} 条失败原因</summary>
@@ -158,7 +159,7 @@ export default {
         link.download = `时空回廊数据_${new Date().toISOString().slice(0, 10)}.json`
         link.click()
         setTimeout(() => URL.revokeObjectURL(link.href), 1000)
-        this.$message.success('已导出账号数据。封存中的胶囊和信件仅包含基本信息。')
+        this.$message.success('已导出账号数据。未拆封的定时信和未开启的胶囊仅包含基本信息。')
       } catch (err) {
         this.$message.error(err.message || '导出失败，请重试')
       } finally {

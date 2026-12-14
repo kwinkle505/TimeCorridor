@@ -72,21 +72,30 @@ const mutations = {
   }
 }
 
+let countRequest = 0
 const actions = {
   async refreshDeliveries({ commit, rootState }) {
     const token = rootState.auth.token
     if (!token) return
+    const request = ++countRequest
     try {
       const { unread } = await letterApi.getDeliveries()
-      if (rootState.auth.token === token) commit('SET_UNREAD_DELIVERIES', unread)
+      if (request === countRequest && rootState.auth.token === token) commit('SET_UNREAD_DELIVERIES', unread)
     } catch {
       // 保留上一次的计数，下次打开信箱时刷新。
     }
   },
   async readDelivery({ commit, rootState }, id) {
     const token = rootState.auth.token
-    const { unread } = await letterApi.markDeliveredRead(id)
-    if (rootState.auth.token === token) commit('SET_UNREAD_DELIVERIES', unread)
+    const checkSession = () => {
+      if (!token || rootState.auth.token !== token || tokenStorage.getToken() !== token) throw new Error('账号已变化，请刷新信箱')
+    }
+    checkSession()
+    const { unread, letter } = await letterApi.markDeliveredRead(id)
+    checkSession()
+    countRequest++
+    commit('SET_UNREAD_DELIVERIES', unread)
+    return letter
   },
   /**
    * 从后端获取我的信件列表

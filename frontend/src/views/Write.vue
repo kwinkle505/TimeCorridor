@@ -38,7 +38,7 @@
       />
       <div v-else-if="savedLetter && savedLetter.deliverOn" class="delivery-receipt card" role="status">
         <h2>定时信已封存</h2>
-        <p>{{ savedLetter.deliverOn }} 投递到你的时光信箱。</p>
+        <p>{{ savedLetter.deliverOn }} 送到你的时光信箱，等你亲手拆开。</p>
         <div class="delivery-receipt-actions">
           <router-link class="el-button el-button--primary" :to="{ name: 'Inbox', query: { letter: String(savedLetter.id) } }">查看投递安排</router-link>
           <el-button @click="handleReset">再写一封</el-button>

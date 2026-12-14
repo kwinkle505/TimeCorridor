@@ -135,6 +135,60 @@ test('scheduled requests do not call AI or disclose the sealed text', async t =>
   const locked = await request(user, 'letters/my/' + a.id)
   assert.equal(locked.content, undefined)
   assert.equal(locked.reply_source, undefined)
+  assert.equal(locked.locked, true)
+  assert.equal(locked.unread, false)
+  await request(user, 'letters/' + a.id + '/read', {}, 'POST', 409)
+})
+
+test('arrival shows only an envelope until the owner explicitly opens it', async t => {
+  const ai = provider(t)
+  const { lastID: id } = await db.run("INSERT INTO users(username,password_hash) VALUES ('postbox','test')")
+  const owner = { id, token: generateToken({ id, username: 'postbox', role: 'user' }) }
+  const today = require('../utils/validate').getLocalDateString()
+  const { id: target } = await sendLetter(id, letter({
+    recipient: '十年后的朋友', salutation: '阿禾', content: '小巷里的钢琴', deliverOn: '2099-01-01'
+  }))
+  await db.run('UPDATE letters SET deliver_on=? WHERE id=?', [today, target])
+  const route = 'letters/' + target
+  const detail = 'letters/my/' + target
+  const search = word => request(owner, 'letters/my?q=' + encodeURIComponent(word))
+  const memories = () => request(owner, 'user/memories/search', { keyword: '钢琴' })
+  const report = () => request(owner, 'user/annual-review?year=' + today.slice(0, 4))
+  const snapshot = () => request(owner, 'user/data')
+  for (const envelope of [
+    await request(owner, detail), await request(owner, route),
+    (await request(owner, 'letters/my?visibility=unread')).list[0],
+    (await search('朋友')).list[0], (await snapshot()).letters[0]
+  ]) {
+    assert.equal(envelope.id, target)
+    assert.equal(envelope.locked, false)
+    assert.equal(envelope.unread, true)
+    assert.doesNotMatch(JSON.stringify(envelope), /钢琴|阿禾|salutation|content|reply|moods/)
+  }
+  assert.equal((await search('阿禾')).total, 0)
+  assert.equal((await search('钢琴')).total, 0)
+  assert.equal((await memories()).list.length, 0)
+  assert.deepEqual((await report()).themes, [])
+  await request(owner, route + '/public', { isPublic: true }, 'PUT', 409)
+  await request(admin, route + '/read', {}, 'POST', 404)
+  assert.equal((await request(owner, 'letters/deliveries')).unread, 1)
+  const open = () => request(owner, route + '/read', {})
+  const [first, second] = await Promise.all([open(), open()])
+  assert.deepEqual(first, second)
+  assert.equal(first.unread, 0)
+  assert.equal(first.letter.unread, false)
+  assert.equal(first.letter.content, '小巷里的钢琴')
+  assert.ok(first.letter.read_at)
+  assert.deepEqual(await request(owner, detail), first.letter)
+  assert.equal((await request(owner, 'letters/my?visibility=unread')).total, 0)
+  assert.equal((await search('阿禾')).total, 1)
+  assert.equal((await memories()).list[0].id, target)
+  assert.equal((await snapshot()).letters[0].content, first.letter.content)
+  assert.deepEqual((await report()).themes, [{ label: '音乐', count: 1 }])
+  await request(owner, route + '/public', { isPublic: true }, 'PUT')
+  assert.equal((await request(admin, route)).content, first.letter.content)
+  await request(owner, route, null, 'DELETE')
+  assert.equal(ai.mock.callCount(), 0)
 })
 
 test('moderation removes the listing, keeps the owner copy and records a reason', async t => {

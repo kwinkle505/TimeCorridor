@@ -3,13 +3,14 @@ const { all } = require('../db')
 const { ValidationError } = require('../utils/validate')
 const { journalMoods } = require('./journal')
 const { letterIdentity } = require('./letterIdentity')
+const { readableLetterSQL } = require('./letterDelivery')
 const { keyPhrases, bestMatch } = require('./memoryText')
 
 // 只读本账号已可阅读的原文。查找、手动挑选和寄信前复核共用同一条边界。
 const sources = {
   letter: `SELECT 'letter' AS kind, id, recipient, salutation, deliver_on AS due,
       date(created_at, 'localtime') AS day, content AS body, NULL AS mood
-    FROM letters WHERE user_id = $uid AND (deliver_on IS NULL OR deliver_on <= $today)
+    FROM letters WHERE user_id = $uid AND ${readableLetterSQL('$today')}
       AND date(created_at, 'localtime') <= $today AND length(trim(content)) > 0`,
   journal: `SELECT 'journal' AS kind, id, NULL AS recipient, NULL AS salutation, NULL AS due,
       entry_date AS day, content AS body, mood
@@ -84,12 +85,10 @@ async function suggestMemories(uid, today, input) {
   for (const [kind, sql] of Object.entries(sources)) {
     if (kind === 'letter' ? !partner : !terms.length) continue
     // 按主键翻页，让长信和大信箱的内存用量有上限，不为推荐复制或建立另一份私人档案。
-    // 已到期但用户还没拆过的定时信，不主动在写信页提前展示。
-    const readable = kind === 'letter' ? sql + ' AND (deliver_on IS NULL OR read_at IS NOT NULL)' : sql
     let after = 0
     const batch = 100
     while (true) {
-      const rows = await all(readable + ' AND id > $after ORDER BY id LIMIT $batch', {
+      const rows = await all(sql + ' AND id > $after ORDER BY id LIMIT $batch', {
         $uid: uid, $today: today, $after: after, $batch: batch
       })
       for (const row of rows) {

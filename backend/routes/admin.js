@@ -1,4 +1,4 @@
-const { replySourceSQL } = require('../services/letterDelivery')
+const { replySourceSQL, readableLetterSQL } = require('../services/letterDelivery')
 const Router = require('koa-router')
 const { run, get, all, transaction } = require('../db')
 const { admin } = require('../middleware/auth')
@@ -112,12 +112,12 @@ router.get('/letters', admin, async (ctx) => {
     SELECT l.*, ${replySourceSQL('l')}, u.username, u.nickname
     FROM letters l
     JOIN users u ON l.user_id = u.id
-    WHERE l.is_public = 1 AND (l.deliver_on IS NULL OR l.deliver_on <= date('now','localtime'))
+    WHERE l.is_public = 1 AND ${readableLetterSQL(undefined, 'l.')}
     ORDER BY l.created_at DESC
     LIMIT ? OFFSET ?
   `, [size, offset])
 
-  const { total } = await get("SELECT COUNT(*) as total FROM letters WHERE is_public = 1 AND (deliver_on IS NULL OR deliver_on <= date('now','localtime'))")
+  const { total } = await get('SELECT COUNT(*) as total FROM letters WHERE is_public = 1 AND ' + readableLetterSQL())
 
   ctx.body = {
     code: 200,
@@ -132,7 +132,7 @@ router.put('/letters/:id/takedown', admin, async ctx => {
   const reason = ctx.request.body?.reason
   if (typeof reason !== 'string' || !reason.trim() || reason.length > 200) ctx.throw(400, '请填写 1 至 200 字的下架原因')
   await transaction(({ run }) => {
-    const { changes } = run("UPDATE letters SET is_public = 0 WHERE id = ? AND is_public = 1 AND (deliver_on IS NULL OR deliver_on <= date('now','localtime'))", [id])
+    const { changes } = run('UPDATE letters SET is_public = 0 WHERE id = ? AND is_public = 1 AND ' + readableLetterSQL(), [id])
     if (!changes) ctx.throw(404, '该信件已不在故事墙')
     run('INSERT INTO story_moderation(letter_id, admin_id, reason) VALUES (?, ?, ?)', [id, ctx.state.user.id, reason.trim()])
   })
