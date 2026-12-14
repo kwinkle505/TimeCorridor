@@ -6,6 +6,141 @@ const { generateLetterReply } = require('../services/ai')
 
 const mother = { recipient: '十年后的父母', salutation: '妈妈', content: '我包的馄饨全散了。' }
 
+test('telling a story, quoting a question or declining a story does not invite imaginary updates', () => {
+  for (const content of [
+    '只是想跟你说说今天发生的小事。', '想告诉你今天的一件小事。', '别讲你今天做了什么。',
+    '他说你今天会回家。', '你说你今天很忙。', '他问我：“你今天过得怎么样？”',
+    '我想跟你讲讲最近的生活。', '别说你的近况了。', '你走了以后，我总在想，您今天过得怎么样？'
+  ]) {
+    assert.equal(prepareLetter({ ...mother, content }).cues.scene, null, content)
+  }
+  assert.equal(prepareLetter({ ...mother, content: '今天你不用回家。' }).cues.brief, false)
+})
+
+test('a direct invitation to imagine a day or a life leaves room for a scene in the requested time', () => {
+  for (const content of ['您今天过得怎么样？', '告诉我一件你今天很开心的事。', '想听你说说你的今天。',
+    '想听你说说你今天发生的小事。', '我想知道你今天怎么样。', '你今天都做了些什么？',
+    '要是会，讲一件你今天高兴的小事给我听。']) {
+    const input = prepareLetter({ ...mother, content })
+    assert.equal(input.cues.scene, 'today', content)
+    assert.equal(inspectReply('今天我下班路过一家小书店。', input).usable, true)
+    assert.equal(inspectReply('我昨天路过一家小书店。', input).usable, false)
+  }
+  for (const content of ['你最近过得怎么样？', '想听听你的近况。', '请你讲讲十年后的生活。', '讲讲你这几天都在忙什么。']) {
+    const input = prepareLetter({ ...mother, content })
+    assert.equal(input.cues.scene, 'life', content)
+    assert.equal(inspectReply('我昨天路过一家小书店。', input).usable, true)
+  }
+})
+
+test('a date or an activity alone cannot transfer an experience to the recipient', () => {
+  const input = prepareLetter({ ...mother, content: '我上次路过车站，刚好赶上末班车。' })
+  for (const text of ['我上次也路过车站。', '我昨天也去过那里。', '我最近也有一件事，拖了很久没做完。',
+    '我晚上做饭的时候还想着这事，手上切着菜都觉得踏实了点。', '真想陪你，我今天下班又去了车站。']) {
+    assert.equal(inspectReply(text, input).usable, false, text)
+  }
+  for (const text of ['我真想陪你再走一趟。', '要是我昨天也路过车站就好了。', '我今天也想你了。', '你上次路过车站，幸好赶上了。']) {
+    assert.equal(inspectReply(text, input).usable, true, text)
+  }
+  const known = prepareLetter({ ...mother, content: '你上次路过车站时，有没有想起我？' })
+  assert.equal(inspectReply('我上次路过车站时，真的很想你。', known).usable, true)
+  const self = prepareLetter({ recipient: '十年后的自己', content: input.content })
+  assert.equal(inspectReply('我上次路过车站，幸好赶上了。', self).usable, true)
+  const someoneElse = prepareLetter({ recipient: '十年后的自己', content: '她上次路过车站，刚好赶上末班车。' })
+  assert.equal(inspectReply('我上次路过车站，幸好赶上了。', someoneElse).usable, false)
+})
+
+test('the writer can tell us it was their first attempt without inviting a lecture', () => {
+  const reply = '头一回包馄饨有几个不散的。皮一碗馅一碗，给我也来一份。'
+  assert.ok(inspectReply(reply, prepareLetter(mother)).issues.length)
+  const first = prepareLetter({ ...mother, content: '第一次包馄饨，全散了。' })
+  assert.deepEqual(inspectReply(reply, first).issues, [])
+})
+
+test('a clean retry cannot revive a promise inferred from a diary', async t => {
+  const input = { ...mother, memoryOrigin: 'journal', memory: '希望妈妈能尝尝我的手艺。' }
+  const fetch = provider(t, ['你答应过我，要给我留一份。', '我们说好了的，要给我留一碗。'])
+  assert.equal(await generateLetterReply(input), null)
+  assert.equal(fetch.mock.callCount(), 2)
+})
+
+test('a discarded attachment cannot establish facts for a rewrite or backup', async t => {
+  const note = '小时候我常和外婆去车站。'
+  const final = '等你下次回来，我也想去车站接你。'
+  const fetch = provider(t, ['妈妈，我也想你。', '你小时候跟外婆一起去车站。', final], true)
+  assert.equal((await generateLetterReply({ ...mother, note })).reply, final)
+  assert.equal(fetch.mock.callCount(), 3)
+  for (const call of fetch.mock.calls.slice(1)) assert.doesNotMatch(call.arguments[1].body, /外婆/)
+})
+
+test('a good response to a small milestone does not need a made-up comparison', async t => {
+  const draft = '你以前一错就整个人僵在那儿，这回手没断，说明你心里那根弦松了。'
+  const final = '我想听你再弹一次。哪怕你弹错了，也让我听到最后一个音。'
+  const fetch = provider(t, [draft, final])
+  const input = { recipient: '十年后的朋友', salutation: '阿禾', content: '中间有个地方弹错了，我居然没停。' }
+  assert.equal((await generateLetterReply(input)).reply, final)
+  assert.doesNotMatch(fetch.mock.calls[1].arguments[1].body, /僵在那儿/)
+  assert.ok(inspectReply('这比从头到尾一个音不错还难。', prepareLetter(input)).issues.length)
+})
+
+test('an invented update is not a fallback when the rewrite times out', async t => {
+  const fetch = provider(t, ['我晚上做饭的时候还在想这件事。', null])
+  assert.equal(await generateLetterReply(mother), null)
+  assert.equal(fetch.mock.callCount(), 2)
+})
+
+test('a rejected diary cannot be replaced with the same ungrounded habit in the recipient’s voice', async t => {
+  const input = { recipient: '十年后的朋友', salutation: '阿禾', content: '弹错了一个音，我居然没停。',
+    memory: '第一排的位子留给阿禾。', memoryOrigin: 'journal' }
+  const habit = '我以前一错手就僵在那儿，非得重来一遍才甘心。'
+  const fetch = provider(t, ['我想起你日记里写过的一句话。', habit])
+  assert.equal(await generateLetterReply(input), null)
+  assert.equal(fetch.mock.callCount(), 2)
+  const update = '我这边最近也翻出搁置好久的东西，打算慢慢捡起来。'
+  assert.equal(inspectReply(update, prepareLetter(input)).usable, false)
+  const known = prepareLetter({ ...input, content: '我以前一弹错就要从头来。' })
+  assert.equal(inspectReply(habit, known).usable, false)
+  assert.equal(inspectReply('你以前一弹错就要从头来。', known).usable, true)
+})
+
+test('a fresh reply preserves the invitation and the addressee without the rejected diary or draft', async t => {
+  const final = '今天我下班路过一扇窗，听见有人弹琴。弹到那个地方的时候，我也跟着屏住了气。'
+  const fetch = provider(t, ['我想起你日记里写过的一句话。', final])
+  const result = await generateLetterReply({
+    recipient: '十年后的朋友', salutation: '阿禾', content: '我练到这里老是错。讲一件你今天的小事吧。',
+    memory: '第一排的位子一定给阿禾。', memoryOrigin: 'journal'
+  })
+  assert.equal(result.reply, final)
+  const [first, retry] = fetch.mock.calls.map(call => JSON.parse(call.arguments[1].body).messages)
+  assert.equal(retry.length, 2)
+  assert.match(retry[0].content, /朋友/)
+  assert.match(retry[0].content, /对方特意问今天/)
+  assert.ok(!retry[0].content.includes(first[0].content))
+  assert.doesNotMatch(JSON.stringify(retry), /第一排|日记里写过/)
+  assert.match(retry[1].content, /阿禾[\s\S]*我练到这里/)
+})
+
+test('a final rewrite can lose one freestanding invented aside and keep only verified original sentences', async t => {
+  const response = '听到你说没停，我心里一下子松了。'
+  const aside = '以前你总是一错就从头再来，这次能接着往下走，比弹对整首还让我高兴。'
+  const wish = '哪天弹给我听听吧，错的那个地方我也想听。'
+  const raw = response + aside + wish
+  const input = { recipient: '十年后的朋友', salutation: '阿禾', content: '弹错了一个音，我居然没停。',
+    memory: '第一排的位子留给阿禾。', memoryOrigin: 'journal' }
+  const fetch = provider(t, ['我想起你日记里写过的一句话。', raw])
+  assert.equal(inspectReply(raw, prepareLetter(input)).usable, false)
+  assert.equal((await generateLetterReply(input)).reply, response + wish)
+  assert.equal(fetch.mock.callCount(), 2)
+  const clean = prepareLetter({ ...input, memory: undefined, memoryOrigin: undefined })
+  const check = (text, letter = clean) => inspectReply(text, letter, prepareLetter(input), true).usable
+  assert.equal(check(raw, prepareLetter({ ...input, content: '你觉得我进步了吗？' })), false)
+  for (const candidate of [aside + wish, response + aside, response + aside + '所以我很高兴。',
+    response + aside + '\n' + wish, response + aside + wish + aside, response + aside + '我想起你日记里写过的话。',
+    response + aside + '我想陪你外婆去听。', '阿禾，太好了。' + aside + wish]) {
+    assert.equal(check(candidate), false, candidate)
+  }
+})
+
 function provider(t, drafts, backup = false) {
   const before = { DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY, SILICONFLOW_API_KEY: process.env.SILICONFLOW_API_KEY }
   process.env.DEEPSEEK_API_KEY = 'primary-test'
@@ -206,6 +341,10 @@ test('an addressee does not narrate a private journal as shared history, while t
     content: '那首曲子我从头弹到尾了。' }
   const draft = '那第八小节总算过去了。我有点想坐到第一排，听你再弹一次。'
   assert.equal(inspectReply(draft, prepareLetter(input)).omitAttachments, true)
+  const attribution = '哪天你愿意，我想坐在你说的那个位子上，从头到尾听一遍。'
+  assert.equal(inspectReply(attribution, prepareLetter(input)).omitAttachments, true)
+  const offered = prepareLetter({ ...input, content: '我给你留了个位子，来听我弹吗？' })
+  assert.equal(inspectReply(attribution, offered).usable, true)
   const self = prepareLetter({ ...input, recipient: '十年后的自己', salutation: '我' })
   assert.match(self.messages[0].content, /当年你写的日记/)
   assert.equal(inspectReply('我记得那第八小节。你终于弹完了。', self).usable, true)

@@ -36,6 +36,14 @@ const samples = {
     recipient: '十年后的朋友', salutation: '老朋友',
     content: '我想你了。'
   },
+  sharing: {
+    recipient: '十年后的朋友', salutation: '阿禾',
+    content: '只是想跟你说说今天发生的小事。楼下的流浪猫头一次肯在我脚边睡着，我站了半天，没舍得挪步。'
+  },
+  life: {
+    recipient: '十年后的朋友', salutation: '阿禾',
+    content: '楼下的流浪猫头一次肯在我脚边睡着，我站了半天，没舍得挪步。你最近过得怎么样？也讲件你那边的小事吧。'
+  },
   journal: {
     recipient: '十年后的朋友', salutation: '阿禾', memoryOrigin: 'journal',
     memory: '曲子才练到第八小节。我给自己留了个念想，哪天能弹完，第一排的位子一定给阿禾。',

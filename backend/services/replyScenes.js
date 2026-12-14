@@ -1,0 +1,83 @@
+// 先分清是“我告诉你”还是“你讲给我听”，再判断想听的是今天还是一段近况。
+const decline = /(?:别|不用|不必)(?:再|跟我|给我)?(?:讲|说|写|告诉|分享|聊)|不想听/
+const reporting = /(?:告诉|跟|和|对|给)[你您](?:说|讲|分享)|[你您]问我|讲给[你您]听|[你您]说[你您]|(?:听说|[他她]说)[你您]/
+const invitation = /(?:^|请|能不能|可以|给我|跟我|想请|轮到你)(?:你|您)?(?:也|再)?(?:讲|说|聊|写|分享|告诉我|想象|描述)|想听|听[你您](?:讲|说)|我问[你您]/
+const todayQuestion = /^(?:[你您]今天|今天[你您]?|今天的[你您])(?:过得|过的|都|又|还|有|遇到|碰到|发生了|最){0,3}(?:怎样|怎么样|好吗|好不好|做了些?什么|干了些?什么|什么事|什么.{0,6}(?:事|开心|高兴)|开心吗)/
+const lifeQuestion = /^[你您]?(?:最近|近来|这几天|现在)(?:过得|过的|都|又|还|在){0,3}(?:怎么样|怎样|好吗|好不好|忙什么|有什么新鲜事)/
+
+function sceneRequest(content) {
+  const clauses = content.replace(/[“「"][^”」"\n]*[”」"]/g, '').split(/[。！？!?；;，,\n]/)
+  let recent = false
+  for (const clause of clauses) {
+    const line = clause.replace(/\s/g, '')
+    if (decline.test(line) || reporting.test(line)) continue
+    const question = line.replace(/^(?:那|不知道|我?想知道)/, '')
+    if (todayQuestion.test(question)) return 'today'
+    if (lifeQuestion.test(question)) recent = true
+    const request = invitation.exec(line)
+    if (!request) continue
+    const topic = line.slice(request.index + request[0].length)
+    if (/^.{0,12}(?:[你您]的今天|今天.{0,12}(?:小事|趣事|开心的事|高兴的事|一天|怎么过|过得|发生|做了些?什么))/.test(topic)) return 'today'
+    if (/^.{0,12}(?:近况|(?:最近|这几天|近来).{0,8}(?:小事|趣事|生活|忙什么)|(?:十年后|未来|平常|普通).{0,8}(?:一天|日常|生活))/.test(topic)) recent = true
+  }
+  return recent ? 'life' : null
+}
+
+// 只拦把具体经历写成既成事实的句子。愿望、假设和当下的情绪可以自由表达。
+const time = /前几天|前两天|前些天|前天|昨天|昨晚|上次|上回|上周|上个月|最近|近来|这几天|这阵子|刚才|刚刚|今天|今早|今晚|早上|晚上/
+const activity = /路过|经过|去过|去了|见过|遇到|碰见|看见|买了|坐了|坐过|搬了|换了|修好|学会|翻出|找出|做饭|做晚饭|切菜|洗碗|下班|买菜|吃饭|吃早饭|上班|散步|坐车|骑车|开车|练琴|跑步/
+const conditional = /要是|假如|假若|如果|要能|真想|希望|多想|好想|我想|我也想|我会|我愿|我可以|我打算|我准备|我想象|仿佛|好像|就像|好比|譬如|等我|下次|改天|哪天|以后/
+
+function supported(event, when, letter) {
+  const { content, note, memory, memoryOrigin, identity } = letter
+  const self = identity.name === '自己'
+  // 写给别人的旧信或自己的日记不能证明收信人做过某件事。
+  const evidence = [content, note]
+  if (memoryOrigin === 'same' || (self && memoryOrigin === 'journal')) evidence.push(memory)
+  return evidence.filter(Boolean).some(source => source.split(/[。！？!?；;\n]/).some(sentence => {
+    if (!sentence.includes(event) || !sentence.includes(when)) return false
+    const before = sentence.split(event)[0]
+    if (/(?:没|没有|别|不要|还没|想|打算|准备|希望|会|能不能|要不要)$/.test(before)) return false
+    const speaker = before.match(/[你您我他她]/g)?.at(-1)
+    return (self && speaker === '我') || speaker === '你' || speaker === '您' || /咱俩|我们一起|咱们一起/.test(before)
+  }))
+}
+
+// “我以前一错就重来”与“你以前一错就重来”是两种不同的断言。
+// 一封叙述自己过往的来信不能给收信人添一段相似经历。
+function inventsHabit(part, letter) {
+  const claim = /(?:以前|过去|从前|那时候)([你我])|([你我])(?:以前|过去|从前|那时候)/.exec(part)
+  if (!claim || !/^(?:准|肯定|一定|每次|总|向来|一向|一[^，。！？\n]{1,10}就|动不动|老是)/.test(part.slice(claim.index + claim[0].length))) return false
+  const speaker = claim[1] || claim[2]
+  const evidence = letter.context.split(/[。！？!?；;\n]/).filter(line => /从前|以前|过去|那时候|每次|总是|向来|一向/.test(line))
+  if (letter.identity.name === '自己') return !evidence.length
+  const source = speaker === '我' ? /[你您]|咱俩|咱们|我们/ : /我|咱俩|咱们/
+  return !evidence.some(line => source.test(line))
+}
+
+function inventsUpdate(text, letter) {
+  const { cues } = letter
+  for (const sentence of text.split(/[。！？!?；;\n]/)) {
+    if (!sentence) continue
+    for (const part of sentence.split(/[，,：:]/)) {
+      if (conditional.test(part)) continue
+      if (inventsHabit(part, letter)) return true
+      const when = part.match(time)?.[0]
+      if (!when || !part.includes('我')) continue
+      if (cues.scene === 'life' || (cues.imaginedDay && /今天|今早|今晚|刚才|刚刚|早上|晚上/.test(when))) continue
+      if (/我(?:最近|这阵子|这几天|近来)(?:也|正好|恰好|刚好)*(?:有|遇到|碰到|发生了)(?:了)?(?:一件|件|一桩|类似)/.test(part)) return true
+      const event = part.match(activity)?.[0]
+      if (!event) continue
+      const index = part.indexOf(event)
+      const before = part.slice(0, index)
+      const after = part.slice(index + event.length)
+      if (!before.includes('我') || !before.includes(when) || /[你您他她]/.test(before.slice(before.lastIndexOf('我'))) ||
+          /我(?:记得|听说|想起|在想)|没(?:有)?$|不曾$|还没$|想$|打算$|准备$|可以$/.test(before)) continue
+      if (event === '看见' && /^(?:了)?(?:你写|你说|信里|这封信|这句话)/.test(after)) continue
+      if (!supported(event, when, letter)) return true
+    }
+  }
+  return false
+}
+
+module.exports = { sceneRequest, inventsUpdate }

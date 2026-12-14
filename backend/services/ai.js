@@ -6,7 +6,7 @@
  * API Key 仅存在于 .env 中
  */
 
-const { prepareLetter, inspectReply } = require('./letterReply')
+const { prepareLetter, inspectReply, freshReplyMessages } = require('./letterReply')
 
 // ==================== 配置 ====================
 const PRIMARY_API_URL = 'https://api.deepseek.com/chat/completions'
@@ -71,11 +71,19 @@ async function callSingleAPI(messages, url, key, model, name, temperature, timeo
 async function callAI(messages, letter) {
   const started = Date.now()
   let edited = false
+  const original = letter
+  function review(text, allowOmission = false) {
+    const result = inspectReply(text, letter, original, allowOmission)
+    if (result.omitAttachments && letter.attached) {
+      letter = letter.withoutAttachments()
+      messages = letter.messages
+    }
+    return result
+  }
   async function request(url, key, model, name) {
     const draft = await callSingleAPI(messages, url, key, model, name, letter ? 0.78 : 0.55)
     if (!draft || !letter) return draft
-    const first = inspectReply(draft, letter)
-    if (first.omitAttachments) messages = letter.withoutAttachments()
+    const first = review(draft)
     const fallback = first.usable ? first.text : null
     if (!first.issues.length || edited || Date.now() - started > 30000) return fallback
     edited = true
@@ -85,14 +93,10 @@ async function callAI(messages, letter) {
         ...messages,
         { role: 'assistant', content: draft },
         { role: 'user', content: '请根据下面的意见调整，保留自然、有情味的部分。直接输出改好的正文。\n' + first.issues.join('\n') }
-      ] : [
-        { role: 'system', content: messages[0].content + '\n特别留意以下问题。请根据来信中明说的细节重新回信。\n' + first.issues.join('\n') },
-        messages[1]
-      ]
+      ] : freshReplyMessages(letter, first.issues)
       const revised = await callSingleAPI(edit, url, key, model, name, 0.48, 8000)
       if (revised) {
-        const next = inspectReply(revised, letter)
-        if (next.omitAttachments) messages = letter.withoutAttachments()
+        const next = review(revised, !first.usable)
         // 不以减少问题总数为由接受新增的错误或串错身份的改稿。
         const improved = next.issues.length < first.issues.length &&
           next.issues.every(issue => first.issues.includes(issue))

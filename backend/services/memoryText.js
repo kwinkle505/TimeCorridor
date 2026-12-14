@@ -62,6 +62,9 @@ function borrowsStory(text, memory, known) {
   const terms = keyPhrases(memory, 120).filter(term => !given.includes(term))
   const matches = matchedPhrases(text, terms)
   if (!matches.length) return false
+  // 对方只在日记或另一封信里写到的细节，不能说成已经亲口告诉过你。
+  if (matches.some(({ index }) =>
+    /你(?:说|提|提到|说过|提过)的(?:那|这)?(?:个|件|一件|一个|张|把|只)?$/.test(text.slice(Math.max(0, index - 12), index)))) return true
   const main = matches[0]
   if (main.term.length >= 3 && matches.some(item =>
     item.index > main.index + main.term.length + 4 || main.index > item.index + item.term.length + 4)) return true

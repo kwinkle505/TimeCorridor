@@ -212,3 +212,23 @@ test('duplicate matches retain the newest source and ambiguous family greetings 
   const matches = await suggest(input)
   assert.deepEqual(matches.map(entry => entry.id), [newest])
 })
+
+test('replaying a failed diary draft through delivery persists only the checked reply, once', async t => {
+  await journal('2024-11-02', '曲子才练到第八小节。我给自己留了个念想，哪天能弹完，第一排的位子一定给阿禾。')
+  const [item] = await search('第八小节')
+  const input = letter({ ...friend, content: '阿禾，那首曲子我今天终于从头弹到尾了。中间有个地方弹错了，我居然没停。',
+    memory: item.excerpt, memoryRef: ref(item) })
+  const drafts = [
+    '第八小节那句我还记得，你说过老卡在那儿。现在能一口气到尾，错一个音也不停，这比弹得干净更让我高兴。第一排的位子我收下了，哪天你弹给我听，我就坐那儿，听你错过去也不出声。',
+    '听到你说没停，我心里一下子松了。以前你总是一错就从头再来，这次能接着往下走，比弹对整首还让我高兴。哪天弹给我听听吧，错的那个地方我也想听。'
+  ]
+  const ai = t.mock.method(global, 'fetch', async () => Response.json({ choices: [{ message: { content: drafts.shift() } }] }))
+  const saved = await request(user, 'letters/send', input)
+  assert.deepEqual(await request(user, 'letters/send', input), saved)
+  assert.equal(ai.mock.callCount(), 2)
+  assert.doesNotMatch(ai.mock.calls[1].arguments[1].body, /第八小节|第一排/)
+  const rows = await db.all('SELECT reply FROM letters WHERE user_id=? AND content=?', [user.id, input.content])
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].reply, saved.reply)
+  assert.match(saved.reply, /^听到你说没停，我心里一下子松了。哪天弹给我听听吧，错的那个地方我也想听。\n\n—— 你的朋友，于/)
+})
