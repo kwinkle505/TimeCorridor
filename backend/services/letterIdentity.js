@@ -32,13 +32,19 @@ function replyBody(reply, signer) {
   return body
 }
 
-function formatReply(reply, signer, now = new Date()) {
-  const body = replyBody(reply, signer)
-  if (!body) return ''
+// 一次投递共用同一对日期。跨午夜完成的生成、重写和落款也保持一致。
+function letterDates(now = new Date()) {
   const year = now.getFullYear() + 10
   const month = now.getMonth()
   const day = Math.min(now.getDate(), new Date(year, month + 1, 0).getDate())
-  return body + '\n\n—— ' + signer + '，于' + year + '年' + (month + 1) + '月' + day + '日'
+  const date = (y, d) => y + '年' + (month + 1) + '月' + d + '日'
+  return { sent: date(now.getFullYear(), now.getDate()), replied: date(year, day) }
 }
 
-module.exports = { letterIdentity, replyBody, formatReply }
+function formatReply(reply, signer, now = new Date()) {
+  const body = replyBody(reply, signer)
+  if (!body) return ''
+  return body + '\n\n—— ' + signer + '，于' + letterDates(now).replied
+}
+
+module.exports = { letterIdentity, replyBody, formatReply, letterDates }

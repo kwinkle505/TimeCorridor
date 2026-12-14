@@ -1,0 +1,104 @@
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { prepareLetter, inspectReply, freshReplyMessages } = require('../services/letterReply')
+const { formatReply } = require('../services/letterIdentity')
+const { generateLetterReply } = require('../services/ai')
+
+const piano = {
+  recipient: '十年后的朋友', salutation: '阿禾',
+  content: '阿禾，今天我把那首曲子从头弹到尾了。中间弹错了一个音，我居然没停。',
+  sentAt: new Date(2026, 11, 14, 23, 59, 59)
+}
+const reply = '你现在是不是还坐在琴凳上？隔了十年，我最想听的偏偏是你刚刚弹错的那一遍。要是还没合上琴盖，再弹一次吧。这次就当我坐在旁边。'
+
+function mockReplies(t, ...drafts) {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({
+    choices: [{ message: { content: drafts.shift() } }]
+  }))
+  const previous = { DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY, SILICONFLOW_API_KEY: process.env.SILICONFLOW_API_KEY }
+  process.env.DEEPSEEK_API_KEY = 'test'
+  delete process.env.SILICONFLOW_API_KEY
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value == null) delete process.env[key]
+      else process.env[key] = value
+    }
+  })
+  return () => globalThis.fetch.mock.calls.map(call => JSON.parse(call.arguments[1].body).messages)
+}
+
+test('every addressee writes from the future to the original day, including clean retries', () => {
+  for (const [name, salutation] of [['朋友', '阿禾'], ['父母', '妈妈'], ['自己', '我'], ['爱人', '亲爱的'], ['林老师', '林老师']]) {
+    const input = { ...piano, recipient: '十年后的' + name, salutation, content: '我今天终于弹完了。', note: '私密背景' }
+    const letter = prepareLetter(input)
+    const retry = freshReplyMessages(letter.withoutAttachments(), ['重新写一封。'])
+    for (const messages of [letter.messages, retry]) {
+      assert.match(messages[0].content, /回信人（我）在2036年12月14日落笔.*寄回2026年12月14日/)
+      assert.match(messages[0].content, /只有我走过了十年/)
+      assert.equal(messages[0].content.includes('原信在十年后才到你手里'), name !== '自己')
+      assert.doesNotMatch(messages[0].content, /刚在你面前|孩子刚跟你说完|只聊眼前/)
+      assert.ok(messages[1].content.endsWith(input.content))
+    }
+    assert.doesNotMatch(JSON.stringify(retry), /私密背景/)
+    assert.equal(letter.identity.name, name === '父母' ? '妈妈' : name)
+  }
+})
+
+test('the prompt and the final signature share a leap-day-safe clock', () => {
+  const sentAt = new Date(2024, 1, 29, 23, 59, 59)
+  const letter = prepareLetter({ ...piano, sentAt })
+  assert.deepEqual(letter.dates, { sent: '2024年2月29日', replied: '2034年2月28日' })
+  assert.ok(formatReply(reply, letter.identity.signer, sentAt).endsWith('于' + letter.dates.replied))
+  assert.deepEqual(letter.withoutAttachments().dates, letter.dates)
+})
+
+test('the reader has just finished playing, not lived another decade', () => {
+  const letter = prepareLetter(piano)
+  for (const text of [reply, '十年后的我，最想听你刚刚弹错的那一遍。', '我多想把这封信塞进你还没合上的琴谱里。往后的曲子，你还有那么多首可以慢慢挑。',
+    '等你收到这封信时，琴盖还没合上吧？你刚才弹的那一遍，已经是我这边十年前的事了。']) {
+    assert.deepEqual(inspectReply(text, letter).issues, [], text)
+  }
+  for (const text of ['十年后的你，你好。', '十年过去了，你现在还记得吗？', '隔了十年，你兴许早就忘了。', '十年过去了，你现在还弹琴吗？',
+    '等你收到这封回信时，已经过去十年了。', '我从2026年寄给2036年的你。', '你那边已经是2036年了。']) {
+    assert.equal(inspectReply(text, letter).usable, false, text)
+  }
+  assert.ok(inspectReply('不知道你现在还弹不弹琴。', letter).issues.length)
+  assert.deepEqual(inspectReply('你现在还疼不疼？要是这封信能赶在你拆掉纱布前到就好了。', prepareLetter({ ...piano, content: '今天手受伤了。' })).issues, [])
+  assert.equal(inspectReply('那十年你过得好吗？', prepareLetter({ ...piano, content: '我们已经十年没见了。' })).usable, true)
+})
+
+test('a familiar voice can suggest time passing without spelling out the decade', () => {
+  const letter = prepareLetter(piano)
+  const plain = '你在琴凳上坐了好久吧，起身时腿会有点麻，待会儿站起来慢一点。要是能陪你坐一会儿，我只想在旁边听，不打断。'
+  const dated = '真想赶在你把琴盖合上前把这封信塞进去。你刚刚弹完的那一遍，我这边再也回不去了，一想到你还坐在那里就有点羡慕。'
+  assert.ok(inspectReply(plain, letter).issues.some(issue => issue.includes('十年之隔')))
+  assert.deepEqual(inspectReply(dated, letter).issues, [])
+})
+
+test('a reversed letter is discarded and regenerated without showing the mistaken timeline or private information', async t => {
+  const wrong = '等你读到这封回信时，已经过去十年了。'
+  const calls = mockReplies(t, wrong, reply)
+  const result = await generateLetterReply({ ...piano, memory: '第八小节', memoryOrigin: 'journal' })
+  assert.equal(result.reply, reply)
+  const [first, retry] = calls()
+  assert.match(first[1].content, /第八小节/)
+  assert.doesNotMatch(JSON.stringify(retry), /第八小节|等你读到这封回信/)
+  assert.match(retry[1].content, /回邮地址：2026年12月14日/)
+  assert.match(retry[0].content, /2036年12月14日/)
+  assert.equal(calls().length, 2)
+})
+
+test('a face-to-face suggestion can be polished once without requiring a stock opening', async t => {
+  const calls = mockReplies(t, '听到你说没停，我心里一下子松了。哪天弹给我听听吧，错的那个地方我也想听。', reply)
+  assert.equal((await generateLetterReply(piano)).reply, reply)
+  assert.match(calls()[1].at(-1).content, /十年后回望/)
+  assert.equal(calls().length, 2)
+})
+
+test('a wrong-way rewrite cannot displace a valid draft or be delivered on its own', async t => {
+  const first = '我也想你。'
+  const wrong = '你读到这封回信时已经是十年后了。'
+  mockReplies(t, first, wrong, wrong, wrong)
+  assert.equal((await generateLetterReply({ ...piano, content: '我想你了。' })).reply, first)
+  assert.equal(await generateLetterReply(piano), null)
+})

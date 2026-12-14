@@ -70,8 +70,9 @@ async function dispatch(uid, requestId, letter, fingerprint, key) {
   const cached = pending.get(key)
   let reply = cached?.fingerprint === fingerprint && cached.ticket === reservation.ticket ? cached.reply : ''
   if (!letter.deliverOn && !reply) {
-    const result = await generateLetterReply({ ...letter, memoryOrigin: reservation.origin })
-    if (result?.source === 'ai') reply = formatReply(result.reply, signer)
+    const sentAt = new Date()
+    const result = await generateLetterReply({ ...letter, memoryOrigin: reservation.origin, sentAt })
+    if (result?.source === 'ai') reply = formatReply(result.reply, signer, sentAt)
     if (!reply) fail(503, '暂时没能收到完整的回信，请稍后再试')
     if (pending.size >= 500) forget(pending.keys().next().value)
     forget(key)

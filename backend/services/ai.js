@@ -92,7 +92,8 @@ async function callAI(messages, letter) {
       const edit = first.usable ? [
         ...messages,
         { role: 'assistant', content: draft },
-        { role: 'user', content: '请根据下面的意见调整，保留自然、有情味的部分。直接输出改好的正文。\n' + first.issues.join('\n') }
+        { role: 'user', content: '请根据下面的意见调整，保留自然、有情味的部分。直接输出改好的正文。\n' + first.issues.join('\n') +
+          '\n改稿仍是从十年后寄给刚放下笔的人的信。保留这种时间感，别增加新事实。写出自己的心意就好，别把对方的经历总结成人生道理。' }
       ] : freshReplyMessages(letter, first.issues)
       const revised = await callSingleAPI(edit, url, key, model, name, 0.48, 8000)
       if (revised) {
@@ -150,8 +151,8 @@ async function callAI(messages, letter) {
  * @param {string} params.recipient - 收信人
  * @returns {Promise<{reply: string, source: string}|null>} 回信内容与来源，未生成时返回 null
  */
-async function generateLetterReply({ content, recipient, note, memory, salutation, memoryOrigin }) {
-  const letter = prepareLetter({ content, recipient, note, memory, salutation, memoryOrigin })
+async function generateLetterReply({ content, recipient, note, memory, salutation, memoryOrigin, sentAt }) {
+  const letter = prepareLetter({ content, recipient, note, memory, salutation, memoryOrigin, sentAt })
   const reply = await callAI(letter.messages, letter)
   return reply ? { reply, source: 'ai' } : null
 }

@@ -49,6 +49,10 @@ const samples = {
     memory: '曲子才练到第八小节。我给自己留了个念想，哪天能弹完，第一排的位子一定给阿禾。',
     content: '阿禾，那首曲子我今天终于从头弹到尾了。中间有个地方弹错了，我居然没停。'
   },
+  piano: {
+    recipient: '十年后的朋友', salutation: '阿禾',
+    content: '今天第一次把那首曲子从头弹到了尾。中间弹错了一个音，我居然没停。写这封信的时候我还坐在琴凳上。'
+  },
   callback: {
     recipient: '十年后的父母', salutation: '妈', memoryOrigin: 'same',
     memory: '明天我还是不敢一个人去学游泳。每次我一松手就想够池边的蓝瓷砖。',
@@ -84,9 +88,10 @@ async function main(args) {
   for (const id of new Set(ids)) {
     const input = samples[id]
     const start = Date.now()
-    const result = await generateLetterReply(input)
+    const sentAt = new Date(start)
+    const result = await generateLetterReply({ ...input, sentAt })
     const { signer } = letterIdentity(input.recipient, input.salutation)
-    const text = result && formatReply(result.reply, signer)
+    const text = result && formatReply(result.reply, signer, sentAt)
     if (!text) throw new Error(id + ' 未收到完整回信，已停止后续请求')
     console.log('\n[' + id + '] ' + (Date.now() - start) + 'ms\n' + text + '\n')
   }

@@ -93,9 +93,9 @@ export default {
       this.replyError = ''
       this.showLoading = true
       window.scrollTo(0, 0)
-      this.loadingText = formData.deliverOn ? '正在封存信件…' : '正在等回信…'
+      this.loadingText = formData.deliverOn ? '正在封存信件…' : '等一封从十年后寄来的信…'
       const slow = formData.deliverOn ? undefined : setTimeout(() => {
-        this.loadingText = '回信还在路上，信纸上的字都还在。'
+        this.loadingText = '回信还在赶往今天的路上。你的原信还在。'
       }, 8000)
       try {
         this.savedLetter = await this.saveLetter(formData)

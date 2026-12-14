@@ -11,7 +11,7 @@
             时空回廊
           </div>
           <h1 id="home-title">写给未来的<br />一封信<span>。</span></h1>
-          <p>{{ hasDraft ? '上次的信还在这个标签页里，接着写吧。' : '今天有什么小事，想让十年后的你也知道？' }}</p>
+          <p>{{ hasDraft ? '上次的信还在这个标签页里，接着写吧。' : '你想把今天写给谁？让回信从十年后寄回来。' }}</p>
           <div class="hero-actions">
             <router-link to="/write" class="home-button home-button--primary">
               <AppIcon name="el-icon-edit-outline" />
