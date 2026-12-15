@@ -3,58 +3,58 @@
 // ========================================
 
 // 主色系统
-@primary-color: #1e3a5f;
-@primary-light: #2d5a87;
-@primary-dark: #152a45;
+@primary-color: #1b5854;
+@primary-light: #286d67;
+@primary-dark: #173e40;
 
 // 暖橙强调色
-@secondary-color: #d4a574;
-@accent-color: #e89b6c;
-@accent-light: #f0b896;
-@accent-glow: rgba(232, 155, 108, 0.3);
+@secondary-color: #be8e5a;
+@accent-color: #ad4a33;
+@accent-light: #f3ab88;
+@accent-glow: rgba(158, 83, 51, 0.3);
 
 // 功能色
-@success-color: #6db3a0;
+@success-color: #388170;
 @warning-color: #e6b85c;
 @danger-color: #e07070;
 @info-color: #7a9bb8;
 
 // 背景系统
-@bg-color: #faf6f1;
-@bg-color-warm: #f5efe8;
-@bg-color-cool: #f0ebe4;
+@bg-color: #faf8f2;
+@bg-color-warm: #f5f1e7;
+@bg-color-cool: #e9e7de;
 
 @card-bg: #ffffff;
-@card-bg-warm: #fdfbf9;
+@card-bg-warm: #fffdf7;
 
-@dark-bg-color: #121824;
-@dark-card-bg: #1a2332;
-@dark-card-bg-elevated: #223044;
+@dark-bg-color: #10202a;
+@dark-card-bg: #192c35;
+@dark-card-bg-elevated: #243d46;
 
 // 文字系统
-@text-color: #2c3e50;
-@text-color-deep: #1a2a3a;
-@text-secondary: #5d6b7a;
-@text-muted: #a0aec0;
+@text-color: #293e3f;
+@text-color-deep: #183b3b;
+@text-secondary: #5e6c6b;
+@text-muted: #7a8584;
 @text-light: #c5cdd6;
 
-@dark-text-color: #e8ecf1;
-@dark-text-secondary: #9aa5b5;
-@dark-text-muted: #6b7685;
+@dark-text-color: #f1eee5;
+@dark-text-secondary: #b1c5c8;
+@dark-text-muted: #95aeb1;
 
 // 边框系统
-@border-color: #e8e2da;
-@border-color-light: #f0ebe4;
+@border-color: #deddd2;
+@border-color-light: #e9e7de;
 @border-color-hover: #d4cec6;
 
-@dark-border-color: #2a3444;
-@dark-border-color-light: #3a4454;
+@dark-border-color: #32474e;
+@dark-border-color-light: #465d61;
 
 // 字体系统
-@font-family-cn: 'PingFang SC', 'Microsoft YaHei', 'Hiragino Sans GB', sans-serif;
+@font-family-cn: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'Hiragino Sans GB', sans-serif;
 @font-family-en: 'Georgia', 'Times New Roman', serif;
 @font-family-hand: 'Caveat', cursive;
-@font-family-display: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+@font-family-display: 'Noto Serif SC', 'Songti SC', STSong, SimSun, serif;
 
 // 圆角系统
 @radius-xs: 6px;
@@ -91,17 +91,17 @@
 @spacing-xxl: @spacing-48;
 
 // 阴影系统
-@shadow-xs: 0 1px 2px rgba(30, 58, 95, 0.04);
-@shadow-sm: 0 2px 8px rgba(30, 58, 95, 0.06);
-@shadow-md: 0 4px 16px rgba(30, 58, 95, 0.08);
-@shadow-lg: 0 8px 32px rgba(30, 58, 95, 0.10);
-@shadow-xl: 0 16px 48px rgba(30, 58, 95, 0.12);
-@shadow-hover: 0 12px 40px rgba(30, 58, 95, 0.15);
+@shadow-xs: 0 1px 2px rgba(40, 58, 53, 0.04);
+@shadow-sm: 0 2px 8px rgba(40, 58, 53, 0.06);
+@shadow-md: 0 4px 16px rgba(40, 58, 53, 0.08);
+@shadow-lg: 0 8px 32px rgba(40, 58, 53, 0.10);
+@shadow-xl: 0 16px 48px rgba(40, 58, 53, 0.12);
+@shadow-hover: 0 12px 40px rgba(40, 58, 53, 0.15);
 
-@shadow-accent: 0 4px 16px rgba(232, 155, 108, 0.25);
-@shadow-accent-lg: 0 8px 32px rgba(232, 155, 108, 0.30);
+@shadow-accent: 0 4px 16px rgba(158, 83, 51, 0.25);
+@shadow-accent-lg: 0 8px 32px rgba(158, 83, 51, 0.30);
 
-@shadow-card: @shadow-md;
+@shadow-card: 0 4px 16px rgba(48, 60, 46, .045);
 @shadow-base: @shadow-md;
 
 @shadow-dark-xs: 0 1px 2px rgba(0, 0, 0, 0.2);
@@ -120,7 +120,7 @@
 @gradient-primary: linear-gradient(135deg, @primary-color 0%, @primary-light 100%);
 @gradient-warm: linear-gradient(135deg, @secondary-color 0%, @accent-color 100%);
 @gradient-hero: linear-gradient(135deg, @primary-dark 0%, @primary-color 40%, @secondary-color 100%);
-@gradient-glow: radial-gradient(ellipse at center, rgba(232, 155, 108, 0.15) 0%, transparent 70%);
+@gradient-glow: radial-gradient(ellipse at center, rgba(158, 83, 51, 0.15) 0%, transparent 70%);
 @gradient-card: linear-gradient(180deg, rgba(255,255,255,0.9) 0%, rgba(250,246,241,0.95) 100%);
 @gradient-glass: linear-gradient(135deg, rgba(255,255,255,0.1) 0%, rgba(255,255,255,0.05) 100%);
 

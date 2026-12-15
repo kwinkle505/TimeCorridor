@@ -6,12 +6,37 @@
     <link rel="icon" type="image/svg+xml" href="/post.svg">
     <title>时空回廊 - Time Corridor</title>
     <meta name="description" content="时空回廊 - 写给亲人、朋友、爱人或未来的自己，收一封来自十年后的回信">
+    <style>
+      .post-opening {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        text-align: center;
+        padding: 24px;
+        background: var(--tc-page, #faf8f2);
+        color: var(--tc-ink, #183b3b);
+        font: 16px/1.8 "Songti SC", SimSun, serif;
+      }
+      .post-opening img { background: #fff9ea; border-radius: 50%; padding: 5px; box-sizing: border-box; }
+      .post-opening strong { margin: 12px 0; font-size: 24px; letter-spacing: 3px; }
+      .post-opening a { color: var(--tc-teal, #1b5854); padding: 10px; text-underline-offset: 4px; text-decoration: underline; }
+      .post-opening:not(.failed) > * { animation: open-post .01s .4s step-end backwards !important; }
+      .post-opening:not(.failed) > a { animation-delay: 6s !important; }
+      @keyframes open-post { from { visibility: hidden; } to { visibility: visible; } }
+    </style>
   </head>
   <body>
-    <noscript>
-      <strong>很抱歉，时空回廊需要启用 JavaScript 才能正常运行。请开启后刷新页面。</strong>
-    </noscript>
-    <div id="app"></div>
+    <div id="app">
+      <div class="post-opening">
+        <img src="/post.svg" width="66" height="66" alt="">
+        <strong>时空回廊</strong>
+        <span role="status">正在打开页面…</span>
+        <noscript>时空回廊需要启用 JavaScript，请开启后刷新页面。</noscript>
+        <a href="">重新加载</a>
+      </div>
+    </div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

@@ -328,7 +328,7 @@ summary.active, summary:hover, details[open] summary { background: var(--nav-hov
 .music-paper { position: absolute; z-index: 2; right: 0; top: calc(100% + 8px); padding: 16px 12px 12px; border: 1px solid var(--nav-line); background: var(--nav-bg); border-radius: 12px; width: min(260px, 90vw); box-shadow: 0 12px 26px #25130320; }
 .bgm-song-name { color: var(--nav-muted); text-align: center; font-size: .85rem; }
 .bgm-player { display: flex; justify-content: center; align-items: center; gap: 14px; margin-top: 10px; }
-.bgm-btn { display: grid; place-items: center; padding: 0; width: 44px; height: 44px; border-radius: 50%; cursor: pointer; border: 0; background: #93462f; color: white; }
+.bgm-btn { display: grid; place-items: center; padding: 0; width: 44px; height: 44px; border-radius: 50%; cursor: pointer; border: 0; background: var(--nav-accent); color: var(--tc-on-teal); }
 .bgm-btn-small { color: var(--nav-accent); background: var(--nav-hover); }
 .note-icon { display: flex; }
 @media(max-width: 600px) { .music-paper { right: -78px; width: min(250px, 80vw); } }

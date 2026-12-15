@@ -50,6 +50,7 @@ dd { font: bold 28px/1.6 Georgia, serif; }
 .card { margin-bottom: 16px; padding: clamp(16px, 4vw, 30px); }
 h2 { font-size: 20px; }
 section p { margin: 10px 0; line-height: 1.85; }
-a { display: inline-flex; align-items: center; min-height: 44px; color: #984a34; font-weight: 600; }
-.dark-mode a { color: @accent-light; }
+a { display: inline-flex; align-items: center; min-height: 44px; color: var(--tc-teal); font-weight: 600; }
+.about-page .counts { background: var(--tc-teal); color: var(--tc-on-teal); }
+a:hover { text-decoration: underline; text-underline-offset: 4px; }
 </style>

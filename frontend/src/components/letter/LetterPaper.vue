@@ -6,7 +6,7 @@
         <span v-else class="paper-kind">原信<span v-if="date"> · {{ date }}</span></span>
         <h2>{{ heading }}</h2>
       </div>
-      <LetterStamp :year="year" :reply="reply" />
+      <LetterStamp :year="year" :recipient="letter.recipient" :reply="reply" />
     </header>
     <div class="reply-text">
       <p v-if="!reply && letter.salutation" class="greeting">{{ letter.salutation }}</p>
@@ -44,42 +44,41 @@ const heading = computed(() => {
 
 <style scoped>
 .reply-paper {
-  --ink: #3c3129;
-  --muted: #596e63;
-  --stock: #fffaf0;
-  --edge-ink: #e3d6bf;
-  --rule: rgba(139,115,81,.13);
+  --ink: var(--tc-ink, #233f40);
+  --muted: var(--tc-teal, #345f5d);
+  --stock: #fffaf1;
+  --edge-ink: #dfd6c4;
+  --rule: rgba(98,123,119,.15);
   --leading: 2.04em;
   position: relative;
   overflow-wrap: anywhere;
   color: var(--ink);
   background-color: var(--stock);
-  background-image: linear-gradient(114deg, rgba(215,172,112,.06), transparent 46%, rgba(202,162,101,.07));
   padding: clamp(22px, 4.2vw, 48px) clamp(24px, 5vw, 56px) 26px;
   border: 1px solid var(--edge-ink);
   border-radius: 5px;
-  box-shadow: 0 2px 3px #58391a0a, 0 12px 30px #58391a0d;
+  box-shadow: 0 2px 3px #233f4008, 0 12px 30px #233f400b;
   scroll-margin-top: 88px;
   min-width: 0;
   outline: none;
 }
-.original { --stock: #fffdf8; --muted: #944930; }
-.dark-mode .reply-paper {
-  --ink: #f3e7d5;
-  --muted: #afcfc2;
-  --stock: #242c32;
-  --edge-ink: #525250;
-  --rule: rgba(218,208,194,.12);
+.original { --stock: #fffefa; --muted: var(--seal, #93462f); }
+:is(.dark-mode, html.dark) .reply-paper {
+  --ink: #f3ede1;
+  --muted: #a9dbce;
+  --stock: #203333;
+  --edge-ink: #475a57;
+  --rule: rgba(218,227,216,.12);
 }
-.dark-mode .original { --stock: #282b30; --muted: #efb28e; }
+:is(.dark-mode, html.dark) .original { --stock: #253438; --muted: #efb28e; }
 .paper-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 26px; }
 .paper-header > div { min-width: 0; }
 .paper-kind { font-size: .82rem; color: var(--muted); letter-spacing: .08em; line-height: 1.65; }
-.paper-header h2 { font: 600 clamp(1.25rem,2.3vw,1.6rem)/1.45 'Songti SC', SimSun, serif; color: var(--ink); margin: 6px 0 0; }
+.paper-header h2 { font: 600 clamp(1.25rem,2.3vw,1.6rem)/1.45 var(--tc-serif, 'Songti SC', SimSun, serif); color: var(--ink); margin: 6px 0 0; }
 .letter-stamp { width: 142px; flex: none; max-width: 36%; align-self: flex-start; }
 .reply-text {
   white-space: pre-wrap;
-  font: clamp(1.0625rem,1.6vw,1.1875rem)/var(--leading) 'Songti SC', STSong, SimSun, serif;
+  font: clamp(1.0625rem,1.6vw,1.1875rem)/var(--leading) var(--tc-serif, 'Songti SC', STSong, SimSun, serif);
   letter-spacing: .035em;
   background-size: 100% var(--leading);
   background-image: linear-gradient(to bottom,transparent calc(100% - 1px),var(--rule) 1px);
@@ -87,7 +86,7 @@ const heading = computed(() => {
 .reply-text p { font: inherit; margin: 0; color: inherit; }
 .signature { text-align: right; padding-top: var(--leading); }
 .signature span { display: inline-block; max-width: 100%; }
-.paper-end { display: flex; align-items: center; gap: 14px; justify-content: center; margin-top: 32px; font: .75rem/1.5 'Songti SC',SimSun,serif; letter-spacing: .32em; color: var(--muted); }
+.paper-end { display: flex; align-items: center; gap: 14px; justify-content: center; margin-top: 32px; font: .75rem/1.5 var(--tc-serif, 'Songti SC', SimSun, serif); letter-spacing: .32em; color: var(--muted); }
 .paper-end i { width: 30px; border-top: 1px solid var(--edge-ink); }
 @media (max-width: 580px) {
   .reply-paper { padding: 22px 18px; --leading: 1.92em; }

@@ -21,7 +21,7 @@
           <el-tab-pane label="数据统计" name="stats">
             <div class="stats-grid" v-if="stats">
               <div class="stat-card card" v-for="s in statCards" :key="s.label">
-                <div class="stat-icon">{{ s.icon }}</div>
+                <div class="stat-icon"><AppIcon :name="s.icon" /></div>
                 <div class="stat-value">{{ s.value }}</div>
                 <div class="stat-label">{{ s.label }}</div>
               </div>
@@ -182,13 +182,13 @@ export default {
     statCards() {
       if (!this.stats) return []
       return [
-        { icon: '👥', label: '用户总数', value: this.stats.userCount },
-        { icon: '✉️', label: '信件总数', value: this.stats.letterCount },
-        { icon: '📖', label: '公开信件', value: this.stats.publicLetterCount },
-        { icon: '🌳', label: '树洞消息', value: this.stats.treeholeCount },
-        { icon: '⏳', label: '时光胶囊', value: this.stats.capsuleCount },
-        { icon: '💬', label: '留言墙', value: this.stats.wallCount },
-        { icon: '📅', label: '打卡记录', value: this.stats.challengeCount }
+        { icon: 'el-icon-user', label: '用户总数', value: this.stats.userCount },
+        { icon: 'el-icon-message', label: '信件总数', value: this.stats.letterCount },
+        { icon: 'el-icon-reading', label: '公开信件', value: this.stats.publicLetterCount },
+        { icon: 'el-icon-chat-dot-round', label: '树洞消息', value: this.stats.treeholeCount },
+        { icon: 'el-icon-box', label: '时光胶囊', value: this.stats.capsuleCount },
+        { icon: 'el-icon-postcard', label: '留言墙', value: this.stats.wallCount },
+        { icon: 'el-icon-date', label: '打卡记录', value: this.stats.challengeCount }
       ]
     }
   },
@@ -332,22 +332,7 @@ export default {
 .review-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 10px 0 18px; }
 
 .admin-page {
-  padding-bottom: @spacing-48;
-}
-
-.page-title {
-  text-align: center;
-  font-size: 28px;
-  font-weight: 700;
-  color: @text-color-deep;
-  margin-bottom: @spacing-8;
-}
-
-.page-subtitle {
-  text-align: center;
-  font-size: 15px;
-  color: @text-secondary;
-  margin-bottom: @spacing-32;
+  padding-block: 38px @spacing-48;
 }
 
 // 无权访问
@@ -369,7 +354,7 @@ export default {
 
   p {
     font-size: 15px;
-    color: @text-secondary;
+    color: var(--tc-muted);
     margin-bottom: @spacing-24;
   }
 }
@@ -380,7 +365,7 @@ export default {
   overflow: hidden;
 
   :deep(.el-tabs__header) {
-    background: @gradient-warm;
+    background: #1b4e50;
 
     .el-tabs__item {
       color: rgba(255, 255, 255, 0.8);
@@ -403,30 +388,32 @@ export default {
 // 统计卡片
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: @spacing-16;
   padding: @spacing-24 0;
 }
 
 .stat-card {
   text-align: center;
-  padding: @spacing-24 @spacing-16;
+  overflow-wrap: anywhere;
+  padding: @spacing-24 @spacing-12;
 
   .stat-icon {
-    font-size: 32px;
+    font-size: 24px;
+    color: var(--tc-teal);
     margin-bottom: @spacing-12;
   }
 
   .stat-value {
     font-size: 28px;
     font-weight: 700;
-    color: @accent-color;
+    color: var(--tc-ink);
     margin-bottom: @spacing-6;
   }
 
   .stat-label {
     font-size: 13px;
-    color: @text-secondary;
+    color: var(--tc-muted);
   }
 }
 
@@ -435,6 +422,7 @@ export default {
   display: flex;
   align-items: center;
   gap: @spacing-12;
+  flex-wrap: wrap;
   margin-bottom: @spacing-16;
 }
 
@@ -460,5 +448,14 @@ export default {
   i {
     margin-right: @spacing-8;
   }
+}
+@media (max-width: 1024px) {
+  .stats-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
+}
+@media (max-width: 600px) {
+  .admin-tabs :deep(.el-tabs__header .el-tabs__item) { padding-inline: 9px; font-size: 13px; }
+  .stats-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .stat-card { padding: 15px 6px; }
+  .pagination-wrap { justify-content: flex-start; overflow-x: auto; }
 }
 </style>

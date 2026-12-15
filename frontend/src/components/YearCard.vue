@@ -1,6 +1,6 @@
 <template>
   <div>
-    <el-button type="primary" @click="preview">制作年度纪念卡</el-button>
+    <el-button class="year-trigger" @click="preview">制作年度纪念卡</el-button>
     <el-dialog v-model="open" title="年度纪念卡" width="min(94vw, 470px)" top="4vh">
       <img class="postcard" :src="image" :alt="review.year + ' 年度纪念卡预览'" />
       <p class="note">图片只含年份和统计数字。保存到设备后，由你决定是否分享。</p>
@@ -88,6 +88,8 @@ function preview() {
 }
 </script>
 <style scoped>
+.year-trigger { background: #fff6de; border: 0; color: #163b42; min-height: 44px; }
+.year-trigger:hover { background: #ffedc1; }
 .postcard { display: block; max-width: 100%; max-height: 60dvh; margin: auto; }
 .note { font-size: 13px; margin: 12px auto 0; }
 </style>

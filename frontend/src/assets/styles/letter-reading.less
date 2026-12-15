@@ -6,12 +6,12 @@
   margin: 5vh auto;
   padding: 0;
   border-radius: 14px;
-  background: #f5efe5;
-  --el-dialog-bg-color: #f5efe5;
+  background: var(--tc-page, #f8f6ef);
+  --el-dialog-bg-color: var(--tc-page, #f8f6ef);
   .el-dialog__header { padding: 15px 54px 14px 24px; margin: 0; }
-  .el-dialog__title { font: 600 1.1rem/1.5 'Songti SC', SimSun, serif; color: var(--seal); }
+  .el-dialog__title { font: 600 1.1rem/1.5 var(--tc-serif, 'Songti SC', SimSun, serif); color: var(--tc-ink); }
   .el-dialog__headerbtn { width: 48px; height: 48px; top: 3px; right: 5px; font-size: 20px; }
-  .el-dialog__close { color: var(--seal); }
+  .el-dialog__close { color: var(--tc-teal); }
   .el-dialog__body {
     overflow: auto;
     overscroll-behavior: contain;
@@ -24,7 +24,7 @@
   .letter-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; margin-top: 12px; }
   .letter-actions .el-button, .letter-actions a, .letter-actions summary {
     display: inline-flex; align-items: center; min-height: 44px;
-    margin-left: 0; font-size: .9rem; color: var(--seal); cursor: pointer;
+    margin-left: 0; font-size: .9rem; color: var(--tc-teal); cursor: pointer;
   }
   .letter-actions summary { list-style: none; }
   .letter-actions details { flex-basis: 100%; }
@@ -40,8 +40,23 @@
     .reader-tools { padding-inline: 6px; }
   }
 }
+// 只有信纸长到需要滚动时，标题下的细线才会随阅读推进。
+@supports (animation-timeline: scroll()) and (timeline-scope: --reading) {
+  .el-dialog.letter-dialog {
+    timeline-scope: --reading;
+    .el-dialog__body { scroll-timeline: --reading block; }
+    .el-dialog__header { position: relative; }
+    .el-dialog__header::after {
+      content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 2px;
+      background-color: var(--tc-teal); opacity: .55; transform-origin: left; transform: scaleX(0);
+      animation: reading-progress linear both;
+      animation-timeline: --reading;
+    }
+  }
+  @keyframes reading-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+}
 .dark-mode .el-dialog.letter-dialog {
-  background: #18212b;
+  background: var(--tc-page, #18212b);
   .letter-actions .el-button--danger { color: #ffafa4; }
 }
 .el-message-box.publish-letter {

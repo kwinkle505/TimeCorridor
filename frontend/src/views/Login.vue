@@ -1,70 +1,19 @@
 <template>
   <div class="login-page">
-    <!-- 动态背景 -->
-    <div class="login-bg">
-      <div class="bg-gradient"></div>
-      <div class="bg-particles">
-        <div v-for="n in 30" :key="n" class="particle" :style="particleStyle(n)"></div>
-      </div>
-    </div>
-
+    <img class="login-coast" :src="$store.state.settings.darkMode ? '/images/post/moonlit.webp' : '/images/post/coast.webp'" alt="" />
     <div class="login-wrapper">
-      <!-- 左侧品牌区 -->
-      <div class="brand-section desktop-only">
-        <div class="brand-content">
-          <div class="brand-logo">
-            <span class="brand-icon">⏳</span>
-          </div>
-          <h1 class="brand-title">时空回廊</h1>
-          <p class="brand-slogan">Time Corridor</p>
-          <div class="brand-divider"></div>
-          <p class="brand-desc">写给想念的人<br>也写给未来的自己</p>
-          <div class="brand-features">
-            <div class="brand-feature">
-              <AppIcon name="el-icon-message" />
-              <span>寄信未来</span>
-            </div>
-            <div class="brand-feature">
-              <AppIcon name="el-icon-chat-dot-round" />
-              <span>情绪树洞</span>
-            </div>
-            <div class="brand-feature">
-              <AppIcon name="el-icon-time" />
-              <span>时光胶囊</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 右侧卡片 -->
       <div class="login-card">
-        <div class="card-glow"></div>
-        
-        <!-- 标题 -->
+        <router-link to="/" class="brand-logo" aria-label="时空回廊首页">
+          <img src="/post.svg" width="40" height="36" alt="" /> 时空回廊
+        </router-link>
         <div class="login-header">
-          <div class="header-icon">
-            <AppIcon name="el-icon-user-solid" />
-          </div>
-          <h2>{{ activeTab === 'login' ? '欢迎回来' : '加入我们' }}</h2>
-          <p>{{ activeTab === 'login' ? '登录以开启你的时空之旅' : '注册一个账号，开始记录时光' }}</p>
+          <h1>{{ activeTab === 'login' ? '欢迎回来' : '初次见面' }}</h1>
+          <p>{{ activeTab === 'login' ? '登录后，接着写你的信。' : '注册账号，留住今天的故事。' }}</p>
         </div>
-
-        <!-- Tab 切换 -->
         <div class="login-tabs">
-          <span
-            :class="['tab-item', { active: activeTab === 'login' }]"
-            @click="activeTab = 'login'"
-          >
-            <AppIcon name="el-icon-key" /> 登录
-          </span>
-          <span
-            :class="['tab-item', { active: activeTab === 'register' }]"
-            @click="activeTab = 'register'"
-          >
-            <AppIcon name="el-icon-circle-plus" /> 注册
-          </span>
+          <button type="button" class="tab-item" :aria-pressed="activeTab === 'login'" @click="activeTab = 'login'">登录</button>
+          <button type="button" class="tab-item" :aria-pressed="activeTab === 'register'" @click="activeTab = 'register'">注册</button>
         </div>
-
         <!-- 登录表单 -->
         <el-form
           v-show="activeTab === 'login'"
@@ -77,7 +26,7 @@
         >
           <el-form-item label="用户名" prop="username">
             <el-input
-              v-model="loginForm.username"
+              v-model="loginForm.username" autocomplete="username"
               placeholder="请输入用户名"
               prefix-icon="el-icon-user"
               clearable
@@ -85,7 +34,7 @@
           </el-form-item>
           <el-form-item label="密码" prop="password">
             <el-input
-              v-model="loginForm.password"
+              v-model="loginForm.password" autocomplete="current-password"
               type="password"
               placeholder="请输入密码"
               prefix-icon="el-icon-lock"
@@ -97,7 +46,7 @@
               type="primary"
               :loading="loading"
               class="submit-btn"
-              @click="handleLogin"
+              native-type="submit"
             >
               <AppIcon name="el-icon-right" /> 登录
             </el-button>
@@ -132,7 +81,7 @@
           </el-form-item>
           <el-form-item label="密码" prop="password">
             <el-input
-              v-model="registerForm.password"
+              v-model="registerForm.password" autocomplete="new-password"
               type="password"
               placeholder="请输入密码"
               prefix-icon="el-icon-lock"
@@ -141,7 +90,7 @@
           </el-form-item>
           <el-form-item label="确认密码" prop="confirmPassword">
             <el-input
-              v-model="registerForm.confirmPassword"
+              v-model="registerForm.confirmPassword" autocomplete="new-password"
               type="password"
               placeholder="请再次输入密码"
               prefix-icon="el-icon-lock"
@@ -160,7 +109,7 @@
               type="primary"
               :loading="loading"
               class="submit-btn"
-              @click="handleRegister"
+              native-type="submit"
             >
               <AppIcon name="el-icon-right" /> 注册
             </el-button>
@@ -169,7 +118,7 @@
 
         <!-- 底部 -->
         <div class="login-footer">
-          <p>© 2026 时空回廊 · 用时间治愈时间</p>
+          <router-link to="/">返回首页</router-link> · <router-link to="/stories">浏览故事墙</router-link>
         </div>
       </div>
     </div>
@@ -246,19 +195,6 @@ export default {
   },
   methods: {
     ...mapActions('auth', ['login', 'register']),
-    particleStyle() {
-      const size = Math.random() * 3 + 1;
-      const left = Math.random() * 100;
-      const delay = Math.random() * 10;
-      const duration = Math.random() * 8 + 6;
-      return {
-        width: size + 'px',
-        height: size + 'px',
-        left: left + '%',
-        animationDelay: delay + 's',
-        animationDuration: duration + 's'
-      };
-    },
     async handleLogin() {
       this.$refs.loginForm.validate(async valid => {
         if (!valid) return
@@ -307,357 +243,49 @@ export default {
 }
 </script>
 
-<style lang="less" scoped>
-
+<style scoped lang="less">
 .login-page {
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  overflow: hidden;
-  background: @primary-dark;
+  display: grid; align-items: center; min-height: 100vh; min-height: 100dvh;
+  position: relative; isolation: isolate; background: #f9f0dd;
 }
-
-.login-bg {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-
-  .bg-gradient {
-    position: absolute;
-    inset: 0;
-    background: 
-      radial-gradient(ellipse at 20% 50%, rgba(45, 90, 135, 0.3) 0%, transparent 60%),
-      radial-gradient(ellipse at 80% 20%, rgba(212, 165, 116, 0.15) 0%, transparent 50%),
-      radial-gradient(ellipse at 50% 80%, rgba(232, 155, 108, 0.1) 0%, transparent 50%),
-      linear-gradient(135deg, @primary-dark 0%, @primary-color 50%, @primary-light 100%);
-  }
-
-  .bg-particles {
-    position: absolute;
-    inset: 0;
-
-    .particle {
-      position: absolute;
-      background: rgba(255, 255, 255, 0.4);
-      border-radius: 50%;
-      animation: particleFloat linear infinite;
-    }
-  }
+.dark-mode .login-page { background: #0b2432; }
+.login-coast {
+  position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: 86% center;
 }
-
-@keyframes particleFloat {
-  0% { transform: translateY(100vh) scale(0); opacity: 0; }
-  10% { opacity: 1; }
-  90% { opacity: 1; }
-  100% { transform: translateY(-100px) scale(1); opacity: 0; }
-}
-
-.login-wrapper {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 60px;
-  max-width: 960px;
-  width: 100%;
-  padding: 40px 20px;
-}
-
-// 品牌区域
-.brand-section {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.brand-content {
-  text-align: center;
-  color: #fff;
-
-  .brand-logo {
-    width: 72px;
-    height: 72px;
-    background: @gradient-warm;
-    border-radius: @radius-lg;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin: 0 auto 24px;
-    box-shadow: @shadow-accent-lg;
-    animation: fadeInUp 0.6s ease-out;
-
-    .brand-icon {
-      font-size: 36px;
-    }
-  }
-
-  .brand-title {
-    font-size: 36px;
-    font-weight: 700;
-    margin-bottom: 8px;
-    letter-spacing: 4px;
-    animation: fadeInUp 0.6s ease-out 0.1s both;
-  }
-
-  .brand-slogan {
-    font-size: 14px;
-    color: rgba(255, 255, 255, 0.5);
-    letter-spacing: 6px;
-    text-transform: uppercase;
-    margin-bottom: 24px;
-    animation: fadeInUp 0.6s ease-out 0.2s both;
-  }
-
-  .brand-divider {
-    width: 40px;
-    height: 2px;
-    background: @gradient-warm;
-    margin: 0 auto 24px;
-    border-radius: 1px;
-    animation: fadeInUp 0.6s ease-out 0.25s both;
-  }
-
-  .brand-desc {
-    font-size: 16px;
-    color: rgba(255, 255, 255, 0.7);
-    line-height: 1.8;
-    margin-bottom: 32px;
-    animation: fadeInUp 0.6s ease-out 0.3s both;
-  }
-
-  .brand-features {
-    display: flex;
-    justify-content: center;
-    gap: 24px;
-    animation: fadeInUp 0.6s ease-out 0.4s both;
-
-    .brand-feature {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 8px;
-      padding: 16px 20px;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: @radius-md;
-      transition: @transition-base;
-
-      &:hover {
-        background: rgba(255, 255, 255, 0.12);
-        transform: translateY(-2px);
-      }
-
-      i {
-        font-size: 20px;
-        color: @accent-light;
-      }
-
-      span {
-        font-size: 13px;
-        color: rgba(255, 255, 255, 0.7);
-      }
-    }
-  }
-}
-
-// 登录卡片
+.login-wrapper { width: min(100%,1160px); margin: auto; padding: 42px 36px; }
 .login-card {
-  position: relative;
-  width: 100%;
-  max-width: 420px;
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(20px);
-  border-radius: @radius-xl;
-  padding: 40px 36px 28px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.3);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  animation: fadeInUp 0.6s ease-out 0.2s both;
-  overflow: hidden;
-
-  .card-glow {
-    position: absolute;
-    top: -100px;
-    right: -100px;
-    width: 250px;
-    height: 250px;
-    background: radial-gradient(circle, rgba(232, 155, 108, 0.15) 0%, transparent 70%);
-    pointer-events: none;
-  }
+  padding: clamp(24px, 3.4vw, 50px); width: min(100%,438px); background: var(--tc-paper);
+  border-radius: 12px; border: 1px solid #cfb99566; box-shadow: 0 12px 64px #16353324;
 }
-
-.login-header {
-  text-align: center;
-  margin-bottom: 28px;
-
-  .header-icon {
-    width: 56px;
-    height: 56px;
-    background: @gradient-warm;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin: 0 auto 16px;
-    box-shadow: @shadow-accent;
-
-    i {
-      font-size: 24px;
-      color: #fff;
-    }
-  }
-
-  h2 {
-    font-size: 24px;
-    color: @text-color-deep;
-    font-weight: 700;
-    margin-bottom: 8px;
-  }
-
-  p {
-    font-size: 14px;
-    color: @text-secondary;
-  }
+.brand-logo { display: inline-flex; align-items: center; gap: 8px; font: 700 20px var(--tc-serif); letter-spacing: .06em; color: var(--tc-ink); }
+.dark-mode .brand-logo img { background: #fff8ea; border-radius: 50%; padding: 3px; }
+.login-header { margin: 28px 0 22px; }
+.login-header h1 { font: 650 32px/1.5 var(--tc-serif); color: var(--tc-ink); }
+.login-header p { color: var(--tc-muted); margin-top: 4px; font-size: 15px; }
+.login-tabs { display: flex; border-bottom: 1px solid var(--tc-edge); margin-bottom: 24px; }
+.tab-item { font: inherit; font-size: 16px; background: none; border: 0; flex: 1; color: var(--tc-muted); min-height: 44px; border-bottom: 2px solid transparent; cursor: pointer; }
+.tab-item[aria-pressed=true] { border-color: var(--tc-teal); color: var(--tc-teal); font-weight: 600; }
+.auth-form :deep(.el-input__wrapper) { min-height: 46px; padding-inline: 14px; }
+.auth-form :deep(.el-form-item) { display: block; margin-bottom: 21px; }
+.auth-form :deep(.el-form-item:last-child) { margin: 28px 0 0; }
+.submit-btn { width: 100%; height: 46px; font-size: 16px; }
+.submit-btn .app-icon { margin-right: 6px; }
+.login-footer { font-size: 13px; text-align: center; padding-top: 20px; color: var(--tc-muted); }
+.login-footer a { color: var(--tc-teal); display: inline-block; padding: 4px 8px; }
+@media (max-width: 800px) {
+  .login-page { align-items: end; }
+  .login-wrapper { padding: min(26vh,200px) 16px 28px; }
+  .login-card { margin: 0 auto; }
+  .login-coast { height: min(62vh,475px); object-position: 89% 32%; }
+  .login-coast { mask-image: linear-gradient(black 78%, transparent); }
+  .login-header { margin: 14px 0; }
+  .login-header h1 { font-size: 28px; }
 }
-
-.login-tabs {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 28px;
-  background: @bg-color-warm;
-  padding: 4px;
-  border-radius: @radius-md;
-
-  .tab-item {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    font-size: 14px;
-    font-weight: 500;
-    color: @text-secondary;
-    padding: 10px 16px;
-    border-radius: @radius-sm;
-    cursor: pointer;
-    transition: @transition-base;
-    user-select: none;
-
-    i {
-      font-size: 14px;
-    }
-
-    &.active {
-      color: #fff;
-      background: @gradient-warm;
-      box-shadow: @shadow-sm;
-      font-weight: 600;
-    }
-
-    &:hover:not(.active) {
-      color: @accent-color;
-      background: rgba(232, 155, 108, 0.06);
-    }
-  }
-}
-
-.auth-form {
-  :deep(.el-form-item__label) {
-    font-size: 13px;
-    color: @text-color;
-    font-weight: 500;
-    padding-bottom: 6px;
-  }
-
-  :deep(.el-input__wrapper) {
-    border-radius: @radius-md;
-    min-height: 44px;
-    transition: @transition-base;
-
-    &.is-focus {
-      box-shadow: inset 0 0 0 1px @accent-color, 0 0 0 3px rgba(232, 155, 108, 0.1);
-    }
-  }
-
-  :deep(.el-input__prefix) {
-    color: @text-muted;
-  }
-}
-
-.submit-btn {
-  width: 100%;
-  height: 48px;
-  font-size: 16px;
-  border-radius: @radius-md;
-  background: @gradient-warm;
-  border: none;
-  font-weight: 600;
-  letter-spacing: 1px;
-  box-shadow: @shadow-accent;
-  transition: @transition-base;
-  margin-top: 8px;
-
-  &:hover {
-    transform: translateY(-2px);
-    box-shadow: @shadow-accent-lg;
-  }
-
-  &:active {
-    transform: translateY(0);
-  }
-
-  i {
-    margin-right: 4px;
-  }
-}
-
-.login-footer {
-  text-align: center;
-  margin-top: 24px;
-  padding-top: 16px;
-  border-top: 1px solid @border-color-light;
-
-  p {
-    font-size: 12px;
-    color: @text-muted;
-  }
-}
-
-@keyframes fadeInUp {
-  from { opacity: 0; transform: translateY(20px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-// 响应式
-@media (max-width: @screen-md) {
-  .login-wrapper {
-    flex-direction: column;
-    gap: 0;
-  }
-
-  .brand-section {
-    display: none;
-  }
-
-  .login-card {
-    max-width: 400px;
-  }
-}
-
-@media (max-width: @screen-xs) {
-  .login-card {
-    padding: 28px 24px 20px;
-    border-radius: @radius-lg;
-  }
-
-  .login-header h2 {
-    font-size: 22px;
-  }
-
-  .brand-section {
-    display: none !important;
-  }
+@media (max-height:750px) {
+  .login-wrapper { padding-block: 24px; }
+  .login-coast { height: 100%; }
+  .login-header { margin: 12px 0; }
+  .login-card { padding-block: 24px; }
 }
 </style>

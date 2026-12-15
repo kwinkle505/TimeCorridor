@@ -1,15 +1,14 @@
 <template>
   <footer class="app-footer">
     <div class="footer-inner">
-      <!-- 顶部装饰线 -->
-      <div class="footer-top-line"></div>
+
 
       <!-- 主要内容区 -->
       <div class="footer-main">
         <!-- 品牌区 -->
         <div class="footer-brand">
           <div class="brand-logo">
-            <span class="logo-icon">⏳</span>
+            <img src="/post.svg" width="42" height="38" alt="" />
             <span class="logo-text">时空回廊</span>
           </div>
           <p class="brand-desc">写给想念的人，也写给自己。<br>有些话，隔着十年说给你听。</p>
@@ -43,7 +42,7 @@
 
       <!-- 底部版权 -->
       <div class="footer-bottom">
-        <div class="bottom-line"></div>
+
         <p>© 2026 时空回廊 · 用时间治愈时间</p>
       </div>
     </div>
@@ -84,227 +83,29 @@ export default {
 </script>
 
 <style lang="less" scoped>
-
-.app-footer {
-  background: @primary-dark;
-  padding: @spacing-48 0 0;
-  margin-top: auto;
-  position: relative;
-  overflow: hidden;
-
-  &::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 1px;
-    background: linear-gradient(90deg, transparent, rgba(212, 165, 116, 0.3), transparent);
-  }
-}
-
-.footer-inner {
-  max-width: @max-content-width;
-  margin: 0 auto;
-  padding: 0 @spacing-24;
-}
-
-.footer-top-line {
-  height: 3px;
-  width: 60px;
-  background: @gradient-warm;
-  border-radius: 2px;
-  margin: 0 auto @spacing-48;
-}
-
-.footer-main {
-  display: grid;
-  grid-template-columns: 1.2fr 1fr;
-  gap: @spacing-64;
-  margin-bottom: @spacing-48;
-
-  @media (max-width: @screen-md) {
-    grid-template-columns: 1fr;
-    gap: @spacing-40;
-  }
-}
-
-.footer-brand {
-  .brand-logo {
-    display: flex;
-    align-items: center;
-    gap: @spacing-12;
-    margin-bottom: @spacing-20;
-
-    .logo-icon {
-      font-size: 28px;
-    }
-
-    .logo-text {
-      font-size: 20px;
-      font-weight: 700;
-      color: #fff;
-      letter-spacing: 2px;
-    }
-  }
-
-  .brand-desc {
-    font-size: 14px;
-    color: rgba(255, 255, 255, 0.5);
-    line-height: 1.8;
-    margin-bottom: @spacing-24;
-  }
-
-  .social-icons {
-    display: flex;
-    gap: @spacing-16;
-
-    .social-item {
-  background: transparent;
-  border: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 6px;
-      cursor: pointer;
-      transition: @transition-base;
-
-      &:hover {
-        .social-icon {
-          background: @gradient-warm;
-          transform: translateY(-3px);
-        }
-
-        .social-name {
-          color: @accent-light;
-        }
-      }
-
-      .social-icon {
-        width: 40px;
-        height: 40px;
-        background: rgba(255, 255, 255, 0.08);
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        border-radius: @radius-md;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        transition: @transition-base;
-
-        i {
-          font-size: 16px;
-          color: rgba(255, 255, 255, 0.7);
-        }
-      }
-
-      .social-name {
-        font-size: 12px;
-        color: rgba(255, 255, 255, 0.4);
-        transition: @transition-base;
-      }
-    }
-  }
-}
-
-.footer-links {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: @spacing-32;
-
-  .links-group {
-    h4 {
-      font-size: 14px;
-      font-weight: 600;
-      color: rgba(255, 255, 255, 0.8);
-      margin-bottom: @spacing-16;
-      letter-spacing: 1px;
-    }
-
-    a {
-      display: block;
-      font-size: 14px;
-      color: rgba(255, 255, 255, 0.45);
-      text-decoration: none;
-      padding: 6px 0;
-      transition: @transition-base;
-      position: relative;
-      width: fit-content;
-
-      &::after {
-        content: '';
-        position: absolute;
-        bottom: 4px;
-        left: 0;
-        width: 0;
-        height: 1px;
-        background: @accent-color;
-        transition: width 0.3s ease;
-      }
-
-      &:hover {
-        color: @accent-light;
-        padding-left: 4px;
-
-        &::after {
-          width: 100%;
-        }
-      }
-    }
-  }
-}
-
-.footer-bottom {
-  padding: @spacing-24 0;
-  position: relative;
-
-  .bottom-line {
-    height: 1px;
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
-    margin-bottom: @spacing-24;
-  }
-
-  p {
-    text-align: center;
-    font-size: 12px;
-    color: rgba(255, 255, 255, 0.25);
-    letter-spacing: 1px;
-  }
-}
-
-.qrcode-box {
-  text-align: center;
-  padding: 16px 0;
-
-  .qrcode-img {
-    width: 260px;
-    height: 260px;
-    object-fit: contain;
-    margin-bottom: 12px;
-    border-radius: @radius-sm;
-  }
-
-  .qrcode-tip {
-    font-size: 13px;
-    color: @text-secondary;
-  }
-}
-
-// 响应式
-@media (max-width: @screen-sm) {
-  .app-footer {
-    padding: @spacing-32 0 0;
-  }
-
-  .footer-inner {
-    padding: 0 @spacing-16;
-  }
-
-  .footer-main {
-    margin-bottom: @spacing-32;
-  }
-
-  .footer-links {
-    gap: @spacing-20;
-  }
+.app-footer { background: #e9eee7; border-top: 1px solid var(--tc-edge); color: var(--tc-ink); }
+.dark-mode .app-footer { background: #101e26; }
+.footer-inner { max-width: 1200px; margin: 0 auto; padding: 44px 24px 20px; }
+.footer-main { display: grid; grid-template-columns: 1fr 1.3fr; gap: 32px; }
+.brand-logo { display: flex; gap: 10px; align-items: center; font: 700 21px/1.4 var(--tc-serif); letter-spacing: .06em; }
+.dark-mode .brand-logo img { background: #fff8eb; border-radius: 50%; padding: 3px; }
+.brand-desc { color: var(--tc-muted); font-size: 14px; line-height: 1.9; margin: 13px 0 4px; }
+.social-item { display: inline-flex; align-items: center; gap: 7px; padding: 8px 0; border: none; background: none; font: inherit; font-size: 14px; color: var(--tc-teal); cursor: pointer; }
+.footer-links { display: grid; grid-template-columns: 1.6fr 1fr; gap: 22px; }
+.links-group { display: grid; grid-auto-flow: column; grid-template-rows: auto repeat(3,1fr); grid-auto-columns: 1fr; align-items: center; }
+.links-group:first-child { grid-template-columns: 1fr 1fr; }
+.links-group:last-child { grid-template-columns: 1fr; }
+.links-group h4 { grid-column: 1 / -1; font: 650 17px/1.6 var(--tc-serif); padding-bottom: 9px; }
+.links-group a { color: var(--tc-muted); font-size: 14px; padding: 6px 0; }
+.links-group a:hover, .social-item:hover { color: var(--seal); text-decoration: underline; text-underline-offset: 4px; }
+.footer-bottom { border-top: 1px solid var(--tc-edge); padding-top: 18px; margin-top: 28px; font-size: 13px; text-align: center; color: var(--tc-muted); }
+.qrcode-box { text-align: center; }
+.qrcode-img { width: min(230px,100%); margin: auto; }
+.qrcode-tip { margin-top: 12px; font-size: 14px; }
+@media (max-width: 780px) {
+  .footer-inner { padding: 28px 16px 20px; }
+  .footer-main { grid-template-columns: auto; gap: 18px; }
+  .footer-links { grid-template-columns: 2fr 1fr; gap: 0; }
+  .links-group a { font-size: 13px; padding-block: 9px; }
 }
 </style>

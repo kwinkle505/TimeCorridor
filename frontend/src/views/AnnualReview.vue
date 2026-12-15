@@ -17,9 +17,13 @@
     </div>
     <template v-else-if="review">
       <section v-if="!hasActivity" class="review-status card">
+        <img src="/images/post/diary.webp" width="96" height="96" alt="" />
         <h2>{{ review.year }} 年还没有记录</h2>
-        <p>可以从一篇日记或一封信开始。</p>
-        <router-link :to="{ name: 'Journal' }">写一篇日记</router-link>
+        <p>从今天开始，留下一点值得回望的事。</p>
+        <div class="review-links">
+          <router-link to="/journal">写一篇日记</router-link>
+          <router-link to="/write">写一封信</router-link>
+        </div>
       </section>
       <template v-else>
         <section class="summary">
@@ -174,23 +178,20 @@ export default {
 
 <style lang="less" scoped>
 .annual-page {
-  --annual-muted: #6b5c50;
-  --annual-line: #e7d9ca;
-  --annual-fill: #9e543e;
+  --annual-muted: var(--tc-muted);
+  --annual-line: var(--tc-edge);
+  --annual-fill: var(--tc-teal);
   --annual-mood: #638375;
   max-width: 1050px;
   padding-block: 42px 64px;
 }
 .annual-dark {
-  --annual-muted: #c7bbae;
-  --annual-line: #424c5b;
-  --annual-fill: #edaa8b;
   --annual-mood: #8db6a4;
 }
-.summary { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; padding: clamp(18px, 4vw, 32px); background: #213d43; color: #fdf5e7; border-radius: 18px 18px 4px 4px; margin-bottom: 16px; }
-.summary h2 { font: bold clamp(22px, 3vw, 30px)/1.5 Georgia, SimSun, serif; color: inherit; }
+.summary { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; padding: clamp(18px, 4vw, 32px); background: linear-gradient(90deg,#05283d 12%,#05283df5 46%,#04233830), #042638 url('/images/post/moonlit.webp') 73% center / cover; color: #fdf5e7; border-radius: 18px 18px 4px 4px; margin-bottom: 16px; }
+.summary h2 { font: 650 clamp(21px, 3vw, 30px)/1.5 var(--tc-serif); text-wrap: balance; color: inherit; }
 .summary p { font-size: 13px; margin-top: 6px; }
-.summary .el-button { background: #f3dfbd; color: #433124; min-height: 42px; }
+
 .themes { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .themes span { border: 1px solid var(--annual-line); border-radius: 30px; color: var(--seal); padding: 7px 15px; }
 .themes span:first-child { background: var(--seal); color: var(--paper); }
@@ -205,11 +206,12 @@ export default {
 .annual-heading .page-title, .annual-heading .page-subtitle { text-align: left; }
 .annual-heading .page-subtitle { margin: 0; }
 .annual-heading .el-select { width: 128px; }
-.year-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+.year-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--tc-edge); border-radius: 10px; overflow: hidden; background: var(--tc-paper); margin-bottom: 16px; }
 .year-totals .card, .annual-charts .card { transform: none; }
-.year-totals .card { padding: 12px 14px; }
+.year-totals .card { padding: 16px 20px; box-shadow: none; border: 0; border-radius: 0; background: none; }
+.year-totals .card:nth-child(n+5) { border-top: 1px dashed var(--tc-edge); }
 .year-totals dt { color: var(--annual-muted); font-size: 13px; }
-.year-totals dd { font-size: clamp(23px, 4vw, 31px); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; font-weight: 700; }
+.year-totals dd { font-family: var(--tc-serif); color: var(--tc-ink); font-size: clamp(23px, 4vw, 31px); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; font-weight: 700; }
 .year-totals dd span { font-size: 13px; color: var(--annual-muted); font-weight: 400; }
 .annual-charts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 0.7fr); gap: 14px; align-items: stretch; }
 .annual-charts h2 { font-size: 19px; }
@@ -222,10 +224,14 @@ export default {
 .month-bars strong, .mood-bars strong { font-variant-numeric: tabular-nums; text-align: right; }
 .review-status { padding: 30px 15px; text-align: center; }
 .review-status p { margin: 8px 0; }
+.review-status .review-links { justify-content: center; }
 .review-links { display: flex; gap: 12px; flex-wrap: wrap; }
 .review-links a, .review-status a { color: var(--annual-fill); display: inline-flex; align-items: center; min-height: 44px; }
 @media (max-width: @screen-sm) {
   .annual-page { padding-block: 28px 48px; }
+  .summary { background-position: center, 63% center; background-image: linear-gradient(90deg,#05283de6 0%,#05283dbb 75%,#04263899),url('/images/post/moonlit.webp'); }
+  .year-totals .card { padding: 12px; }
+  .year-totals .card:nth-child(n+3) { border-top: 1px dashed var(--tc-edge); }
   .year-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .annual-charts { grid-template-columns: minmax(0, 1fr); }
   .annual-charts .card { padding: 14px; }

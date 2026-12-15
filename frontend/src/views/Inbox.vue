@@ -6,7 +6,7 @@
           <h1 class="page-title">我的时光信箱</h1>
           <p class="page-subtitle">回看写过的信和收到的回信</p>
         </div>
-        <el-button type="primary" icon="el-icon-edit" @click="$router.push('/write')">写一封信</el-button>
+        <el-button type="primary" @click="$router.push('/write')"><AppIcon name="el-icon-edit" />写一封信</el-button>
       </div>
 
       <form class="inbox-filters" role="search" @submit.prevent="applyFilters">
@@ -18,7 +18,7 @@
           <el-option label="等待送达" value="scheduled" />
           <el-option label="已送达待拆封" value="unread" />
         </el-select>
-        <el-button native-type="submit" icon="el-icon-search">搜索</el-button>
+        <el-button native-type="submit"><AppIcon name="el-icon-search" />搜索</el-button>
       </form>
       <p v-if="unreadDeliveries" class="delivery-notice" role="status">
         {{ unreadDeliveries }} 封定时信等你拆开。 <el-button link @click="showUnread">查看信封</el-button>
@@ -29,23 +29,27 @@
         <p>{{ listError }}</p>
         <el-button @click="loadLetters">重试</el-button>
       </div>
-      <div v-else-if="!letters.length" class="inbox-status card">
+      <div v-else-if="!letters.length" class="inbox-status empty-inbox">
+        <LetterStamp v-if="!appliedKeyword && !visibility" />
         <p>{{ appliedKeyword || visibility ? '没有符合条件的信件' : '信箱还是空的' }}</p>
         <el-button v-if="appliedKeyword || visibility" link @click="clearFilters">查看全部信件</el-button>
         <router-link v-else to="/write">写下第一封信</router-link>
       </div>
       <ul v-else class="letter-list" aria-label="我的信件">
-        <li v-for="letter in letters" :key="letter.id" class="card" :class="{ arrived: letter.unread }">
+        <li v-for="letter in letters" :key="letter.id" :class="{ arrived: letter.unread }">
           <router-link :to="letterLink(letter.id)" class="letter-entry">
             <div class="letter-entry-header">
               <strong>写给{{ letter.recipient || '未来' }}</strong>
-              <el-tag size="small" :type="letter.locked || letter.unread ? 'warning' : (letter.is_public ? 'success' : 'info')">
+              <span class="visibility" :class="{ visible: letter.is_public }">
                 {{ letterStatus(letter) }}
-              </el-tag>
+              </span>
             </div>
             <p v-if="letter.unread" class="letter-preview"><AppIcon name="el-icon-message" /> {{ letterDate(letter) }} 封存的信到了</p>
             <p v-else class="letter-preview">{{ letter.locked ? '封存中，到期即可打开' : letter.content }}</p>
-            <span class="letter-date">{{ letter.deliver_on ? letter.deliver_on + ' 投递' : letterDate(letter) }}<span v-if="letter.reply"> · {{ letter.reply_source === 'ai' ? 'AI 回信' : '有回信' }}</span></span>
+            <div class="letter-foot">
+              <span class="letter-date">{{ letter.deliver_on ? letter.deliver_on + ' 投递' : letterDate(letter) }}<span v-if="letter.reply"> · {{ letter.reply_source === 'ai' ? 'AI 回信' : '有回信' }}</span></span>
+              <AppIcon name="el-icon-right" />
+            </div>
           </router-link>
         </li>
       </ul>
@@ -85,6 +89,7 @@
 <script>
 import LetterReply from '@/components/letter/LetterReply.vue'
 import DeliveryEnvelope from '@/components/letter/DeliveryEnvelope.vue'
+import LetterStamp from '@/components/letter/LetterStamp.vue'
 import { confirmPublish } from '@/components/letter/confirmPublish'
 import { letterApi } from '@/api'
 import { formatDate } from '@/utils/helpers'
@@ -92,7 +97,7 @@ import { mapState, mapActions } from 'vuex'
 
 export default {
   name: 'Inbox',
-  components: { LetterReply, DeliveryEnvelope },
+  components: { LetterReply, DeliveryEnvelope, LetterStamp },
   data() {
     return {
       letters: [],
@@ -291,28 +296,58 @@ export default {
 .inbox-page { padding: 48px 0 80px; }
 .inbox-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
 .inbox-heading .page-title, .inbox-heading .page-subtitle { text-align: left; }
-.inbox-filters { display: grid; grid-template-columns: minmax(0, 1fr) 145px auto; gap: 10px; margin-bottom: 24px; }
+.inbox-heading .page-subtitle { margin: 0; }
+.inbox-heading .el-button, .inbox-filters .el-button { min-height: 44px; padding-inline: 20px; }
+.inbox-heading .app-icon, .inbox-filters .app-icon { margin-right: 7px; }
+.inbox-filters { display: grid; grid-template-columns: minmax(0, 1fr) 165px auto; gap: 10px; margin-bottom: 28px; }
+.inbox-filters :deep(.el-select__wrapper) { min-height: 44px; }
+.inbox-filters :deep(.el-input__inner) { font-size: 16px; }
 .inbox-status, .inbox-pagination { text-align: center; padding: 24px 12px; }
-.delivery-notice { border: 1px solid @border-color; border-radius: 10px; padding: 6px 12px; margin: 0 0 14px; }
-.letter-list { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.letter-entry { display: block; padding: 20px; color: inherit; }
-.letter-entry:focus-visible { outline: 2px solid @primary-color; outline-offset: 2px; }
-.letter-entry-header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.letter-entry-header { justify-content: space-between; }
-.letter-preview { margin: 12px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: @text-secondary; }
-.letter-date { font-size: 13px; color: @text-secondary; }
+.empty-inbox { padding-block: 52px; border-block: 1px solid var(--tc-edge); color: var(--tc-ink); }
+.empty-inbox .letter-stamp { width: min(138px, 56%); }
+.empty-inbox p { font: 600 20px/1.6 var(--tc-serif); margin-block: 10px; }
+.empty-inbox a { display: inline-block; min-height: 44px; padding-block: 9px; color: var(--tc-teal); text-decoration: underline; text-underline-offset: 5px; }
+.delivery-notice { border-left: 3px solid var(--seal); padding: 8px 16px; margin: 0 0 18px; background: var(--tc-paper); color: var(--tc-ink); }
+.delivery-notice .el-button { min-height: 40px; color: var(--tc-teal); text-decoration: underline; text-underline-offset: 4px; }
+.letter-list { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.letter-entry {
+  display: flex; flex-direction: column; height: 100%; padding: 22px 26px 16px;
+  background: var(--tc-paper); color: var(--tc-ink);
+  border: 1px solid var(--tc-edge); border-radius: 8px;
+  box-shadow: 0 4px 16px #21352e08;
+}
+.letter-entry:focus-visible { outline: 2px solid var(--tc-teal); outline-offset: 2px; }
+.letter-entry:hover { border-color: var(--tc-teal); }
+.letter-entry-header, .letter-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.letter-entry-header { flex-wrap: wrap; }
+.letter-entry-header strong {
+  color: var(--tc-ink); font: 600 20px/1.45 var(--tc-serif); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.visibility { font-size: 13px; color: var(--tc-muted); }
+.visibility.visible { color: var(--tc-teal); }
+.arrived .visibility { color: var(--seal); }
+.arrived .visibility::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px; vertical-align: 1px; background: currentColor; border-radius: 50%; }
+.letter-preview { margin: 16px 0 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--tc-muted); font: 17px/1.8 var(--tc-serif); }
+.letter-foot { border-top: 1px dashed var(--tc-edge); padding-top: 13px; margin-top: auto; color: var(--tc-muted); }
+.letter-foot .app-icon { flex: none; color: var(--tc-teal); font-size: 18px; }
+.letter-date { font-size: 13px; overflow-wrap: anywhere; }
 .letter-text { margin: 22px 0; overflow-wrap: anywhere; }
 .letter-list .arrived .letter-preview { display: flex; gap: 8px; align-items: center; color: var(--seal); white-space: normal; overflow-wrap: anywhere; }
-.letter-list .arrived .letter-entry { background: linear-gradient(120deg, #c8914914, transparent); }
+.letter-list .arrived .letter-entry { border-color: var(--seal); }
 .envelope + .letter-actions details { flex-basis: auto; }
-.letter-list .card { background: var(--paper); border-left: 3px solid var(--seal); overflow: hidden; padding: 0; border-radius: 6px 14px 6px 6px; }
-.letter-entry-header strong { overflow-wrap: anywhere; }
-.dark-mode .letter-preview, .dark-mode .letter-date { color: #c9c1b7; }
-
+@media (max-width: 800px) {
+  .letter-list { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .letter-entry { padding: 18px; }
+}
 @media (max-width: 600px) {
   .inbox-page { padding-top: 32px; }
   .inbox-filters { grid-template-columns: minmax(0, 1fr) auto; }
   .inbox-filters .el-input { grid-column: 1 / -1; }
-  .letter-list { grid-template-columns: minmax(0, 1fr); }
+  .letter-entry-header strong { font-size: 18px; }
+  .inbox-filters { margin-bottom: 20px; }
+  .inbox-pagination { padding-inline: 0; }
+  .inbox-pagination :deep(.el-pagination) { justify-content: center; --el-pagination-button-width: 28px; }
+  .inbox-pagination :deep(.el-pagination.is-background .el-pager li) { min-width: 28px; margin-inline: 2px; }
 }
 </style>

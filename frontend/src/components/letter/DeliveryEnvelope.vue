@@ -2,7 +2,7 @@
   <section class="envelope" :aria-busy="opening">
     <header>
       <div class="posted">封存于<strong>{{ sent }}</strong></div>
-      <LetterStamp :year="sent.match(/\d{4}/)?.[0]" />
+      <LetterStamp :recipient="letter.recipient" :year="sent.match(/\d{4}/)?.[0]" />
     </header>
     <h2>致{{ letter.recipient || '未来' }}</h2>
     <p class="arrival"><time :datetime="letter.deliver_on">{{ letter.deliver_on }}</time> {{ letter.locked ? '送达信箱' : '已送达' }}</p>
@@ -32,7 +32,7 @@ defineEmits(['open'])
 .envelope {
   --edge: #dac6a9;
   --stock: #fff9ed;
-  --ink: #57372a;
+  --ink: var(--tc-ink);
   --pocket: #c5965517;
   text-align: center;
   color: var(--ink);
@@ -47,16 +47,15 @@ defineEmits(['open'])
   isolation: isolate;
 }
 .dark-mode .envelope {
-  --edge: #635646;
-  --stock: #252f3a;
-  --ink: #f6e5cd;
+  --edge: var(--tc-edge);
+  --stock: var(--tc-paper);
   --pocket: #070e2330;
 }
 header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 20px 6% 0; }
 .posted { text-align: left; font-size: 13px; letter-spacing: .08em; color: var(--seal); }
-.posted strong { display: block; font: 16px/1.7 Georgia, 'Songti SC', SimSun, serif; letter-spacing: normal; }
+.posted strong { display: block; font: 16px/1.7 Georgia, var(--tc-serif); letter-spacing: normal; }
 .letter-stamp { width: min(37%, 136px); flex: none; }
-h2 { font: 600 clamp(21px, 4vw, 28px)/1.55 'Songti SC', SimSun, serif; margin: 20px 8% 8px; color: var(--ink); }
+h2 { font: 600 clamp(21px, 4vw, 28px)/1.55 var(--tc-serif); margin: 20px 8% 8px; color: var(--ink); }
 .arrival, .waiting { font-size: 14px; margin: 0 12px; }
 .arrival time { font: 16px Georgia, serif; margin-right: 4px; }
 .fold { position: relative; margin: 22px auto; }
@@ -75,7 +74,7 @@ h2 { font: 600 clamp(21px, 4vw, 28px)/1.55 'Songti SC', SimSun, serif; margin: 2
 }
 button {
   font: inherit; border-radius: 24px; padding: 10px 28px; min-height: 44px;
-  background: var(--seal); color: var(--paper); border: none; cursor: pointer;
+  background: var(--tc-teal); color: var(--tc-on-teal); border: none; cursor: pointer;
 }
 button:focus-visible { outline: 2px solid var(--seal); outline-offset: 4px; }
 button:hover { filter: brightness(1.1); }

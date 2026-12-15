@@ -15,9 +15,14 @@ defineEmits(['react'])
 </script>
 
 <style scoped>
-.post-actions { display: flex; gap: 12px; flex-wrap: wrap; }
-button { display: inline-flex; align-items: center; gap: 5px; color: inherit; font: inherit; font-size: 14px; min-height: 42px; background: none; border: 0; cursor: pointer; }
-button[aria-pressed=true], button:hover { color: var(--seal); font-weight: 600; }
+.post-actions { display: flex; gap: 8px 24px; flex-wrap: wrap; }
+button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px;
+  font: inherit; font-size: 14px; background: none; border: 0;
+  color: var(--tc-muted); cursor: pointer; transition: color .18s;
+}
+button[aria-pressed=true], button:hover { color: var(--seal); }
 button:disabled { opacity: .65; cursor: wait; }
 span { font: 22px/1 Georgia, serif; }
+.app-icon { font-size: 18px; }
 </style>

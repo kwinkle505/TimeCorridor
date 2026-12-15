@@ -10,6 +10,11 @@ import { quoteApi, tokenStorage } from '@/api'
 const STORAGE_KEY_THEME = 'settings_theme'
 const STORAGE_KEY_QUOTES = 'settings_collected_quotes'
 
+function applyTheme(darkMode) {
+  document.documentElement.classList.toggle('dark', darkMode)
+  document.body.classList.toggle('dark-mode', darkMode)
+}
+
 // 收藏句签：用户级数据，按用户 ID 隔离
 function loadCollectedQuotes() {
   return storage.user.get(STORAGE_KEY_QUOTES, [])
@@ -54,22 +59,14 @@ const actions = {
   /**
    * 初始化主题和收藏数据
    */
-  async initTheme({ commit, dispatch }) {
+  initTheme({ commit, dispatch }) {
     // 读取主题设置
     const darkMode = storage.get(STORAGE_KEY_THEME, false)
     commit('SET_DARK_MODE', darkMode)
 
-    // 从后端同步收藏数据
-    await dispatch('syncCollectedQuotes')
-
-    // 若开启暗黑模式，同步到 html 标签和 body 标签
-    if (darkMode) {
-      document.documentElement.classList.add('dark')
-      document.body.classList.add('dark-mode')
-    } else {
-      document.documentElement.classList.remove('dark')
-      document.body.classList.remove('dark-mode')
-    }
+    // 先应用本地主题。慢请求返回时也不能覆盖用户刚切换的配色。
+    applyTheme(darkMode)
+    return dispatch('syncCollectedQuotes')
   },
 
   /**
@@ -104,13 +101,7 @@ const actions = {
     commit('SET_DARK_MODE', newMode)
     storage.set(STORAGE_KEY_THEME, newMode)
 
-    if (newMode) {
-      document.documentElement.classList.add('dark')
-      document.body.classList.add('dark-mode')
-    } else {
-      document.documentElement.classList.remove('dark')
-      document.body.classList.remove('dark-mode')
-    }
+    applyTheme(newMode)
 
     return newMode
   },

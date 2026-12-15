@@ -100,11 +100,9 @@ onBeforeUnmount(close)
 
 <style scoped>
 .memory-picker { margin: 6px 0; line-height: 1.65; }
-.hint { color: var(--el-text-color-regular); margin: 6px 0; }
-.dark-mode .hint { color: #d4c6b9; }
-.dark-mode .excerpt { color: #eee6df; }
+.hint { color: var(--tc-muted); margin: 6px 0; }
 .memory-actions { display: flex; gap: 4px 14px; flex-wrap: wrap; align-items: center; }
-button { border: 0; background: none; color: var(--seal); font: inherit; cursor: pointer; min-height: 40px; }
+button { border: 0; background: none; color: var(--tc-teal); font: inherit; cursor: pointer; min-height: 40px; }
 .memory-actions button { padding: 2px 0; border-bottom: 2px solid transparent; }
 .memory-actions button:disabled { cursor: default; color: var(--seal); font-weight: 600; border-color: currentColor; }
 .memory-actions button:not(:disabled):hover { text-decoration: underline; }
@@ -116,5 +114,5 @@ button { border: 0; background: none; color: var(--seal); font: inherit; cursor:
 mark { color: inherit; background: linear-gradient(transparent 57%, var(--highlight) 57%); }
 .memory-picker { --highlight: #f9debf; }
 .dark-mode .memory-picker { --highlight: #885238; }
-.excerpt { color: var(--el-text-color-primary); font: 16px/1.8 'Songti SC', SimSun, serif; white-space: pre-wrap; }
+.excerpt { color: var(--tc-ink); font: 16px/1.8 var(--tc-serif); white-space: pre-wrap; }
 </style>

@@ -49,7 +49,7 @@ export default {
     scrollToTop() {
       window.scrollTo({
         top: 0,
-        behavior: 'smooth'
+        behavior: 'auto'
       });
     }
   }
@@ -67,8 +67,9 @@ export default {
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background: @card-bg;
-  border: none;
+  background: var(--tc-paper);
+  color: var(--tc-teal);
+  border: 1px solid var(--tc-edge);
   box-shadow: @shadow-hover;
   cursor: pointer;
   display: flex;
@@ -76,18 +77,18 @@ export default {
   justify-content: center;
   transition: @transition-base;
 
-  i {
+  .app-icon {
     font-size: 20px;
-    color: @accent-color;
+    color: currentColor;
     transition: @transition-base;
   }
 
   &:hover {
-    background: @accent-color;
+    background: var(--tc-teal);
     transform: translateY(-4px);
 
-    i {
-      color: @card-bg;
+    .app-icon {
+      color: var(--tc-on-teal);
     }
   }
 
@@ -116,7 +117,7 @@ export default {
     width: 40px;
     height: 40px;
 
-    i {
+    .app-icon {
       font-size: 16px;
     }
   }

@@ -1,69 +1,77 @@
 <template>
   <div class="profile-page">
     <div v-if="currentUser" class="container">
-      <h1 class="page-title">我的时空足迹</h1>
-      <p class="page-subtitle">{{ currentUser.nickname || currentUser.username }}<span v-if="profile"> · 累计来访 {{ profile.stats.visitDays }} 天</span></p>
-      <div class="profile-inbox">
-        <router-link class="el-button" to="/timeline">时光长廊</router-link>
-        <router-link class="el-button el-button--primary" :to="{ name: 'Inbox' }">打开我的信箱</router-link>
-        <router-link class="el-button" :to="{ name: 'Journal' }">情绪日记</router-link>
-        <router-link class="el-button" :to="{ name: 'AnnualReview' }">年度回顾</router-link>
-      </div>
+      <header class="profile-heading">
+        <div>
+          <h1 class="page-title">我的时空足迹</h1>
+          <p class="page-subtitle">{{ currentUser.nickname || currentUser.username }}<span v-if="profile"> · 累计来访 {{ profile.stats.visitDays }} 天</span></p>
+        </div>
+        <nav class="profile-inbox" aria-label="个人记录">
+          <router-link class="mailbox" :to="{ name: 'Inbox' }"><AppIcon name="el-icon-message" /> 打开我的信箱</router-link>
+          <router-link to="/timeline"><AppIcon name="el-icon-time" /> 时光长廊</router-link>
+          <router-link :to="{ name: 'Journal' }"><AppIcon name="el-icon-notebook-2" /> 情绪日记</router-link>
+          <router-link :to="{ name: 'AnnualReview' }"><AppIcon name="el-icon-reading" /> 年度回顾</router-link>
+        </nav>
+      </header>
+
+      <dl class="stats-grid" aria-label="个人统计">
+        <div class="stat-card" v-for="s in statCards" :key="s.label">
+          <dt><AppIcon :name="s.icon" /> {{ s.label }}</dt>
+          <dd><strong>{{ s.value }}</strong> {{ s.unit }}</dd>
+        </div>
+      </dl>
 
       <Favorites :key="refreshKey" @changed="$store.dispatch('auth/fetchProfile')" />
-      <div class="stats-grid">
-        <div class="stat-card card" v-for="s in statCards" :key="s.label">
-          <div class="stat-icon">{{ s.icon }}</div>
-          <div class="stat-value">{{ s.value }}</div>
-          <div class="stat-label">{{ s.label }}</div>
-        </div>
-      </div>
 
       <!-- 时间线 -->
-      <div class="timeline-section" v-if="timeline.length">
-        <h3 class="section-title">最近动态</h3>
-        <div class="timeline">
-          <div v-for="item in timeline" :key="item.id" class="timeline-item">
-            <div class="timeline-dot"></div>
-            <div class="timeline-content">
-              <span class="timeline-date">{{ item.date }}</span>
+      <section class="timeline-section" v-if="timeline.length">
+        <h2 class="section-title">最近动态</h2>
+        <ol class="timeline">
+          <li v-for="item in timeline" :key="item.id">
+            <router-link :to="item.link" class="timeline-content">
+              <time :datetime="item.date">{{ item.date }}</time>
               <span class="timeline-text">{{ item.text }}</span>
-              <router-link v-if="item.link" :to="item.link" class="timeline-link">→ 查看</router-link>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <section class="user-info-section card">
-        <h2 class="section-title">个人资料</h2>
-        <div class="user-info-row">
-          <span class="info-label">昵称</span>
-          <span class="info-value">{{ currentUser.nickname || currentUser.username }}</span>
-        </div>
-        <div class="user-info-row">
-          <span class="info-label">性别</span>
-          <el-radio-group v-model="editGender" aria-label="性别" @change="updateGender">
-            <el-radio-button value="male">男</el-radio-button>
-            <el-radio-button value="female">女</el-radio-button>
-            <el-radio-button value="secret">保密</el-radio-button>
-          </el-radio-group>
-        </div>
+              <span class="timeline-link">查看 <AppIcon name="el-icon-right" /></span>
+            </router-link>
+          </li>
+        </ol>
       </section>
 
-      <!-- 数据管理 -->
-      <div class="data-section card">
-        <h3 class="section-title">数据管理</h3>
-        <div class="data-actions">
-          <el-button type="warning" plain @click="migrateOldData" :loading="migrating" :disabled="clearing || exporting">导入旧数据</el-button>
-          <el-button type="primary" plain :loading="exporting" :disabled="clearing || migrating" @click="exportData">导出账号数据</el-button>
-          <el-button type="danger" plain :loading="clearing" :disabled="exporting || migrating" @click="confirmClear">清空账号内容</el-button>
-        </div>
-        <p class="migrate-result">未拆封的定时信和未开启的胶囊只导出基本信息。要备份正文，请先打开再导出。</p>
-        <p v-if="migrateResult" role="status" class="migrate-result">{{ migrateResult }}</p>
-        <details v-if="migrationIssues.length">
-          <summary>查看 {{ migrationIssues.length }} 条失败原因</summary>
-          <p v-for="issue in migrationIssues" :key="issue">{{ issue }}</p>
-        </details>
+      <div class="profile-settings">
+        <section class="user-info-section">
+          <h2 class="section-title">个人资料</h2>
+          <div class="user-info-row">
+            <span class="info-label">昵称</span>
+            <span class="info-value">{{ currentUser.nickname || currentUser.username }}</span>
+          </div>
+          <div class="user-info-row">
+            <span class="info-label">性别</span>
+            <el-radio-group v-model="editGender" aria-label="性别" @change="updateGender">
+              <el-radio-button value="male">男</el-radio-button>
+              <el-radio-button value="female">女</el-radio-button>
+              <el-radio-button value="secret">保密</el-radio-button>
+            </el-radio-group>
+          </div>
+        </section>
+
+        <!-- 数据管理 -->
+        <section class="data-section">
+          <h2 class="section-title">数据管理</h2>
+          <div class="data-actions">
+            <el-button plain @click="migrateOldData" :loading="migrating" :disabled="clearing || exporting">导入旧数据</el-button>
+            <el-button type="primary" plain :loading="exporting" :disabled="clearing || migrating" @click="exportData">导出账号数据</el-button>
+          </div>
+          <p class="migrate-result">未拆封的定时信和未开启的胶囊只导出基本信息。要备份正文，请先打开再导出。</p>
+          <p v-if="migrateResult" role="status" class="migrate-result">{{ migrateResult }}</p>
+          <details v-if="migrationIssues.length">
+            <summary>查看 {{ migrationIssues.length }} 条失败原因</summary>
+            <p v-for="issue in migrationIssues" :key="issue">{{ issue }}</p>
+          </details>
+          <div class="clear-data">
+            <p>清空后无法恢复，请先备份。</p>
+            <el-button type="danger" plain :loading="clearing" :disabled="exporting || migrating" @click="confirmClear">清空账号内容</el-button>
+          </div>
+        </section>
       </div>
     </div>
   </div>
@@ -97,14 +105,14 @@ export default {
     statCards() {
       const stats = this.profile?.stats || {}
       return [
-        { icon: '✉️', label: '写了', value: (stats.letterCount || 0) + ' 封信' },
-        { icon: '📨', label: '收到', value: (stats.replyCount || 0) + ' 封回信' },
-        { icon: '📦', label: '封存', value: (stats.capsuleCount || 0) + ' 个胶囊' },
-        { icon: '💭', label: '树洞', value: (stats.treeholeCount || 0) + ' 次倾诉' },
-        { icon: '🎲', label: '句签', value: (stats.quoteCount || 0) + ' 张' },
-        { icon: '💬', label: '留言', value: (stats.wallCount || 0) + ' 条' },
-        { icon: '📅', label: '打卡', value: (stats.challengeCount || 0) + ' 天' },
-        { icon: '📖', label: '公开信件', value: (stats.publicLetterCount || 0) + ' 封' }
+        { icon: 'el-icon-edit-outline', label: '写过的信', value: stats.letterCount || 0, unit: '封' },
+        { icon: 'el-icon-message', label: '收到回信', value: stats.replyCount || 0, unit: '封' },
+        { icon: 'el-icon-box', label: '封存胶囊', value: stats.capsuleCount || 0, unit: '个' },
+        { icon: 'el-icon-chat-dot-round', label: '树洞倾诉', value: stats.treeholeCount || 0, unit: '次' },
+        { icon: 'el-icon-collection-tag', label: '收藏句签', value: stats.quoteCount || 0, unit: '张' },
+        { icon: 'el-icon-postcard', label: '留下的话', value: stats.wallCount || 0, unit: '条' },
+        { icon: 'el-icon-date', label: '打卡记录', value: stats.challengeCount || 0, unit: '天' },
+        { icon: 'el-icon-reading', label: '公开信件', value: stats.publicLetterCount || 0, unit: '封' }
       ]
     },
     timeline() {
@@ -248,38 +256,93 @@ export default {
 </script>
 
 <style lang="less" scoped>
-.profile-page { padding: 36px 0 80px; }
-.profile-page .container { max-width: 990px; }
-.profile-page .card { transform: none; }
-.profile-page .page-subtitle { margin-bottom: 18px; overflow-wrap: anywhere; }
-.profile-page .data-actions .el-button { margin-left: 0; }
-.profile-page .timeline-link { color: var(--seal); }
-.profile-page .timeline-text, .info-value { overflow-wrap: anywhere; }
-.dark-mode .profile-page {
-  .info-value, .info-label, .timeline-text, .section-title, .timeline-date, .stat-value, .stat-label { color: @dark-text-color; }
+.profile-page { padding-block: clamp(28px, 4.5vw, 56px) 72px; color: var(--tc-ink); }
+.profile-page .container { max-width: 1060px; }
+.profile-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 18px; margin-bottom: 28px; }
+.profile-heading > div { min-width: 0; }
+.profile-page .page-title, .profile-page .page-subtitle { text-align: left; }
+.profile-page .page-subtitle { margin-bottom: 0; overflow-wrap: anywhere; }
+.profile-inbox { display: flex; gap: 6px 18px; flex-wrap: wrap; }
+.profile-inbox a { display: inline-flex; gap: 6px; align-items: center; justify-content: center; min-height: 44px; font-size: 14px; }
+.profile-inbox .app-icon { font-size: 17px; }
+.profile-inbox .mailbox { background: var(--tc-teal); color: var(--tc-on-teal); border-radius: 9px; padding-inline: 16px; }
+.profile-inbox .mailbox:hover { background: var(--el-color-primary-dark-2); }
+.profile-inbox a:not(.mailbox):hover, .timeline-content:hover .timeline-text { text-decoration: underline; text-underline-offset: 5px; }
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--tc-edge);
+  background: var(--tc-paper);
+  padding-inline: 16px;
+  border-radius: 10px;
 }
-.profile-inbox { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-bottom: 26px; }
-.profile-inbox .el-button { margin-left: 0; }
-.user-info-section { padding: 24px; margin-bottom: 32px; }
-.user-info-row { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 8px 0; }
-.info-label { font-size: 14px; color: @text-secondary; min-width: 60px; }
-.info-value { font-size: 15px; color: @text-color; font-weight: 500; }
-.stats-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 48px; }
-.stat-card { text-align: center; padding: 24px 16px; }
-.stat-icon { font-size: 32px; margin-bottom: 8px; }
-.stat-value { font-size: 16px; font-weight: 600; color: @primary-color; margin-bottom: 4px; }
-.stat-label { font-size: 13px; color: @text-secondary; }
-.timeline-section { margin-bottom: 48px; }
-.timeline { border-left: 2px solid @border-color; margin-left: 12px; padding-left: 20px; }
-.timeline-item { position: relative; margin-bottom: 20px; }
-.timeline-dot { position: absolute; left: -25px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: @accent-color; }
-.timeline-content { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.timeline-date { font-size: 12px; color: @text-secondary; }
-.timeline-text { font-size: 14px; color: @text-color; }
-.timeline-link { font-size: 12px; color: @accent-color; }
-.section-title { font-size: 18px; margin-bottom: 20px; color: @primary-color; }
-.data-section { padding: 24px; }
-.data-actions { display: flex; gap: 16px; flex-wrap: wrap; }
-.migrate-result { margin-top: 12px; font-size: 14px; color: @accent-color; }
-@media (max-width: @screen-sm) { .stats-grid { grid-template-columns: repeat(2, 1fr); } }
+.stat-card { padding: 18px 12px; display: flex; justify-content: center; align-items: center; gap: 12px; flex-wrap: wrap; }
+.stat-card:nth-child(n + 5) { border-top: 1px dashed var(--tc-edge); }
+.stat-card dt { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; color: var(--tc-muted); }
+.stat-card .app-icon { color: var(--tc-teal); font-size: 18px; }
+.stat-card dd { color: var(--tc-muted); font-size: 13px; overflow-wrap: anywhere; }
+.stat-card strong { font: 500 25px/1.3 Georgia, serif; color: var(--tc-ink); }
+.section-title, .profile-page .favorites :deep(h2) { font: 600 22px/1.5 var(--tc-serif); color: var(--tc-ink); }
+.section-title { margin-bottom: 16px; }
+.profile-page .favorites {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  margin: 34px 0;
+  box-shadow: none;
+  color: var(--tc-ink);
+}
+.profile-page .favorites :deep(.filters button[aria-pressed=true]) { color: var(--tc-on-teal); background: var(--tc-teal); }
+.profile-page .favorites :deep(li > div) { min-width: 0; }
+.profile-page .favorites :deep(.el-pagination) { --el-pagination-button-width: 28px; }
+.timeline-section { margin: 34px 0; }
+.timeline { list-style: none; margin-left: 6px; }
+.timeline li { position: relative; border-left: 1px solid var(--tc-edge); padding-left: 20px; }
+.timeline li::before { position: absolute; left: -4px; top: 21px; content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--tc-teal); }
+.timeline li:first-child::before { background: var(--seal); }
+.timeline-content { display: grid; min-height: 49px; padding-block: 9px; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px 20px; font-size: 15px; }
+.timeline-content time { font: 14px Georgia, serif; color: var(--tc-muted); }
+.timeline-text { overflow-wrap: anywhere; color: var(--tc-ink); }
+.timeline-link { font-size: 14px; }
+.profile-settings { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); background: var(--tc-paper); border-radius: 10px; border: 1px solid var(--tc-edge); }
+.profile-settings section { min-width: 0; padding: clamp(20px, 3.4vw, 34px); }
+.user-info-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 0; }
+.info-label { font-size: 14px; color: var(--tc-muted); min-width: 40px; }
+.info-value { font-size: 15px; overflow-wrap: anywhere; }
+.data-section { border-left: 1px dashed var(--tc-edge); }
+.data-actions, .clear-data { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.data-actions .el-button, .clear-data .el-button { margin: 0; min-height: 40px; }
+.data-section .migrate-result, .data-section details, .clear-data p { font-size: 14px; color: var(--tc-muted); overflow-wrap: anywhere; }
+.data-section .migrate-result, .data-section details { margin-top: 12px; }
+.data-section summary { cursor: pointer; }
+.data-section details, .migrate-result[role=status] { color: var(--seal); }
+.clear-data { border-top: 1px solid var(--tc-edge); margin-top: 18px; padding-top: 18px; justify-content: space-between; }
+.clear-data .el-button--danger { color: var(--seal); border-color: currentColor; background: transparent; }
+.clear-data .el-button--danger:enabled:hover { background: color-mix(in srgb, var(--seal) 9%, transparent); }
+.clear-data .is-disabled { opacity: .55; }
+@media (max-width: 860px) {
+  .stat-card { flex-direction: column; gap: 6px; }
+  .profile-settings { grid-template-columns: minmax(0, 1fr); }
+  .data-section { border: 0; border-top: 1px dashed var(--tc-edge); }
+}
+@media (max-width: 600px) {
+  .profile-heading { margin-bottom: 20px; }
+  .profile-inbox { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .profile-inbox a { padding-inline: 6px; border: 1px solid var(--tc-edge); border-radius: 9px; }
+  .profile-inbox .mailbox { padding-inline: 6px; }
+  .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-inline: 8px; }
+  .stat-card { padding: 12px 4px; flex-direction: row; gap: 6px; }
+  .stat-card:nth-child(n + 3) { border-top: 1px dashed var(--tc-edge); }
+  .stat-card strong { font-size: 20px; }
+  .profile-page .favorites { margin-block: 26px; }
+  .profile-page .favorites :deep(.filters button) { padding-inline: 10px; }
+  .timeline-content { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
+  .timeline-content time { grid-column: 1 / -1; }
+  .data-actions .el-button { padding-inline: 10px; }
+}
+@media (max-width: 395px) {
+  .stat-card .app-icon { display: none; }
+  .stat-card dt { font-size: 13px; }
+  .profile-settings section { padding-inline: 14px; }
+}
 </style>

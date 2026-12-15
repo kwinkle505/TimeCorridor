@@ -1,5 +1,5 @@
 <template>
-  <div class="feed" :class="{ picker: picking }">
+  <div class="feed" :class="{ picker: picking, populated: entries.length }">
     <div v-if="picking" class="search-tools">
       <el-input v-model="keyword" maxlength="60" clearable placeholder="搜索旧信和日记正文" aria-label="搜索回忆"
         @keydown.enter.stop.prevent="search" @clear="search" />
@@ -9,13 +9,26 @@
       <h2 v-if="!picking && entry.day.slice(0, 7) !== entries[index - 1]?.day.slice(0, 7)">
         {{ entry.day.slice(0, 4) }} 年 {{ Number(entry.day.slice(5, 7)) }} 月
       </h2>
-      <component :is="picking ? 'button' : RouterLink" class="event"
+      <component :is="picking ? 'button' : RouterLink" class="event" :class="entry.kind"
         v-bind="picking ? { type: 'button' } : { to: destination(entry) }"
         @click="picking && emit('pick', entry)">
-        <span class="meta"><time>{{ entry.day }}</time> · {{ names[entry.kind] }}<span v-if="mode === 'anniversary'"> · {{ Number(today.slice(0,4)) - Number(entry.day.slice(0,4)) }} 年前</span></span>
-        <strong>{{ entry.label || names[entry.kind] }}</strong>
+        <time v-if="!picking && entry.day !== entries[index - 1]?.day" class="postmark" :datetime="entry.day" :aria-label="entry.day">
+          {{ entry.day.slice(-2) }}<small>日</small>
+        </time>
+        <time v-else-if="!picking" class="same-day" :datetime="entry.day" :aria-label="entry.day" :title="entry.day"></time>
+        <span class="meta">
+          <time v-if="picking" :datetime="entry.day">{{ entry.day }} · </time>
+          <AppIcon v-else :name="icons[entry.kind]" />
+          {{ names[entry.kind] }}
+          <span v-if="mode === 'anniversary'"> · {{ Number(today.slice(0,4)) - Number(entry.day.slice(0,4)) }} 年前</span>
+          <AppIcon v-if="!picking" class="entry-link" name="el-icon-right" />
+        </span>
+        <strong>{{ !picking && entry.kind === 'letter' && entry.label ? '写给' + entry.label : entry.label || names[entry.kind] }}</strong>
         <span v-if="entry.excerpt" class="excerpt">{{ entry.excerpt }}</span>
-        <span v-if="entry.due" class="meta">{{ entry.due }} {{ entry.kind === 'letter' ? '投递' : '起可开启' }}{{ entry.locked ? ' · 封存中' : entry.unread ? ' · 待拆封' : '' }}</span>
+        <span v-if="entry.due" class="due" :class="{ arrived: entry.unread }">
+          <AppIcon v-if="entry.locked" name="el-icon-lock" />
+          {{ entry.due }} {{ entry.kind === 'letter' ? '投递' : '起可开启' }}{{ entry.locked ? ' · 封存中' : entry.unread ? ' · 待拆封' : '' }}
+        </span>
       </component>
     </template>
     <div class="status" role="status">
@@ -24,9 +37,13 @@
       <template v-else-if="!entries.length">
         <p v-if="picking && applied">没有找到匹配的旧信或日记。</p>
         <p v-else-if="picking">还没有可以引用的旧信或日记。</p>
-        <p v-else-if="mode === 'anniversary'">往年的 {{ today.slice(5).replace('-', ' 月 ') }} 日还没有记录。</p>
-        <p v-else>长廊里还没有记录。</p>
-        <router-link v-if="!picking" to="/write">写一封信 →</router-link>
+        <div v-else class="first-day">
+          <PaperBoat />
+          <p v-if="mode === 'anniversary'">往年的 {{ today.slice(5).replace('-', ' 月 ') }} 日还没有记录。</p>
+          <p v-else>长廊里还没有记录</p>
+          <router-link to="/write">写一封信</router-link>
+          <router-link to="/journal">记下今天</router-link>
+        </div>
       </template>
       <el-button v-else-if="more" @click="load">翻看更早的记录</el-button>
     </div>
@@ -38,6 +55,7 @@ import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { useStore } from 'vuex'
 import { RouterLink } from 'vue-router'
 import { userApi, tokenStorage } from '@/api'
+import PaperBoat from '@/components/common/PaperBoat.vue'
 
 const props = defineProps({ mode: { type: String, required: true } })
 const emit = defineEmits(['pick'])
@@ -51,6 +69,7 @@ function checkSession() {
   return false
 }
 const names = { letter: '信件', journal: '日记', capsule: '时光胶囊' }
+const icons = { letter: 'el-icon-message', journal: 'el-icon-notebook-2', capsule: 'el-icon-box' }
 const entries = ref([])
 const today = ref('')
 const busy = ref(false)
@@ -103,17 +122,63 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped lang="less">
-.feed { --line: #ddcfc0; border-left: 1px solid var(--line); padding-left: 22px; margin-left: 6px; }
-.dark-mode .feed { --line: #47505b; }
-h2 { position: relative; font: bold 22px/1.6 Georgia, SimSun, serif; margin: 30px 0 14px; }
-h2::before { content: ''; position: absolute; left: -28px; top: 12px; width: 10px; height: 10px; background: var(--seal); border-radius: 50%; }
-.event { display: grid; width: 100%; padding: 18px; gap: 5px; margin-bottom: 12px; border-radius: 4px 14px 14px 14px; background: var(--paper); color: inherit; border: 1px solid var(--line); font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
-.event:hover, .event:focus-visible { border-color: var(--seal); }
-.meta, .status a { color: var(--seal); font-size: 14px; }
-.excerpt { white-space: pre-wrap; font: 16px/1.8 'Songti SC', SimSun, serif; }
+.feed { --line: var(--tc-edge); --gutter: 46px; }
+.feed.populated:not(.picker) {
+  border-left: 1px solid var(--line);
+  padding-left: var(--gutter);
+  margin-left: 25px;
+}
+.first-day { padding: 16px 0; }
+.first-day p { font: 600 20px/1.6 var(--tc-serif); color: var(--tc-ink); text-wrap: balance; }
+.first-day a { display: inline-block; padding: 12px; text-decoration: underline; text-underline-offset: 4px; }
+h2 { position: relative; display: flex; align-items: center; gap: 18px; font: bold 23px/1.6 Georgia, var(--tc-serif); margin: 34px 0 18px; }
+h2::before { content: ''; position: absolute; left: calc(-1 * var(--gutter) - 6px); width: 11px; height: 11px; background: var(--seal); transform: rotate(45deg); outline: 4px solid var(--tc-page); }
+h2::after { content: ''; flex: 1; border-top: 1px dashed var(--line); }
+.event {
+  display: grid; position: relative; min-width: 0; width: 100%; padding: 18px 24px;
+  gap: 5px; margin-bottom: 14px; border-radius: 4px 10px 10px;
+  background: var(--paper); color: inherit; border: 1px solid var(--line);
+  font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere;
+}
+.postmark, .same-day {
+  position: absolute;
+  left: calc(-1 * var(--gutter) - 1.5px);
+  top: 29px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--tc-page);
+  color: var(--tc-teal);
+}
+.postmark {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  width: 48px; height: 48px; border: 3px double currentColor;
+  font: 600 18px/1 Georgia, serif;
+  outline: 4px solid var(--tc-page);
+}
+.postmark small { font: 11px/1.3 var(--tc-serif); }
+.same-day { width: 9px; height: 9px; border: 2px solid currentColor; }
+.event:hover, .event:focus-visible { border-color: var(--tc-teal); }
+.meta, .status a, .due { color: var(--tc-teal); font-size: 14px; }
+.meta { display: flex; gap: 6px; align-items: center; }
+.entry-link { margin-left: auto; font-size: 17px; }
+.journal .meta { color: var(--seal); }
+.capsule .meta { color: color-mix(in srgb, #4887b0, var(--tc-ink) 60%); }
+.feed:not(.picker) strong { color: var(--tc-ink); font: 600 19px/1.6 var(--tc-serif); }
+.due { color: var(--tc-muted); }
+.due.arrived { color: var(--seal); }
+.due .app-icon { vertical-align: -.12em; }
+.excerpt { white-space: pre-wrap; font: 16px/1.8 var(--tc-serif); }
 .feed:not(.picker) .excerpt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .status { text-align: center; padding: 10px; }
 .picker { padding: 0; margin: 0; border: none; max-height: 45vh; overflow: auto; }
 .search-tools { display: flex; gap: 6px; margin: 8px 0 12px; }
 .picker .event { padding: 12px; }
+@media (max-width: 560px) {
+  .feed.populated:not(.picker) { --gutter: 30px; margin-left: 18px; }
+  .postmark { width: 37px; height: 37px; font-size: 16px; }
+  .postmark small { display: none; }
+  .event { padding: 14px; }
+  .meta, .due { font-size: 13px; }
+  .feed:not(.picker) strong { font-size: 17px; }
+}
 </style>

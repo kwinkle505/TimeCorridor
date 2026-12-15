@@ -24,8 +24,13 @@
       />
 
       <div v-if="showLoading" class="loading-section" role="status" aria-live="polite">
-        <div class="loading-box card">
-          <AppIcon name="el-icon-loading" />
+        <div class="loading-box">
+          <svg class="post-route" viewBox="0 0 216 76" aria-hidden="true" fill="none" stroke="currentColor" stroke-linejoin="round">
+            <circle cx="8" cy="52" r="4" fill="var(--seal)" stroke="none" />
+            <path d="M17 52C113 59 85-5 64 28S108 97 170 32" stroke-dasharray="4 5" stroke-width="1.4" />
+            <path d="M170 17l40-11-15 35-8-13-6 5v-9z" fill="var(--tc-paper)" stroke-width="1.6" />
+            <path d="M181 33l6-5 23-22-29 18z" fill="currentColor" />
+          </svg>
           <p class="loading-text">{{ loadingText }}</p>
         </div>
       </div>
@@ -36,7 +41,8 @@
         @share="handleShare"
         @reset="handleReset"
       />
-      <div v-else-if="savedLetter && savedLetter.deliverOn" class="delivery-receipt card" role="status">
+      <div v-else-if="savedLetter && savedLetter.deliverOn" class="delivery-receipt" role="status">
+        <LetterStamp :recipient="savedLetter.recipient" :year="savedLetter.deliverOn.slice(0,4)" />
         <h2>定时信已封存</h2>
         <p>{{ savedLetter.deliverOn }} 送到你的时光信箱，等你亲手拆开。</p>
         <div class="delivery-receipt-actions">
@@ -53,11 +59,12 @@ import { mapActions, mapGetters } from 'vuex'
 import { letterApi, tokenStorage } from '@/api'
 import LetterForm from '@/components/letter/LetterForm.vue'
 import LetterReply from '@/components/letter/LetterReply.vue'
+import LetterStamp from '@/components/letter/LetterStamp.vue'
 import { confirmPublish } from '@/components/letter/confirmPublish'
 
 export default {
   name: 'Write',
-  components: { LetterForm, LetterReply },
+  components: { LetterForm, LetterReply, LetterStamp },
   data() {
     return {
       showLoading: false,
@@ -148,19 +155,31 @@ export default {
 </script>
 
 <style lang="less" scoped>
-.write-page { padding-block: 32px 80px; }
-.page-title { font-family: 'Songti SC', SimSun, serif; color: #57372a; }
-.dark-mode .page-title { color: @dark-text-color; }
-.page-subtitle { margin-bottom: 24px; }
+.write-page { padding-block: 46px 80px; }
+.page-subtitle { margin-bottom: 28px; }
 .reply-error { max-width: 720px; margin: 0 auto 16px; padding: 16px 20px; border-left: 3px solid var(--seal); background: var(--paper); border-radius: 6px; }
 .reply-error p { margin: 6px 0 0; font-size: 14px; }
 .loading-section { max-width: 500px; margin: 32px auto; }
-.loading-box { text-align: center; padding: 40px 20px; }
-.loading-box > i { font-size: 23px; color: @accent-color; }
-.loading-text { font-size: 17px; margin-top: 10px; }
-.delivery-receipt { max-width: 570px; text-align: center; margin: 32px auto; }
+.loading-box { text-align: center; padding: 40px 16px; color: var(--tc-ink); }
+.post-route { width: min(216px, 90%); color: var(--tc-teal); }
+@media (prefers-reduced-motion: no-preference) {
+  .post-route path[stroke-dasharray] { animation: mailing 1.5s linear infinite; }
+}
+@keyframes mailing { to { stroke-dashoffset: -27; } }
+.loading-text { font: 18px/1.8 var(--tc-serif); margin-top: 12px; }
+.delivery-receipt {
+  max-width: 570px;
+  text-align: center;
+  margin: 32px auto;
+  padding: 30px 18px 36px;
+  border: 1px solid var(--tc-edge);
+  border-radius: 8px;
+  background: var(--tc-paper);
+}
+.delivery-receipt .letter-stamp { width: 130px; margin-bottom: 10px; }
+.delivery-receipt h2 { color: var(--tc-ink); font: 600 24px/1.4 var(--tc-serif); }
 .delivery-receipt p { margin: 12px 0 18px; }
 .delivery-receipt-actions { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
-.delivery-receipt-actions .el-button { margin-left: 0; }
+.delivery-receipt-actions .el-button { min-height: 44px; margin-left: 0; }
 @media (max-width: @screen-sm) { .write-page { padding-top: 30px; padding-bottom: 50px; } }
 </style>

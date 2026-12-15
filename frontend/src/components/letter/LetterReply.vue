@@ -99,17 +99,17 @@ async function handleCopy() {
 .letter-reply.comparing { max-width: 1120px; }
 .pages { display: grid; grid-template-columns: minmax(0,1fr); gap: 20px; align-items: start; }
 .reader-tools, .paper-actions, .reply-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 20px; }
-.reader-tools { color: var(--seal); font-size: .875rem; margin-bottom: 8px; gap: 0 14px; }
-.reader-tools > span { margin-right: auto; }
+.reader-tools { color: var(--tc-teal); font-size: .875rem; margin-bottom: 8px; gap: 0 14px; }
+.reader-tools > span { margin-right: auto; color: var(--tc-muted); }
 .letter-reply button, .inbox-link {
   font: inherit; min-height: 44px; border: 0; color: inherit; background: transparent; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
 }
 .letter-reply button:not(.write-again):hover, .inbox-link:hover { text-decoration: underline; text-underline-offset: 4px; }
-.paper-actions { margin-top: 10px; color: var(--seal); font-size: .875rem; }
-.reply-actions { margin: 18px auto; color: var(--seal); gap: 10px 26px; font-size: .94rem; }
-.reply-actions .write-again { background: #91442f; border-radius: 10px; padding: 0 20px; color: #fff; }
-.reply-actions .write-again:hover { background: #783823; }
+.paper-actions { margin-top: 10px; color: var(--tc-teal); font-size: .875rem; }
+.reply-actions { margin: 18px auto; color: var(--tc-teal); gap: 10px 26px; font-size: .94rem; }
+.reply-actions .write-again { background: var(--tc-teal); border-radius: 24px; padding: 0 22px; color: var(--tc-on-teal); }
+.reply-actions .write-again:hover { filter: brightness(1.08); }
 @media (min-width: 900px) {
   .comparing .pages { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .comparing .jump { display: none; }

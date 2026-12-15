@@ -1,176 +1,87 @@
 <template>
-  <div class="quote-page">
-    <!-- 页面标题 -->
-    <div class="page-header">
-      <h1>今日句签</h1>
-      <p>每天一句温暖文字，治愈你的心灵</p>
+  <div class="container quote-page">
+    <h1 class="page-title">今日句签</h1>
+    <p class="page-subtitle">从今天的字里，挑一句带走。</p>
+    <article ref="quoteCard" class="quote-card" :class="{ night: darkMode }">
+      <header>
+        <span>时空回廊</span>
+        <svg width="45" height="14" viewBox="0 0 45 14" aria-hidden="true">
+          <path d="M1 4q6-5 12 0t14 0 17 0M1 10q6-5 12 0t14 0 17 0" fill="none" stroke="#bb815e" />
+        </svg>
+        <time>{{ todayDate }}</time>
+      </header>
+      <div class="quote-content" aria-live="polite" aria-atomic="true">
+        <p class="quote-text">{{ currentQuote.text }}</p>
+        <p v-if="currentQuote.source" class="quote-source">—— {{ currentQuote.source }}</p>
+      </div>
+      <CoastPrint class="print" :edition="darkMode ? -1 : edition" />
+    </article>
+    <div class="quote-actions">
+      <el-button :aria-pressed="isFavorite" @click="toggleFavorite">
+        <AppIcon :name="isFavorite ? 'el-icon-star-on' : 'el-icon-star-off'" />
+        {{ isFavorite ? '已收藏' : '收藏' }}
+      </el-button>
+      <el-button type="primary" @click="saveAsImage">
+        <AppIcon name="el-icon-picture-outline" /> 保存图片
+      </el-button>
+      <el-button @click="copyQuote">
+        <AppIcon name="el-icon-document-copy" /> 复制句子
+      </el-button>
+      <el-button @click="refreshQuote">
+        <AppIcon name="el-icon-refresh" /> 换一句
+      </el-button>
     </div>
-
-    <div class="page-content">
-      <!-- 句签大卡片 -->
-      <div
-        ref="quoteCard"
-        class="quote-card"
-        :style="cardGradientStyle"
-      >
-        <div class="quote-content">
-          <!-- 装饰图标 -->
-          <div class="quote-icon">"</div>
-          <!-- 句签文本，字体 40px 以上 -->
-          <p class="quote-text">{{ currentQuote.text }}</p>
-          <!-- 出处 -->
-          <p v-if="currentQuote.source" class="quote-source">
-            —— {{ currentQuote.source }}
-          </p>
-        </div>
-        <!-- 日期标识 -->
-        <div class="quote-date">{{ todayDate }}</div>
+    <section v-if="collectedQuotes.length" class="favorites-section">
+      <div class="section-title">
+        <h2>我的收藏</h2>
+        <span>共 {{ collectedQuotes.length }} 条</span>
       </div>
-
-      <!-- 操作按钮 -->
-      <div class="quote-actions">
-        <el-button
-          :type="isFavorite ? 'warning' : 'default'"
-          size="medium"
-          class="action-btn"
-          @click="toggleFavorite"
-        >
-          <AppIcon :name="isFavorite ? 'el-icon-star-on' : 'el-icon-star-off'" />
-          {{ isFavorite ? '已收藏' : '收藏' }}
-        </el-button>
-
-        <el-button
-          type="primary"
-          size="medium"
-          class="action-btn"
-          @click="saveAsImage"
-        >
-          <AppIcon name="el-icon-picture-outline" /> 保存图片
-        </el-button>
-
-        <el-button
-          type="default"
-          size="medium"
-          class="action-btn"
-          @click="copyQuote"
-        >
-          <AppIcon name="el-icon-document-copy" /> 复制句子
-        </el-button>
-
-        <el-button
-          type="default"
-          size="medium"
-          class="action-btn refresh-btn"
-          @click="refreshQuote"
-        >
-          <AppIcon name="el-icon-refresh" /> 换一句
-        </el-button>
-      </div>
-
-      <!-- 我的收藏列表 -->
-      <div v-if="collectedQuotes.length > 0" class="favorites-section">
-        <div class="section-title">
-          <h2>
-            <AppIcon name="el-icon-star-on" /> 我的收藏
-          </h2>
-          <span class="count">共 {{ collectedQuotes.length }} 条</span>
-        </div>
-        <div class="favorites-list">
-          <div
-            v-for="item in collectedQuotes"
-            :key="item.index"
-            class="favorite-item"
-          >
-            <p class="favorite-text">{{ item.text }}</p>
-            <div class="favorite-meta">
-              <span class="favorite-source">{{ item.source }}</span>
-              <el-button link
-                size="small"
-                class="remove-btn"
-                @click="removeFavorite(item.index)"
-              >
-                取消收藏
-              </el-button>
-            </div>
+      <ul>
+        <li v-for="item in collectedQuotes" :key="item.index">
+          <p class="favorite-text">{{ item.text }}</p>
+          <div class="favorite-meta">
+            <span>{{ item.source }}</span>
+            <el-button link @click="removeFavorite(item.index)">取消收藏</el-button>
           </div>
-        </div>
-      </div>
-
-      <!-- 空收藏提示 -->
-      <div v-else class="empty-favorites">
-        <AppIcon name="el-icon-star-off" />
-        <p>还没有收藏任何句签</p>
-        <p class="sub-text">遇到喜欢的句子，点击收藏按钮保存下来吧</p>
-      </div>
-    </div>
+        </li>
+      </ul>
+    </section>
+    <p v-else class="empty-favorites">收藏过的句子，会留在这里。</p>
   </div>
 </template>
 
 <script>
 import { mapState } from 'vuex'
-import { getDailyQuote, getRandomQuote, quoteGradients } from '@/utils/quotes'
+import { getDailyQuote, getRandomQuote } from '@/utils/quotes'
+import CoastPrint from '@/components/community/CoastPrint.vue'
 
 export default {
   name: 'QuotePage',
+  components: { CoastPrint },
   data() {
     return {
-      // 当前显示的句签对象 { text, source, theme, index }
       currentQuote: { text: '', source: '', theme: '', index: -1 },
-      // 当前渐变色对象 { from, to, name }
-      currentGradient: { from: '#1A2A3A', to: '#2C3E50', name: '深海蓝' },
-      // 今日日期字符串
+      edition: 0,
       todayDate: ''
     }
   },
   computed: {
-    // 从 Vuex settings 模块获取收藏列表
-    ...mapState('settings', ['collectedQuotes']),
-
-    // 卡片渐变背景样式
-    cardGradientStyle() {
-      return {
-        background: `linear-gradient(135deg, ${this.currentGradient.from} 0%, ${this.currentGradient.to} 100%)`
-      }
-    },
-
-    // 判断当前句签是否已收藏
+    ...mapState('settings', ['collectedQuotes', 'darkMode']),
     isFavorite() {
       if (!this.currentQuote || this.currentQuote.index < 0) return false
       return this.collectedQuotes.some(q => q.index === this.currentQuote.index)
     }
   },
   mounted() {
-    this.initDailyQuote()
+    const today = new Date()
+    this.todayDate = `${today.getFullYear()}.${String(today.getMonth() + 1).padStart(2, '0')}.${String(today.getDate()).padStart(2, '0')}`
+    this.currentQuote = getDailyQuote(today)
+    this.edition = this.currentQuote.index
   },
   methods: {
-    // 初始化每日句签（按日期固定）
-    initDailyQuote() {
-      const today = new Date()
-      // 格式化日期
-      this.todayDate = `${today.getFullYear()}.${String(today.getMonth() + 1).padStart(2, '0')}.${String(today.getDate()).padStart(2, '0')}`
-
-      // 获取每日固定句签
-      const daily = getDailyQuote(today)
-      this.currentQuote = daily
-
-      // 根据日期索引选择渐变背景，保证同一天背景一致
-      const dayOfYear = Math.floor((today - new Date(today.getFullYear(), 0, 0)) / (1000 * 60 * 60 * 24))
-      const gradientIndex = dayOfYear % quoteGradients.length
-      this.currentGradient = quoteGradients[gradientIndex]
-    },
-
-    // 刷新随机句签
     refreshQuote() {
-      const newQuote = getRandomQuote(this.currentQuote.index)
-      this.currentQuote = newQuote
-
-      // 随机切换渐变背景
-      let newIndex = Math.floor(Math.random() * quoteGradients.length)
-      // 避免和当前背景相同
-      while (quoteGradients[newIndex].name === this.currentGradient.name && quoteGradients.length > 1) {
-        newIndex = Math.floor(Math.random() * quoteGradients.length)
-      }
-      this.currentGradient = quoteGradients[newIndex]
+      this.currentQuote = getRandomQuote(this.currentQuote.index)
+      this.edition++
     },
 
     // 切换收藏状态
@@ -264,242 +175,72 @@ export default {
 
 <style lang="less" scoped>
 .quote-page {
-  min-height: 100vh;
-  background-color: @bg-color;
-  padding-bottom: 60px;
+  max-width: 880px;
+  padding-block: clamp(28px, 4vw, 52px) 72px;
+  color: var(--tc-ink);
 }
-
-// 页面头部
-.page-header {
-  text-align: center;
-  padding: 60px 20px 40px;
-  background: @gradient-primary;
-  margin-bottom: 40px;
-
-  h1 {
-    font-size: 36px;
-    color: #FFFFFF;
-    margin-bottom: 12px;
-    font-weight: 600;
-  }
-
-  p {
-    font-size: 16px;
-    color: rgba(255, 255, 255, 0.7);
-  }
-}
-
-.page-content {
-  max-width: 800px;
-  margin: 0 auto;
-  padding: 0 20px;
-}
-
-// 句签大卡片
+.page-subtitle { margin-bottom: 28px; }
+// 导出时用确定的纸张与墨色，避免画布库解析 CSS 颜色函数失败。
 .quote-card {
-  border-radius: @radius-lg;
-  padding: 60px 40px;
-  margin-bottom: 30px;
-  box-shadow: @shadow-hover;
-  position: relative;
+  background: #fffaf0;
+  color: #1d4446;
+  border-radius: 7px;
+  border: 1px solid #dbd3c1;
   overflow: hidden;
-  transition: @transition-base;
-
-  &::before {
-    content: '';
-    position: absolute;
-    top: -50%;
-    right: -50%;
-    width: 100%;
-    height: 100%;
-    background: radial-gradient(circle, rgba(255, 255, 255, 0.1) 0%, transparent 70%);
-    pointer-events: none;
-  }
-
-  .quote-content {
-    position: relative;
-    z-index: 1;
-    text-align: center;
-  }
-
-  // 装饰引号
-  .quote-icon {
-    font-size: 80px;
-    color: rgba(255, 255, 255, 0.2);
-    font-family: @font-family-en;
-    line-height: 1;
-    margin-bottom: 10px;
-    user-select: none;
-  }
-
-  // 句签文本，字体 40px 以上
-  .quote-text {
-    font-size: 42px;
-    color: #FFFFFF;
-    line-height: 1.8;
-    margin-bottom: 30px;
-    font-weight: 500;
-    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-  }
-
-  // 出处
-  .quote-source {
-    font-size: 16px;
-    color: rgba(255, 255, 255, 0.7);
-    font-weight: 400;
-  }
-
-  // 日期标识
-  .quote-date {
-    position: absolute;
-    top: 20px;
-    right: 24px;
-    font-size: 13px;
-    color: rgba(255, 255, 255, 0.5);
-    font-family: 'Courier New', monospace;
-    z-index: 1;
-  }
+  box-shadow: 0 8px 26px #5247320c;
+  &.night { background: #1c3441; color: #f6f0df; border-color: #435864; }
 }
-
-// 操作按钮
+header {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  font: 14px/1.6 Georgia, var(--tc-serif);
+  letter-spacing: .1em;
+  padding-top: clamp(24px, 4vw, 42px);
+}
+.quote-content {
+  padding: clamp(26px, 4vw, 44px) 10% 8px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.quote-text {
+  font: 600 clamp(22px, 3.4vw, 34px)/1.75 var(--tc-serif);
+  letter-spacing: .035em;
+  text-wrap: balance;
+}
+.quote-source { margin-top: 20px; font: 16px/1.6 var(--tc-serif); }
+.print { display: block; width: 100%; height: auto; }
 .quote-actions {
   display: flex;
   justify-content: center;
-  gap: 16px;
-  margin-bottom: 50px;
-  flex-wrap: wrap;
-
-  .action-btn {
-    border-radius: 25px;
-    padding: 12px 24px;
-    font-size: 14px;
-    transition: @transition-base;
-
-    &:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-    }
-
-    &.el-button--primary {
-      background: linear-gradient(135deg, @secondary-color, @accent-color);
-      border: none;
-    }
-
-    &.el-button--warning {
-      background: linear-gradient(135deg, #E6A23C, #f0c78a);
-      border: none;
-      color: #FFFFFF;
-    }
-  }
-
-  .refresh-btn {
-    i {
-      transition: transform 0.5s ease;
-    }
-
-    &:hover i {
-      transform: rotate(180deg);
-    }
-  }
+  gap: 12px;
+  margin: 24px 0 40px;
+  .el-button { gap: 6px; margin: 0; min-height: 44px; }
+  .app-icon { margin-right: 6px; font-size: 17px; }
+  [aria-pressed=true] { color: var(--seal); border-color: var(--seal); }
 }
-
-// 收藏区域
 .favorites-section {
-  .section-title {
+  .section-title, .favorite-meta {
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    margin-bottom: 24px;
-
-    h2 {
-      font-size: 20px;
-      color: @primary-color;
-      font-weight: 600;
-
-      i {
-        color: @warning-color;
-        margin-right: 8px;
-      }
-    }
-
-    .count {
-      font-size: 14px;
-      color: @text-color;
-      opacity: 0.5;
-    }
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 14px;
+    color: var(--tc-muted);
   }
-
-  .favorites-list {
-    display: grid;
-    gap: 16px;
-  }
-
-  .favorite-item {
-    background: @card-bg;
-    border-radius: @radius-md;
-    padding: 20px 24px;
-    box-shadow: @shadow-card;
-    transition: @transition-base;
-
-    &:hover {
-      box-shadow: @shadow-hover;
-      transform: translateY(-2px);
-    }
-
-    .favorite-text {
-      font-size: 15px;
-      color: @text-color;
-      line-height: 1.8;
-      margin-bottom: 12px;
-    }
-
-    .favorite-meta {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-
-      .favorite-source {
-        font-size: 13px;
-        color: @text-color;
-        opacity: 0.5;
-      }
-
-      .remove-btn {
-        color: @info-color;
-        font-size: 13px;
-        padding: 0;
-
-        &:hover {
-          color: @danger-color;
-        }
-      }
-    }
-  }
+  h2 { color: var(--tc-ink); font: 600 22px/1.5 var(--tc-serif); }
+  ul { list-style: none; margin-top: 14px; }
+  li { padding: 20px 0 10px; border-top: 1px solid var(--tc-edge); }
+  .favorite-text { font: 18px/1.8 var(--tc-serif); }
+  .favorite-meta .el-button { min-height: 44px; color: var(--tc-muted); }
+  .favorite-meta .el-button:hover { color: var(--seal); }
 }
-
-// 空收藏提示
-.empty-favorites {
-  text-align: center;
-  padding: 60px 20px;
-
-  i {
-    font-size: 48px;
-    color: @info-color;
-    opacity: 0.5;
-    margin-bottom: 16px;
-    display: block;
-  }
-
-  p {
-    font-size: 16px;
-    color: @text-color;
-    opacity: 0.6;
-    margin-bottom: 8px;
-
-    &.sub-text {
-      font-size: 14px;
-      opacity: 0.4;
-    }
-  }
+.empty-favorites { color: var(--tc-muted); text-align: center; font-size: 14px; }
+@media (max-width: 600px) {
+  .quote-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .quote-actions .el-button { padding-inline: 6px; white-space: normal; height: auto; }
+  .quote-content { padding-inline: 7%; }
+  .quote-source { font-size: 15px; }
 }
 </style>

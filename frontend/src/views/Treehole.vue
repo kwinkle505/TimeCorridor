@@ -8,16 +8,22 @@
               <stop stop-color="#ffeab2" stop-opacity=".24" />
               <stop offset="1" stop-color="#ffeab2" stop-opacity="0" />
             </radialGradient>
-            <path id="fir" d="M0 0l-6 13h3l-7 10h5l-9 12h12v6h4v-6h12L5 23h5L3 13h3Z" />
+            <path id="fir" d="M0 0l-5 12h2l-5 10h4l-8 12h11v7h2v-7h11L4 22h4L3 12h2Z" />
           </defs>
-          <circle cx="713" cy="50" r="83" fill="url(#moonlight)" />
-          <path fill="#ffe7ad" d="M722 27a24 24 0 1 0 14 34 24 24 0 0 1-14-34Z"/>
-          <circle v-for="n in 36" :key="n" :cx="(n * 173) % 790" :cy="(n * n * 7) % 98 + 5" :r="n % 3 ? .9 : 1.5" fill="#ffebbd" opacity=".7"/>
-          <path d="M0 143Q130 94 249 131T490 108T701 110L800 66V160H0Z" fill="#365869" />
-          <path d="M0 104Q180 170 389 130T629 129Q712 113 800 92V160H0Z" fill="#233f50" />
-          <g fill="#132f3c">
-            <use v-for="n in 43" :key="n" href="#fir" :transform="'translate(' + (810-n*19) + ' ' + (76+Math.min(n*4,56)-(n*11)%22) + ') scale(' + (1+n%3*.3) + ')'" />
-            <path d="M0 140Q600 164 800 105V160H0Z"/>
+          <circle v-for="n in 48" :key="n" :cx="(n * 173) % 790" :cy="(n * n * 7) % 97 + 5" :r="n % 4 ? .8 : 1.3" fill="#ffebbd" opacity=".68" />
+          <circle cx="675" cy="53" r="83" fill="url(#moonlight)" />
+          <path fill="#ffe7ad" d="M684 30a24 24 0 1 0 14 34 24 24 0 0 1-14-34Z" />
+          <path d="M0 138Q170 105 276 126T462 110Q506 95 539 101T610 109L669 127H0Z" fill="#406266" />
+          <path d="M0 129Q151 96 273 134T460 122L528 114 590 136H0Z" fill="#24464e" />
+          <path d="M369 136L580 123 800 113V154H372Z" fill="#356169" />
+          <g fill="none" stroke="#f8dfb3" stroke-linecap="round" opacity=".75">
+            <path d="M665 119h17m-23 4h14m7 0h5m-20 4h20m-33 4h13m7 0h22m-30 5h17m-27 5h34m-18 5h6" />
+            <path opacity=".55" d="M579 128h13m53-4h5m-17 14h12m-75-2h23m103-12h8m-1 5h21m-32 9h16" />
+          </g>
+          <g fill="#0e3038">
+            <path d="M0 128q155 25 301 12t182-15l50 4 55 18 49 9H0ZM708 154q15-22 50-32l42-32v64Z"/>
+            <use v-for="n in 16" :key="n" href="#fir" :transform="'translate(' + (290+n*16) + ' ' + (107-(n*13)%18) + ') scale(' + (.8+n%3*.16) + ')'" />
+            <use v-for="n in 6" :key="n" href="#fir" :transform="'translate(' + (817-n*16) + ' ' + (39+n*17-(n*13)%14) + ') scale(' + (1.8-n*.15) + ')'" />
           </g>
         </svg>
         <h1>情绪树洞</h1>
@@ -36,8 +42,9 @@
           <p v-if="loading" class="empty">正在找回你的记录…</p>
           <p v-else-if="failed" class="empty">暂时无法加载历史。<button type="button" @click="load">重试</button></p>
           <div v-else-if="!messages.length && !sending" class="empty">
+            <img src="/images/post/tree.webp" alt="" width="100" height="100" />
             <strong>此刻，你想从哪里说起？</strong>
-            <button type="button" @click="pickHint">给我一个开头</button>
+            <button type="button" @click="pickHint">给我一个开头 <AppIcon name="el-icon-right" /></button>
           </div>
           <template v-for="(msg, index) in messages" :key="msg.id">
             <div v-if="continuous && index === topicStart" class="divider">本次对话</div>
@@ -66,9 +73,12 @@
           <textarea ref="editor" v-model="content" :readonly="busy" maxlength="2000" rows="3" aria-label="想说的话"
             :placeholder="placeholder" @keydown="shortcut" />
           <div class="actions">
-            <button type="button" :disabled="busy" @click="pickHint">换个开头</button>
+            <button type="button" :disabled="busy" @click="pickHint"><AppIcon name="el-icon-refresh" /> 换个开头</button>
             <small>{{ content.length }} / 2000</small>
-            <button class="send" type="submit" :disabled="busy || failed || !content.trim()">{{ sending ? '发送中…' : '发送' }}</button>
+            <button class="send" type="submit" :disabled="busy || failed || !content.trim()">
+              {{ sending ? '发送中…' : '发送' }}
+              <svg v-if="!sending" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M2 10 22 2l-8 20-3-9zm9 3L22 2" /></svg>
+            </button>
           </div>
         </form>
         <p class="foot">心情可选，选后附一首歌。记录仅自己可见。<span>Ctrl / ⌘ + Enter 发送</span></p>
@@ -193,73 +203,118 @@ onBeforeRouteLeave(() => {
 
 <style lang="less" scoped>
 .grove {
-  --ink: #303f44; --soft: #536369; --panel: #fffdf8; --field: #f6f3ed; --line: #d9dfdc;
-  --user: #315863; --accent: #855033;
-  background: linear-gradient(#e4ece9, #f8f4ed 85%); color: var(--ink);
-  padding: clamp(12px, 3vw, 36px) 16px 56px;
+  --grove-wash: color-mix(in srgb, var(--tc-teal) 6%, var(--tc-paper));
+  padding: clamp(18px, 3vw, 36px) 16px 60px;
+  color: var(--tc-ink);
 }
-.dark-mode .grove {
-  --ink: #f3ece0; --soft: #b5c6ce; --panel: #152430; --field: #203341; --line: #394f5e;
-  --user: #375c6a; --accent: #f3be88;
-  background: radial-gradient(ellipse at 70% 16%, #213b4c, #101b27 62%, #0e1722);
+.room {
+  max-width: 840px;
+  margin: auto;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--tc-paper);
+  box-shadow: 0 0 0 1px var(--tc-edge), 0 14px 35px #0a202212;
 }
-.room { max-width: 800px; margin: auto; border-radius: 22px; overflow: hidden; box-shadow: 0 14px 45px #0a20221a; }
-.sky { position: relative; isolation: isolate; padding: 27px 32px 42px; background: linear-gradient(120deg,#102b3b,#27465f); color: #f3eadd; }
+.sky {
+  position: relative;
+  isolation: isolate;
+  background: #173a46;
+  color: #f7efdd;
+  padding: 27px 34px 42px;
+}
 .sky svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
-.sky h1 { font: 600 31px/1.35 'Songti SC', SimSun, serif; color: inherit; letter-spacing: .1em; }
+.sky h1 { font: 600 31px/1.35 var(--tc-serif); color: inherit; letter-spacing: .12em; }
 .sky p { font-size: 14px; margin-top: 6px; text-shadow: 0 1px 4px #142b37; }
-.panel { background: var(--panel); padding: 0 26px 14px; }
+.panel { padding: 0 28px 16px; }
 button, textarea { font: inherit; color: inherit; }
-button { cursor: pointer; border: 0; padding: 5px; background: none; min-height: 38px; font-size: 14px; }
-button:hover:not(:disabled), button:focus-visible { text-decoration: underline; text-underline-offset: 4px; }
+button { cursor: pointer; border: 0; padding: 4px; background: none; min-height: 40px; font-size: 14px; }
+button:hover:not(:disabled, .send), button:focus-visible { text-decoration: underline; text-underline-offset: 4px; }
 button:disabled { opacity: .55; cursor: default; }
 .controls, .actions, .switch, .moods, .foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .controls { padding-top: 8px; }
-.clear { margin-left: auto; color: var(--soft); }
-.switch span { display: inline-flex; width: 31px; padding: 3px; border-radius: 18px; background: var(--soft); }
-.switch span::before { content: ''; border-radius: 50%; width: 12px; height: 12px; background: var(--panel); }
-.switch[aria-pressed=true] span { background: var(--accent); justify-content: flex-end; }
-.privacy, .foot, .waiting, .divider { font-size: 13px; color: var(--soft); }
-.privacy { padding: 2px 5px 12px; border-bottom: 1px solid var(--line); }
-.chat { height: clamp(230px, 35dvh, 440px); overflow-y: auto; padding: 10px 5px; }
-.empty { height: 100%; display: grid; align-content: center; justify-items: center; gap: 12px; text-align: center; }
-.empty strong { font: 20px/1.6 'Songti SC', SimSun, serif; }
-.empty button, .actions button:first-child { color: var(--accent); }
-.divider { margin: 10px auto; text-align: center; }
-.line { display: flex; margin: 10px 0; }
+.clear { margin-left: auto; color: var(--tc-muted); }
+.switch span { display: inline-flex; width: 32px; padding: 3px; border-radius: 18px; background: var(--tc-muted); }
+.switch span::before { content: ''; border-radius: 50%; width: 12px; height: 12px; background: var(--tc-paper); }
+.switch[aria-pressed=true] span { background: var(--tc-teal); justify-content: flex-end; }
+.privacy, .foot, .waiting, .divider { font-size: 13px; color: var(--tc-muted); }
+.privacy { padding: 2px 4px 13px; border-bottom: 1px dashed var(--tc-edge); }
+.chat { height: clamp(214px, calc(100dvh - 600px), 435px); overflow-y: auto; padding: 8px 4px; }
+.empty { min-height: 100%; display: grid; align-content: center; justify-items: center; gap: 6px; text-align: center; }
+.empty img { width: clamp(76px, 11dvh, 118px); height: auto; }
+.empty strong { font: 600 20px/1.55 var(--tc-serif); letter-spacing: .04em; }
+.empty button { display: inline-flex; align-items: center; gap: 5px; color: var(--seal); }
+.divider { display: flex; gap: 15px; align-items: center; margin: 12px auto; }
+.divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: var(--tc-edge); }
+.line { display: flex; margin: 12px 0; }
 .line.user { justify-content: flex-end; }
-.bubble { background: var(--field); border-radius: 16px 16px 16px 3px; max-width: 86%; padding: 10px 16px; font-size: 15px; overflow-wrap: anywhere; }
+.bubble { background: var(--grove-wash); border-radius: 14px 14px 14px 3px; max-width: 85%; padding: 12px 18px; font-size: 15px; line-height: 1.85; overflow-wrap: anywhere; }
 .bubble p { white-space: pre-wrap; }
-.bubble small { display: block; color: var(--accent); margin-bottom: 3px; }
-.user .bubble { background: var(--user); color: white; border-radius: 16px 16px 3px 16px; }
-.user small { color: #ffe8c9; }
-.song { margin-top: 6px; color: var(--soft); font-size: 13px; border-top: 1px dashed var(--line); padding-top: 6px; }
-.song summary { cursor: pointer; }
-.composer { border-radius: 15px; border: 1px solid var(--line); padding: 10px 14px; }
-.composer:focus-within { border-color: var(--accent); }
-.moods { gap: 5px; }
-.moods button { border: 1px solid var(--line); padding: 4px 13px; font-size: 13px; border-radius: 20px; min-height: 34px; }
-.moods button[aria-pressed=true] { color: var(--panel); background: var(--accent); border-color: var(--accent); }
-textarea { display: block; width: 100%; margin: 12px 0 4px; background: none; border: 0; resize: vertical; min-height: 72px; font-size: 16px; line-height: 1.55; }
+.bubble small { display: block; color: var(--tc-teal); margin-bottom: 2px; letter-spacing: .05em; }
+.user .bubble { background: #265854; color: #fffdf4; border-radius: 14px 14px 3px 14px; }
+.user small { color: #fee0b7; }
+.song { margin-top: 8px; color: var(--tc-muted); font-size: 13px; border-top: 1px dashed var(--tc-edge); padding-top: 8px; }
+.song summary { cursor: pointer; color: var(--tc-teal); }
+.song p { margin-top: 5px; }
+.composer { border-radius: 12px; border: 1px solid var(--tc-edge); padding: 12px 16px; }
+.composer:focus-within { border-color: var(--tc-teal); }
+.moods { gap: 7px; }
+.moods button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 5px 13px;
+  font-size: 13px;
+  border-radius: 20px;
+  min-height: 34px;
+  border: 1px solid var(--tc-edge);
+}
+.moods button[aria-pressed=true] { background: var(--tc-teal); color: var(--tc-on-teal); border-color: var(--tc-teal); }
+.moods button::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--dot); }
+.moods button:nth-child(1) { --dot: #dfa84e; }
+.moods button:nth-child(2) { --dot: #749db7; }
+.moods button:nth-child(3) { --dot: #d87463; }
+.moods button:nth-child(4) { --dot: #9a81ae; }
+.moods button:nth-child(5) { --dot: #6aa692; }
+.moods button:nth-child(6) { --dot: #a09788; }
+textarea { display: block; width: 100%; margin: 12px 0 4px; background: none; border: 0; resize: vertical; min-height: 72px; font-size: 16px; line-height: 1.6; }
 textarea:focus { outline: none; }
-textarea::placeholder, .actions small { color: var(--soft); }
-.actions small { margin-left: auto; font-size: 12px; }
-.send { border-radius: 22px; padding: 7px 26px; color: var(--panel); background: var(--accent); font-weight: 600; }
+textarea::placeholder, .actions small { color: var(--tc-muted); }
+.actions button:first-child { color: var(--tc-teal); }
+.actions small { margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums; }
+.send { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border-radius: 22px; padding: 7px 22px; background: var(--tc-teal); color: var(--tc-on-teal); font-weight: 600; }
+.send svg { width: 16px; height: 16px; }
+.send:hover:enabled { filter: brightness(1.1); }
 .foot { justify-content: space-between; padding: 10px 3px 0; }
+@media (max-height: 800px) and (min-width: 601px) {
+  .grove { padding-top: 16px; }
+  .sky { padding-block: 23px 34px; }
+  .chat { height: 205px; }
+  .empty img { width: 78px; }
+}
 @media (max-width: 600px) {
-  .grove { padding: 0 0 50px; }
-  .room { border-radius: 0; }
+  .grove { padding: 0 0 40px; }
+  .room { border-radius: 0; box-shadow: none; }
   .panel { padding-inline: 12px; }
   .sky { padding: 18px 20px 34px; }
   .sky h1 { font-size: 26px; }
   .sky p { font-size: 13px; }
   .controls { gap: 2px; }
   .controls button { font-size: 13px; }
+  .switch { gap: 4px; }
   .foot span { display: none; }
   .composer { padding: 9px; }
   .moods { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 3px; }
   .moods button { padding-inline: 0; }
+  .moods button::before { display: none; }
   .bubble { max-width: 92%; padding: 9px 12px; }
-  .chat { height: clamp(185px, 32dvh, 320px); }
+  .chat { height: clamp(182px, calc(100dvh - 540px), 365px); }
+  .empty img { width: clamp(68px, calc(100dvh - 660px), 100px); }
+  .empty strong { font-size: 18px; }
+}
+@media (max-width: 375px) {
+  .actions { gap: 5px; }
+  .actions button { font-size: 13px; }
+  .send { padding-inline: 12px; }
 }
 </style>

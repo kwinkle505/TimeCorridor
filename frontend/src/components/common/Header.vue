@@ -1,8 +1,8 @@
 <template>
-  <header class="app-header" :class="{ 'header-dark': isDarkMode }" @keydown.esc="closeMobileMenu(true)">
+  <header class="app-header" :class="{ 'header-dark': isDarkMode }" @keydown.esc="closeMobileMenu(true)" @focusout="onHeaderBlur">
     <div class="header-inner">
       <router-link to="/" class="logo-link">
-        <span class="logo-icon" aria-hidden="true"><AppIcon name="el-icon-time" /></span>
+        <img src="/post.svg" width="44" height="40" alt="" class="logo-icon" />
         <span class="logo-text">时空回廊</span>
       </router-link>
 
@@ -151,6 +151,11 @@ export default {
       this.mobileMenuOpen = false
       if (restoreFocus) this.$refs.menuButton?.focus()
     },
+    onHeaderBlur(event) {
+      if (this.mobileMenuOpen && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+        this.closeMobileMenu()
+      }
+    },
     handleResize() {
       if (this.mobileMenuOpen && this.$refs.menuButton?.offsetWidth === 0) this.closeMobileMenu()
     },
@@ -176,13 +181,13 @@ export default {
 
 <style lang="less" scoped>
 .app-header {
-  --nav-height: 68px;
-  --nav-bg: #fffaf3;
-  --nav-ink: #312922;
-  --nav-muted: #62554a;
-  --nav-line: #e9dfd3;
-  --nav-accent: #92452f;
-  --nav-hover: #f4e9df;
+  --nav-height: 74px;
+  --nav-bg: #fffdf7;
+  --nav-ink: var(--tc-ink);
+  --nav-muted: #374c49;
+  --nav-line: var(--tc-edge);
+  --nav-accent: var(--tc-teal);
+  --nav-hover: #e6efea;
   position: sticky;
   top: 0;
   z-index: @z-fixed;
@@ -192,13 +197,11 @@ export default {
 }
 
 .header-dark {
-  --nav-bg: #20242d;
-  --nav-ink: #f2e8dc;
-  --nav-muted: #c0b4a7;
-  --nav-line: #3b3d48;
-  --nav-accent: #ecab89;
-  --nav-hover: #2c303b;
+  --nav-bg: #142731;
+  --nav-muted: #d1dddb;
+  --nav-hover: #243d46;
 }
+.header-dark .logo-icon { background: #f9f3e4; border-radius: 50%; padding: 3px; }
 
 .header-inner {
   display: flex;
@@ -206,14 +209,25 @@ export default {
   align-items: center;
   gap: 16px;
   min-height: var(--nav-height);
-  max-width: 1180px;
+  max-width: 1200px;
   padding: 0 @spacing-24;
   margin: 0 auto;
 }
 
 .logo-link { display: inline-flex; align-items: center; gap: 9px; color: var(--nav-ink); white-space: nowrap; }
-.logo-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; color: var(--nav-accent); background: var(--nav-hover); font-size: 18px; }
-.logo-text { font-size: 18px; font-weight: 700; letter-spacing: 0.06em; }
+.logo-icon { object-fit: contain; }
+.logo-text { font: 750 23px/1.5 var(--tc-serif); letter-spacing: .07em; }
+.desktop-nav .nav-item { position: relative; font-size: 15px; padding: 0 clamp(11px, 1.25vw, 21px); }
+.desktop-nav .nav-item.active { background: transparent; color: var(--nav-accent); }
+.desktop-nav .active::after {
+  content: ''; width: 19px; height: 2px; position: absolute; left: 50%; bottom: 0;
+  transform: translateX(-50%); background: var(--seal); border-radius: 2px;
+}
+.nav-item .app-icon { font-size: 13px; }
+@media (max-width: 1140px) {
+  .desktop-nav .nav-item { padding-inline: 10px; }
+  .account-button .account-name { max-width: 72px; }
+}
 .desktop-nav, .header-actions { display: flex; align-items: center; gap: 5px; }
 .nav-item, .icon-button, .account-button, .login-link {
   min-height: 44px;
@@ -236,7 +250,11 @@ export default {
 .nav-item.active, .mobile-item.active { color: var(--nav-accent); background: var(--nav-hover); font-weight: 700; }
 .nav-item:hover, .account-button:hover, .icon-button:hover, .login-link:hover, .mobile-item:hover { color: var(--nav-accent); background: var(--nav-hover); }
 .icon-button { width: 44px; padding: 0; font-size: 19px; }
-.login-link { font-weight: 600; color: var(--nav-accent); }
+.login-link {
+  margin-left: 9px; min-height: 38px; padding: 0 22px; border: 1px solid var(--nav-accent);
+  font-weight: 500; color: var(--nav-accent);
+}
+.login-link:hover { color: var(--tc-on-teal); background: var(--nav-accent); }
 .avatar { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--nav-hover); color: var(--nav-accent); font-weight: 700; }
 .account-name { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
 .delivery-indicator { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; margin-left: 4px; padding: 0 4px; border-radius: 999px; color: var(--nav-accent); background: var(--nav-hover); font-size: 11px; font-weight: 700; }
@@ -301,8 +319,14 @@ export default {
 @media (max-width: 415px) {
   .header-inner { gap: 3px; padding-inline: 8px; }
   .logo-link { gap: 4px; }
-  .logo-icon { display: none; }
+  .logo-icon { width: 33px; height: 32px; }
+  .logo-text { font-size: 18px; }
+  .login-link { padding-inline: 10px; margin-left: 2px; min-height: 34px; }
+}
+@media (max-width: 345px) {
+  .logo-icon { width: 29px; }
   .logo-text { font-size: 16px; }
+  .icon-button { width: 38px; }
   .login-link { padding-inline: 6px; }
 }
 </style>

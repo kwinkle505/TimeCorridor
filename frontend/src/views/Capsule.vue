@@ -1,13 +1,16 @@
 <template>
-  <div class="capsule-page">
-    <!-- 页面标题 -->
-    <div class="page-header">
-      <h1>时光胶囊</h1>
-      <p>封存珍贵的记忆，约定未来开启</p>
-    </div>
+  <div class="container capsule-page">
+    <header class="page-header">
+      <img src="/images/post/bottle.webp" width="112" height="96" alt="" />
+      <div>
+        <h1 class="page-title">时光胶囊</h1>
+        <p class="page-subtitle">封存一段记忆，约好未来相见的日子。</p>
+      </div>
+      <router-link to="/gallery" class="gallery-link">胶囊陈列馆 <AppIcon name="el-icon-right" /></router-link>
+    </header>
 
     <div v-if="!currentUser" class="auth-tip">
-      <AppIcon name="el-icon-lock" style="font-size:48px;color:#D4926A" />
+      <AppIcon name="el-icon-lock" />
       <h2>需要登录</h2>
       <p>登录后可以封存属于自己的时光胶囊</p>
       <el-button type="primary" @click="$router.push('/login')">去登录</el-button>
@@ -52,7 +55,7 @@
                   :value="item.key"
                   class="item-checkbox"
                 >
-                  <span class="item-icon">{{ item.icon }}</span>
+                  <AppIcon :name="item.icon" />
                   {{ item.name }}
                 </el-checkbox>
               </el-checkbox-group>
@@ -65,12 +68,12 @@
                 <div class="photo-upload-area">
                   <div v-if="form.photoPreview" class="photo-preview">
                     <img :src="form.photoPreview" alt="照片预览" />
-                    <span class="photo-remove" @click="form.photoPreview = ''; form.photoDesc = ''">✕</span>
+                    <button type="button" class="photo-remove" aria-label="移除照片" @click="form.photoPreview = ''; form.photoDesc = ''"><AppIcon name="el-icon-close" /></button>
                   </div>
-                  <div v-else class="photo-placeholder" @click="$refs.photoInput.click()">
-                    <AppIcon name="el-icon-plus" style="font-size:28px;color:#999" />
-                    <span style="font-size:13px;color:#999;margin-top:8px">点击上传照片</span>
-                  </div>
+                  <button v-else type="button" class="photo-placeholder" @click="$refs.photoInput.click()">
+                    <AppIcon name="el-icon-plus" />
+                    <span>点击上传照片</span>
+                  </button>
                   <input ref="photoInput" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp" style="display:none" @change="handlePhotoUpload" />
                 </div>
                 <el-input
@@ -181,8 +184,8 @@
           <div class="certificate-icon">
             <AppIcon name="el-icon-time" />
           </div>
-          <h3>"{{ submittedCapsule.name }}"</h3>
-          <p class="certificate-desc">已成功封存入时光回廊</p>
+          <h3>「{{ submittedCapsule.name }}」</h3>
+          <p class="certificate-desc">已封存于时空回廊</p>
           <div class="countdown-box">
             <p class="countdown-label">距离开启还有</p>
             <div class="countdown-time">
@@ -204,7 +207,7 @@
               </span>
             </div>
           </div>
-          <p class="open-date">开启日期：{{ formatDate(submittedCapsule.openDate) }}</p>
+          <p class="open-date">{{ formatDate(submittedCapsule.openDate) }} 起可开启</p>
         </div>
         <template #footer>
           <el-button type="primary" @click="certificateVisible = false">确定</el-button>
@@ -292,9 +295,15 @@
 
         <!-- 空状态 -->
         <div v-else class="empty-capsules">
-          <AppIcon name="el-icon-time" />
+          <svg viewBox="0 0 208 116" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="143" cy="48" r="23" fill="var(--seal)" opacity=".42" stroke="none" />
+            <path d="M33 72h142M23 80h27m7 0h24m50 1h32m3 0h14M42 89h45m52 0h26M83 97h32M41 36q8-1 10 5 5-7 11-6M56 21q6-1 9 4 4-6 10-5" />
+            <path d="M88 83V37L55 66h31m8 17V16q34 22 39 50H96m-44 7 18 11h63l14-11z" fill="var(--tc-paper)" />
+            <path d="M94 16h15l-15 6z" fill="var(--seal)" stroke="var(--seal)" />
+            <path d="M84 47 66 63m35-32q17 14 23 30m-5 15h14" opacity=".5" />
+          </svg>
           <p>还没有封存任何胶囊</p>
-          <p class="sub-text">把珍贵的记忆封存起来，等待未来开启</p>
+          <p class="sub-text">可以从一张照片、一首歌开始。</p>
         </div>
       </div>
     </div>
@@ -307,11 +316,11 @@ import { capsuleDate, capsuleImage } from '@/utils/capsules';
 
 // 物品类型配置
 const itemTypes = [
-  { key: 'photo', name: '照片记忆', icon: '📷' },
-  { key: 'song', name: '一首歌', icon: '🎵' },
-  { key: 'sentence', name: '一句话', icon: '💬' },
-  { key: 'secret', name: '秘密', icon: '🔒' },
-  { key: 'wish', name: '愿望', icon: '✨' }
+  { key: 'photo', name: '照片记忆', icon: 'el-icon-camera' },
+  { key: 'song', name: '一首歌', icon: 'el-icon-microphone' },
+  { key: 'sentence', name: '一句话', icon: 'el-icon-chat-dot-round' },
+  { key: 'secret', name: '秘密', icon: 'el-icon-lock' },
+  { key: 'wish', name: '愿望', icon: 'el-icon-star-off' }
 ];
 
 export default {
@@ -592,432 +601,181 @@ export default {
 </script>
 
 <style lang="less" scoped>
+.capsule-page {
+  max-width: 1120px;
+  padding-block: clamp(26px, 4vw, 48px) 72px;
+  color: var(--tc-ink);
+}
+.page-header { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; margin-bottom: 28px; }
+.page-header img { width: clamp(72px, 10vw, 112px); height: auto; object-fit: contain; }
+.page-header > div { flex: 1 1 255px; }
+.page-header .page-title, .page-header .page-subtitle { text-align: left; }
+.page-header .page-subtitle { margin: 0; }
+.gallery-link { display: inline-flex; gap: 6px; align-items: center; min-height: 44px; color: var(--tc-teal); font-size: 15px; }
+.gallery-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+.auth-tip { text-align: center; color: var(--tc-muted); margin: 64px auto; }
+.auth-tip .app-icon { font-size: 42px; color: var(--seal); }
+.auth-tip h2 { margin: 10px 0; }
+.auth-tip p { margin-bottom: 20px; }
+.page-content { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 24px clamp(28px, 4.2vw, 52px); align-items: start; }
 .ready-note {
-  width: 100%; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px;
-  border: 1px solid var(--seal); border-radius: 12px; color: var(--seal); background: var(--paper);
-  padding: 16px; margin-bottom: 18px; font: inherit; cursor: pointer;
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--seal);
+  border: 1px solid var(--tc-edge);
+  border-left: 3px solid currentColor;
+  border-radius: 6px;
+  background: var(--tc-paper);
+  text-align: left;
+  padding: 14px 20px;
+  font: inherit;
+  cursor: pointer;
+}
+.ready-note span:last-child { margin-left: auto; font-size: 14px; }
+.ready-note:hover { border-color: var(--seal); }
+.section-title { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding-bottom: 16px; border-bottom: 1px solid var(--tc-edge); }
+.section-title h2 { color: var(--tc-ink); font: 600 22px/1.45 var(--tc-serif); letter-spacing: .04em; }
+.section-title .count { font-size: 14px; color: var(--tc-muted); }
+.form-section {
+  padding: clamp(24px, 3vw, 36px);
+  background: var(--tc-paper);
+  border: 1px solid var(--tc-edge);
+  border-radius: 10px;
+  box-shadow: 0 12px 28px #193d380c;
+}
+.form-section .section-title { margin-bottom: 20px; }
+.capsule-form .el-form-item { margin-bottom: 22px; }
+.capsule-form .el-form-item:last-child { margin: 0; }
+.capsule-form :deep(.el-input__wrapper) { min-height: 42px; }
+.capsule-form :deep(.el-textarea__inner) { padding: 10px 12px; line-height: 1.75; }
+.capsule-form :deep(.el-form-item__label) { color: var(--tc-ink); }
+.item-types, .item-inputs { width: 100%; }
+.item-types .el-checkbox-group { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; }
+.item-types .item-checkbox {
+  position: relative;
+  margin: 0;
+  border: 1px solid var(--tc-edge);
+  border-radius: 8px;
+  height: auto;
+  padding: 16px 2px 9px;
+  justify-content: center;
+  color: var(--tc-muted);
+}
+.item-checkbox:hover, .item-checkbox.is-checked {
+  border-color: var(--tc-teal);
+  background: color-mix(in srgb, var(--tc-teal) 6%, transparent);
+  color: var(--tc-teal);
+}
+.item-checkbox:focus-within { outline: 2px solid var(--tc-teal); outline-offset: 2px; }
+.item-checkbox :deep(.el-checkbox__input) { position: absolute; right: 4px; top: 4px; }
+.item-checkbox:not(.is-checked) :deep(.el-checkbox__inner) { opacity: 0; }
+.item-checkbox :deep(.el-checkbox__label) { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; font-size: 13px; white-space: normal; }
+.item-checkbox .app-icon { font-size: 22px; color: var(--tc-teal); }
+.item-input-area { margin-top: 16px; border-left: 2px solid var(--tc-edge); padding-left: 14px; }
+.item-input-area label { display: block; font-size: 14px; color: var(--tc-ink); margin-bottom: 4px; }
+.sub-input { margin-top: 8px; }
+.photo-placeholder {
+  width: 100%;
+  min-height: 116px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 8px;
+  border: 1px dashed var(--tc-muted);
+  border-radius: 8px;
+  color: var(--tc-teal);
+  background: var(--tc-page);
+  cursor: pointer;
+}
+.photo-placeholder .app-icon { font-size: 23px; }
+.photo-placeholder:hover { border-color: var(--tc-teal); }
+.photo-preview { position: relative; width: fit-content; max-width: 100%; }
+.photo-preview img { display: block; max-width: 100%; max-height: 200px; border-radius: 6px; }
+.photo-remove {
+  position: absolute; top: 6px; right: 6px;
+  width: 36px; height: 36px; border: 0; border-radius: 50%;
+  background: #0d201ec9; color: white;
+  display: grid; place-items: center;
+  cursor: pointer; font-size: 18px;
 }
 .public-note { color: var(--seal); line-height: 1.7; margin-top: 8px; }
-.keepsake { overflow-wrap: anywhere; padding: clamp(14px, 4vw, 26px); color: var(--el-text-color-primary); background: var(--paper); border: 1px solid var(--el-border-color); border-radius: 6px; }
-.keepsake header { font-size: 13px; text-align: center; color: var(--seal); border-bottom: 1px dashed currentColor; padding-bottom: 18px; }
-.keepsake h2 { color: inherit; font: bold 24px/1.5 'Songti SC', SimSun, serif; margin: 8px 0; }
+.submit-btn { width: 100%; min-height: 46px; font-size: 16px; }
+.submit-btn .app-icon, .open-btn .app-icon { margin-right: 6px; }
+.my-capsules { padding-top: clamp(24px, 3vw, 36px); }
+.capsule-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'status actions' 'info info';
+  align-items: center;
+  gap: 4px 12px;
+  padding: 16px 0 20px;
+  border-bottom: 1px solid var(--tc-edge);
+  scroll-margin-top: 96px;
+}
+.capsule-item:focus { outline: 2px solid var(--seal); outline-offset: 4px; }
+.capsule-status { grid-area: status; }
+.status-badge { display: inline-flex; gap: 7px; align-items: center; color: var(--tc-muted); font-size: 13px; }
+.status-badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.status-badge.openable { color: var(--seal); font-weight: 600; }
+.status-badge.sealed { color: var(--tc-teal); }
+.capsule-info { grid-area: info; overflow-wrap: anywhere; }
+.capsule-info h4 { font: 600 20px/1.55 var(--tc-serif); color: var(--tc-ink); margin-bottom: 6px; }
+.capsule-items { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.item-tag { border: 1px solid var(--tc-edge); color: var(--tc-muted); font-size: 12px; padding: 1px 8px; border-radius: 4px; }
+.capsule-date, .countdown-text { color: var(--tc-muted); font-size: 13px; }
+.capsule-actions { grid-area: actions; text-align: right; }
+.capsule-actions .el-button { min-height: 38px; font-size: 14px; }
+.capsule-actions .is-link { color: var(--tc-teal); }
+.empty-capsules { text-align: center; padding: clamp(32px, 6vw, 76px) 0; }
+.empty-capsules svg { width: min(186px, 64%); color: var(--tc-teal); margin-bottom: 12px; }
+.empty-capsules p { color: var(--tc-ink); font: 600 19px/1.5 var(--tc-serif); }
+.empty-capsules .sub-text { color: var(--tc-muted); font: 14px/1.6 @font-family-cn; margin-top: 8px; }
+.certificate-content { text-align: center; color: var(--tc-muted); overflow-wrap: anywhere; padding: 16px 0 6px; }
+.certificate-icon { display: inline-flex; align-items: center; justify-content: center; color: var(--seal); font-size: 32px; border: 3px double currentColor; border-radius: 50%; width: 58px; height: 58px; }
+.certificate-content h3 { font: 600 22px/1.5 var(--tc-serif); color: var(--tc-ink); margin: 12px auto 6px; }
+.countdown-box { padding-block: 18px; margin: 20px auto; border-block: 1px dashed var(--tc-edge); }
+.countdown-time { display: flex; justify-content: center; gap: clamp(12px, 5vw, 30px); margin-top: 14px; }
+.time-unit { display: grid; gap: 6px; }
+.time-value { font: 600 clamp(20px, 5vw, 28px)/1.15 Georgia, serif; color: var(--tc-teal); font-variant-numeric: tabular-nums; }
+.time-label, .countdown-label { font-size: 13px; }
+.keepsake { overflow-wrap: anywhere; padding: clamp(14px, 4vw, 26px); color: var(--tc-ink); background: var(--tc-paper); border: 1px solid var(--tc-edge); border-radius: 6px; }
+.keepsake header { font-size: 13px; text-align: center; color: var(--tc-muted); border-bottom: 1px dashed var(--tc-edge); padding-bottom: 18px; }
+.keepsake h2 { color: var(--tc-ink); font: 600 24px/1.5 var(--tc-serif); margin: 8px 0; }
 .keepsake h3 { color: var(--seal); font-size: 14px; margin-bottom: 12px; }
 .keepsake nav { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
 .capsule-detail-item { margin: 20px 0; }
-.capsule-detail-item p { white-space: pre-wrap; font: 18px/1.9 'Songti SC', SimSun, serif; }
+.capsule-detail-item p { white-space: pre-wrap; font: 18px/1.9 var(--tc-serif); }
+.capsule-detail-photo { display: block; max-width: 100%; max-height: 360px; margin: 0 auto 12px; }
 @media (prefers-reduced-motion: no-preference) {
   .unsealing { transform-origin: 50% 0; animation: unseal 600ms ease-out; }
   .capsule-detail-item { animation: turn-page 350ms ease-out both; }
 }
 @keyframes unseal { from { opacity: 0; transform: perspective(800px) rotateX(-30deg) translateY(18px); } }
 @keyframes turn-page { from { opacity: 0; transform: translateY(12px); } }
-.capsule-detail-photo { display: block; max-width: 100%; max-height: 360px; }
+@media (max-width: 880px) {
+  .page-content { grid-template-columns: minmax(0, 1fr); }
+  .my-capsules { padding-top: 8px; }
+}
 @media (max-width: @screen-sm) {
-  .capsule-page :deep(.el-date-editor) { width: 100%; max-width: 320px; }
-  .capsule-page .capsule-item { flex-wrap: wrap; gap: 8px 12px; padding: 14px; }
-  .capsule-page .capsule-info { flex: 1 1 145px; overflow-wrap: anywhere; }
-  .capsule-page .capsule-actions { margin-left: auto; }
+  .page-header { gap: 10px; margin-bottom: 18px; }
+  .page-header > div { flex-basis: 190px; }
+  .page-header .page-title { margin-bottom: 4px; }
+  .gallery-link { margin-left: auto; font-size: 14px; }
+  .form-section { padding: 20px 16px; }
+  .section-title h2 { font-size: 20px; }
+  .ready-note { padding: 12px; font-size: 14px; }
 }
-.capsule-page {
-  min-height: 100vh;
-  background-color: @bg-color;
-  padding-bottom: 60px;
+@media (max-width: 480px) {
+  .item-types .el-checkbox-group { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .capsule-form :deep(.el-switch__label) { font-size: 12px; }
+  .capsule-form :deep(.el-switch__label--left) { margin-right: 6px; }
+  .capsule-form :deep(.el-switch__label--right) { margin-left: 6px; }
+  .capsule-form :deep(.el-switch__label span) { font-size: inherit; }
 }
-
-.page-header {
-  text-align: center;
-  padding: 60px 20px 40px;
-  background: linear-gradient(135deg, #1A2A3A 0%, #2C3E50 100%);
-  margin-bottom: 40px;
-
-  h1 {
-    font-size: 36px;
-    color: #FFFFFF;
-    margin-bottom: 12px;
-    font-weight: 600;
-  }
-
-  p {
-    font-size: 16px;
-    color: rgba(255, 255, 255, 0.7);
-  }
-}
-
-.page-content {
-  max-width: 800px;
-  margin: 0 auto;
-  padding: 0 20px;
-}
-
-// 表单区域
-.form-section {
-  background: @card-bg;
-  border-radius: @radius-md;
-  padding: 30px;
-  margin-bottom: 40px;
-  box-shadow: @shadow-card;
-
-  .section-title {
-    margin-bottom: 24px;
-
-    h2 {
-      font-size: 20px;
-      color: @primary-color;
-      font-weight: 600;
-    }
-  }
-}
-
-// 物品选择
-.item-types {
-  margin-bottom: 16px;
-
-  .item-checkbox {
-    margin-right: 20px;
-    margin-bottom: 10px;
-
-    :deep(.el-checkbox__label) {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      font-size: 14px;
-    }
-
-    .item-icon {
-      font-size: 16px;
-    }
-  }
-}
-
-// 物品输入区
-.item-inputs {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-
-  .item-input-area {
-    background: @bg-color;
-    border-radius: @radius-sm;
-    padding: 16px;
-
-    label {
-      display: block;
-      font-size: 13px;
-      color: @text-color;
-      font-weight: 500;
-      margin-bottom: 8px;
-    }
-
-    .sub-input {
-      margin-top: 8px;
-    }
-  }
-  .photo-upload-area {
-    margin-bottom: 8px;
-    .photo-placeholder {
-      border: 2px dashed @border-color;
-      border-radius: @radius-sm;
-      height: 140px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      transition: @transition-base;
-      &:hover { border-color: @accent-color; }
-    }
-    .photo-preview {
-      position: relative;
-      border-radius: @radius-sm;
-      overflow: hidden;
-      max-height: 200px;
-      img { display: block; max-width: 100%; max-height: 200px; object-fit: contain; }
-      .photo-remove {
-        position: absolute; top: 4px; right: 4px;
-        width: 24px; height: 24px; border-radius: 50%;
-        background: rgba(0,0,0,0.5); color: #fff;
-        display: flex; align-items: center; justify-content: center;
-        cursor: pointer; font-size: 14px;
-      }
-    }
-  }
-}
-
-// 提交按钮
-.submit-btn {
-  width: 100%;
-  background: linear-gradient(135deg, @secondary-color, @accent-color);
-  border: none;
-  border-radius: 25px;
-  padding: 14px 0;
-  font-size: 16px;
-  transition: all 0.3s ease;
-
-  &:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 20px rgba(232, 141, 94, 0.3);
-  }
-}
-
-// 凭证弹窗
-.certificate-dialog {
-  .certificate-content {
-    text-align: center;
-    padding: 20px 0;
-
-    .certificate-icon {
-      width: 80px;
-      height: 80px;
-      margin: 0 auto 20px;
-      background: linear-gradient(135deg, @secondary-color, @accent-color);
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-
-      i {
-        font-size: 36px;
-        color: #FFFFFF;
-      }
-    }
-
-    h3 {
-      font-size: 20px;
-      color: @primary-color;
-      margin-bottom: 8px;
-    }
-
-    .certificate-desc {
-      font-size: 14px;
-      color: @text-color;
-      opacity: 0.6;
-      margin-bottom: 24px;
-    }
-
-    .countdown-box {
-      background: @bg-color;
-      border-radius: @radius-md;
-      padding: 20px;
-      margin-bottom: 20px;
-
-      .countdown-label {
-        font-size: 13px;
-        color: @text-color;
-        opacity: 0.5;
-        margin-bottom: 12px;
-      }
-
-      .countdown-time {
-        display: flex;
-        justify-content: center;
-        gap: 12px;
-
-        .time-unit {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          gap: 4px;
-
-          .time-value {
-            display: block;
-            width: 50px;
-            height: 50px;
-            line-height: 50px;
-            background: linear-gradient(135deg, @primary-color, #2C3E50);
-            color: #FFFFFF;
-            font-size: 20px;
-            font-weight: 700;
-            border-radius: @radius-sm;
-          }
-
-          .time-label {
-            font-size: 12px;
-            color: @text-color;
-            opacity: 0.5;
-          }
-        }
-      }
-    }
-
-    .open-date {
-      font-size: 14px;
-      color: @text-color;
-      opacity: 0.6;
-    }
-  }
-}
-
-// 我的胶囊
-.my-capsules {
-  .section-title {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 24px;
-
-    h2 {
-      font-size: 20px;
-      color: @primary-color;
-      font-weight: 600;
-    }
-
-    .count {
-      font-size: 14px;
-      color: @text-color;
-      opacity: 0.5;
-    }
-  }
-
-  .capsules-list {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-  }
-
-  .capsule-item {
-    background: @card-bg;
-    border-radius: @radius-md;
-    padding: 24px;
-    box-shadow: @shadow-card;
-    display: flex;
-    align-items: center;
-    gap: 20px;
-    transition: all 0.3s ease;
-
-    &:hover {
-      box-shadow: @shadow-hover;
-      transform: translateY(-2px);
-    }
-
-    &.opened {
-      border-left: 3px solid var(--seal);
-    }
-  }
-
-  .capsule-status {
-    flex-shrink: 0;
-
-    .status-badge {
-      display: inline-block;
-      padding: 4px 12px;
-      border-radius: 12px;
-      font-size: 12px;
-
-      &.sealed {
-        background: rgba(26, 42, 58, 0.1);
-        color: @primary-color;
-      }
-
-      &.openable {
-        background: rgba(103, 194, 58, 0.15);
-        color: @success-color;
-      }
-
-      &.opened {
-        background: rgba(144, 147, 153, 0.15);
-        color: @info-color;
-      }
-    }
-  }
-
-  .capsule-info {
-    flex: 1;
-    min-width: 0;
-
-    h4 {
-      font-size: 16px;
-      color: @primary-color;
-      margin-bottom: 8px;
-      font-weight: 600;
-    }
-
-    .capsule-items {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-bottom: 8px;
-
-      .item-tag {
-        display: inline-block;
-        padding: 2px 8px;
-        background: @bg-color;
-        border-radius: 10px;
-        font-size: 12px;
-        color: @text-color;
-        opacity: 0.7;
-      }
-    }
-
-    .capsule-date {
-      font-size: 13px;
-      color: @text-color;
-      opacity: 0.5;
-
-      i {
-        margin-right: 4px;
-      }
-    }
-  }
-
-  .capsule-actions {
-    flex-shrink: 0;
-
-    .open-btn {
-      background: linear-gradient(135deg, @secondary-color, @accent-color);
-      border: none;
-      border-radius: 20px;
-      transition: all 0.3s ease;
-
-      &:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 4px 12px rgba(232, 141, 94, 0.3);
-      }
-    }
-
-    .countdown-text {
-      font-size: 13px;
-      color: @text-color;
-      opacity: 0.5;
-    }
-  }
-}
-
-// 空状态
-.empty-capsules {
-  text-align: center;
-  padding: 60px 20px;
-
-  i {
-    font-size: 48px;
-    color: @info-color;
-    opacity: 0.5;
-    margin-bottom: 16px;
-  }
-
-  p {
-    font-size: 16px;
-    color: @text-color;
-    opacity: 0.6;
-    margin-bottom: 8px;
-
-    &.sub-text {
-      font-size: 14px;
-      opacity: 0.4;
-    }
-  }
-}
-.capsule-page .my-capsules {
-  .capsule-item { background: var(--paper); }
-  .capsule-item:focus { outline: 2px solid var(--seal); }
-  .capsule-info h4 { color: inherit; overflow-wrap: anywhere; }
-  .capsule-date, .countdown-text { color: inherit; opacity: .85; }
-  .status-badge.openable { color: #244831; background: #daebdc; }
-  .status-badge.sealed, .status-badge.opened { color: var(--seal); background: transparent; border: 1px solid currentColor; }
-  .open-btn { background: #93462f; color: white; min-height: 40px; }
-}
-.dark-mode .capsule-page {
-  background: @dark-bg-color;
-  .form-section { background: @dark-card-bg; }
-  .section-title h2, .section-title .count, .empty-capsules p { color: @dark-text-color; }
-}
+.capsule-form :deep(.el-switch__label) { color: var(--tc-muted); font-weight: 400; }
+.capsule-form :deep(.el-switch__label.is-active) { color: var(--tc-teal); font-weight: 700; }
+.capsule-form :deep(.is-checked .el-switch__action) { background-color: var(--tc-on-teal); }
 </style>

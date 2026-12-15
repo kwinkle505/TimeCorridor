@@ -1,27 +1,87 @@
 .community {
-  --edge: #e1d6ca;
   max-width: 1120px;
-  padding-block: 40px 70px;
-  .page-subtitle { margin-bottom: 24px; }
-  .filters, .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .filters { margin: 15px 0; }
-  .filters button, .tools button, .tools a {
-    background: transparent; border: 1px solid var(--edge); color: inherit; cursor: pointer;
-    font: inherit; font-size: 14px; padding: 7px 15px; border-radius: 20px; min-height: 40px;
+  color: var(--tc-ink);
+  padding-block: clamp(28px, 4vw, 52px) 72px;
+  .page-subtitle { margin-bottom: 32px; text-wrap: balance; }
+  .tools, .order, .filters, .tools a, .choice {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
   }
-  button[aria-pressed=true].choice, .tools a { color: var(--paper); background: var(--seal); border-color: var(--seal); }
-  .choice:hover { border-color: var(--seal); }
-  .tools { justify-content: space-between; }
-  .status { text-align: center; padding: 40px 0; }
-  .results { color: var(--seal); margin: 18px 0; font-size: 14px; }
-  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-  .paging { justify-content: center; margin-top: 24px; }
-  @media (max-width: 960px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .tools {
+    gap: 10px 20px;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--tc-edge);
+    padding-bottom: 14px;
+    .el-input { width: min(32vw, 350px); margin-left: auto; min-height: 42px; }
+    .el-input__wrapper { padding-inline: 15px; border-radius: 22px; }
+    a {
+      gap: 7px; min-height: 42px; padding: 8px 20px; font-size: 14px; border-radius: 24px;
+      color: var(--tc-on-teal); background: var(--tc-teal);
+    }
+    a:hover { box-shadow: 0 4px 12px #0c4e5126; }
+  }
+  .choice {
+    border: 0; font: inherit; color: var(--tc-muted);
+    cursor: pointer; background: transparent; min-height: 42px;
+    &:is(:hover, [aria-pressed=true]) { color: var(--tc-teal); }
+  }
+  .order {
+    gap: 18px;
+    .choice { position: relative; gap: 5px; }
+    .choice[aria-pressed=true] {
+      font-weight: 600;
+      &::after {
+        position: absolute; bottom: 0; left: 0; right: 0; height: 2px;
+        background: currentColor; content: '';
+      }
+    }
+    .saved { margin-left: 16px; }
+    .saved::before { position: absolute; left: -18px; height: 1em; border-left: 1px solid var(--tc-edge); content: ''; }
+  }
+  .filters {
+    margin: 14px 0; gap: 4px 6px;
+    .choice { padding: 4px 15px; min-height: 38px; font-size: 14px; border-radius: 22px; }
+    .choice:hover { background: var(--tc-paper); }
+    .choice[aria-pressed=true] {
+      background: color-mix(in srgb, var(--tc-teal) 11%, var(--tc-paper));
+      color: var(--tc-teal);
+      font-weight: 600;
+    }
+  }
+  .status {
+    display: flex; flex-wrap: wrap; gap: 16px; justify-content: center; align-items: center;
+    padding: 60px 0;
+    color: var(--tc-muted);
+  }
+  .results {
+    display: flex; align-items: center; gap: 8px;
+    color: var(--tc-muted); margin: 18px 0; font-size: 14px;
+    &::after { content: ''; border-top: 1px dashed var(--tc-edge); flex: 1; margin-left: 8px; }
+  }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+  .paging { justify-content: center; margin-top: 32px; flex-wrap: wrap; }
+  @media (max-width: 960px) {
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  }
+  @media (max-width: 720px) {
+    .page-subtitle { margin-bottom: 24px; }
+    .tools {
+      gap: 10px;
+      a { padding-inline: 13px; }
+      .el-input { width: 100%; order: 1; }
+    }
+    .order { gap: 13px; font-size: 14px; }
+    .filters { gap: 4px; .choice { padding-inline: 10px; min-height: 40px; } }
+  }
   @media (max-width: 640px) {
-    padding-block: 24px 60px;
     .grid { grid-template-columns: minmax(0, 1fr); }
-    .filters { gap: 6px; }
-    .filters button, .tools button, .tools a { padding-inline: 12px; }
+  }
+  @media (max-width: 375px) {
+    .tools a .app-icon { display: none; }
+    .tools a { padding-inline: 10px; }
+    .order { gap: 10px; }
+    .order .saved { margin-left: 8px; }
+    .order .saved::before { left: -10px; }
   }
 }
-.dark-mode .community { --edge: #45515c; }

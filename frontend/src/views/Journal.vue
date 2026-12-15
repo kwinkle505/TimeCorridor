@@ -1,7 +1,8 @@
 <template>
   <div class="container journal-page" :class="{ 'journal-dark': darkMode }">
     <header class="journal-heading">
-      <div>
+      <img src="/images/post/diary.webp" width="112" height="96" alt="" />
+      <div class="title-group">
         <h1 class="page-title">情绪日记</h1>
         <p class="page-subtitle">点选日期写日记，也可以按心情找回某一天。</p>
       </div>
@@ -9,7 +10,7 @@
     </header>
 
     <div class="journal-layout">
-      <section class="journal-calendar card" aria-label="情绪日历">
+      <section class="journal-calendar" aria-label="情绪日历">
         <div class="calendar-toolbar">
           <el-button icon="el-icon-arrow-left" size="small" aria-label="上个月" :disabled="loading || !month" @click="moveMonth(-1)" />
           <h2>{{ monthLabel || '月历' }}</h2>
@@ -35,14 +36,15 @@
               @click="openEntry(day.date)">
               <span>{{ day.number }}</span>
               <small v-if="day.entry">{{ moodLabel(day.entry.mood) }}</small>
+              <small v-else-if="day.date === today">今天</small>
             </button>
           </template>
         </div>
       </section>
 
-      <section class="monthly-summary card" aria-labelledby="monthly-title">
+      <section class="monthly-summary" aria-labelledby="monthly-title">
         <h2 id="monthly-title">心情分布</h2>
-        <p v-if="!loading && !error" class="summary-caption">{{ monthLabel }} · 记录了 {{ entries.length }} 天</p>
+        <p v-if="!loading && !error" class="summary-caption">{{ monthLabel }} · 记录了 <strong>{{ entries.length }}</strong> 天</p>
         <div v-if="!loading && !error && entries.length" class="mood-band" aria-hidden="true">
           <span v-for="mood in activeMoods" :key="mood.value" :class="'mood-' + mood.value" :style="{ flex: mood.count }" />
         </div>
@@ -55,7 +57,14 @@
             </button>
           </li>
         </ul>
-        <p v-else-if="!loading && !error">挑一个日期，写下当时的心情。</p>
+        <div v-else-if="!loading && !error" class="empty-month">
+          <svg viewBox="0 0 186 72" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round">
+            <circle cx="126" cy="28" r="11" fill="var(--seal)" stroke="none" opacity=".58" />
+            <path d="M5 44Q23 39 38 42T76 42T118 42T181 43M57 41l11-10 8 2 10-4 22 12M140 43l13-9 18 7" />
+            <path d="M58 18q6-2 9 3 4-7 11-7M39 24q4-1 7 2 2-4 6-5M19 50h28m17 2h19m16-4h47m-42 6h10m4 0h18m-17 6h7m14-9h24M49 60h19" />
+          </svg>
+          <p>挑一个日期，写下当时的心情。</p>
+        </div>
         <div v-if="selectedMood && !loading && !error" class="matching-days">
           <p role="status">{{ moodLabel(selectedMood) }}的日子 · 点日期查看</p>
           <button v-for="entry in matches" :key="entry.id" type="button" @click="openEntry(entry.entry_date)">{{ Number(entry.entry_date.slice(-2)) }} 日</button>
@@ -66,14 +75,14 @@
 
     <el-dialog v-model="editorOpen" :title="draft.id ? '编辑情绪日记' : '写一篇情绪日记'"
       width="min(600px, 94vw)" :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving">
-      <el-form label-position="top" @submit.prevent="saveEntry">
+      <el-form label-position="top" class="journal-editor" @submit.prevent="saveEntry">
         <el-form-item label="日期">
           <el-date-picker v-model="draft.date" type="date" value-format="YYYY-MM-DD" :clearable="false"
             :disabled="saving" :disabled-date="isJournalDateDisabled" aria-label="日记日期" />
         </el-form-item>
         <el-form-item label="你当时的心情">
           <el-radio-group v-model="draft.mood" class="journal-moods" :disabled="saving">
-            <el-radio v-for="mood in moods" :key="mood.value" :value="mood.value">{{ mood.label }}</el-radio>
+            <el-radio v-for="mood in moods" :key="mood.value" :value="mood.value" :class="'mood-' + mood.value">{{ mood.label }}</el-radio>
           </el-radio-group>
         </el-form-item>
         <el-form-item label="正文">
@@ -235,84 +244,121 @@ export default {
 
 <style lang="less" scoped>
 .journal-page {
-  --journal-cell: #f8f4ef;
-  --journal-ink: #392a22;
-  --journal-muted: #665a4f;
-  --journal-line: #e6d9cc;
-  --journal-accent: #964b34;
-  max-width: 1050px;
-  padding-block: 42px 64px;
+  max-width: 1080px;
+  padding-block: clamp(26px, 4vw, 48px) 72px;
+  color: var(--tc-ink);
 }
-.journal-dark {
-  --journal-cell: #272f3b;
-  --journal-ink: #f1e5d9;
-  --journal-muted: #c7bbae;
-  --journal-line: #45505e;
-  --journal-accent: #f0b095;
+.journal-heading { display: flex; align-items: center; gap: 16px 20px; flex-wrap: wrap; margin-bottom: 28px; }
+.journal-heading img { width: clamp(72px, 10vw, 112px); height: auto; object-fit: contain; }
+.title-group { flex: 1 1 275px; }
+.title-group .page-title, .title-group .page-subtitle { text-align: left; }
+.title-group .page-subtitle { margin: 0; }
+.journal-heading .el-button { min-height: 44px; padding-inline: 18px; }
+.journal-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(245px, .45fr);
+  background: var(--tc-paper);
+  border: 1px solid var(--tc-edge);
+  border-radius: 10px;
+  box-shadow: 0 3px var(--tc-paper), 0 4px var(--tc-edge), 0 14px 28px #193d3810;
 }
-.journal-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; margin-bottom: 22px; }
-.journal-heading .page-title, .journal-heading .page-subtitle { text-align: left; }
-.journal-heading .page-subtitle { margin: 0; }
-.journal-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 0.42fr); gap: 16px; align-items: start; }
-.journal-layout .card { transform: none; }
-.calendar-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
-.calendar-toolbar h2, .monthly-summary h2 { font-size: 20px; }
-.calendar-toolbar .el-button { min-width: 40px; min-height: 40px; padding: 8px; }
-.journal-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
-.weekday { text-align: center; color: var(--journal-muted); font-size: 13px; }
+.journal-calendar, .monthly-summary { padding: clamp(20px, 3.3vw, 38px); }
+.monthly-summary {
+  display: flex;
+  flex-direction: column;
+  border-left: 1px dashed var(--tc-edge);
+  background: color-mix(in srgb, var(--tc-teal) 3%, transparent);
+}
+.calendar-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 18px; }
+.calendar-toolbar h2, .monthly-summary h2 { font: 600 21px/40px var(--tc-serif); color: var(--tc-ink); letter-spacing: .04em; }
+.calendar-toolbar .el-button { min-width: 40px; min-height: 40px; padding: 8px; border-radius: 50%; font-size: 15px; }
+.journal-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 7px; }
+.weekday { text-align: center; color: var(--tc-muted); font-size: 13px; padding: 2px 0 12px; border-bottom: 1px solid var(--tc-edge); }
+.weekday:first-child, .weekday:nth-child(7) { color: var(--seal); }
 .journal-day {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 49px;
+  min-height: 58px;
   min-width: 0;
   gap: 2px;
-  padding: 3px 1px;
+  padding: 4px 0;
   border: 1px solid transparent;
-  border-radius: 8px;
-  background: var(--mood-bg, var(--journal-cell));
-  color: var(--mood-ink, var(--journal-ink));
-  font: inherit;
-  font-size: 14px;
-  line-height: 1.25;
+  border-radius: 9px;
+  color: var(--mood-ink, var(--tc-ink));
+  background: var(--mood-bg, transparent);
+  font: 17px/1.18 Georgia, var(--tc-serif);
+  font-variant-numeric: lining-nums;
 }
-.journal-day small { font-size: 11px; }
+.journal-day small { font: 12px/1.4 @font-family-cn; }
 .journal-day:enabled { cursor: pointer; }
-.journal-day:enabled:hover, .journal-day.is-today { border-color: var(--journal-accent); }
-.journal-day:disabled { opacity: 0.44; }
-.mood-happy { --mood-bg: #f5e5be; --mood-ink: #67470b; }
-.mood-calm { --mood-bg: #dfeadf; --mood-ink: #284d39; }
+.journal-day:disabled { opacity: .42; }
+.journal-day:enabled:hover { border-color: var(--mood-ink, var(--tc-teal)); }
+.journal-day.is-today {
+  color: var(--mood-ink, var(--seal));
+  border-color: var(--mood-ink, var(--seal));
+  background: var(--mood-bg, color-mix(in srgb, var(--seal) 5%, transparent));
+  font-weight: bold;
+}
+.mood-happy { --mood-bg: #f5e4b8; --mood-ink: #684b15; }
+.mood-calm { --mood-bg: #d2e8de; --mood-ink: #215645; }
 .mood-confused { --mood-bg: #e9e2f0; --mood-ink: #4d3868; }
-.mood-sad { --mood-bg: #e0e9f4; --mood-ink: #344d6b; }
-.mood-anxious { --mood-bg: #f5e4d6; --mood-ink: #793f25; }
-.mood-angry { --mood-bg: #f5dbd9; --mood-ink: #802e2c; }
-.summary-caption, .monthly-summary p { margin: 8px 0; color: var(--journal-muted); font-size: 14px; }
-.mood-tally { list-style: none; margin: 12px 0; }
+.mood-sad { --mood-bg: #d7e6ef; --mood-ink: #274860; }
+.mood-anxious { --mood-bg: #f4e1ce; --mood-ink: #793f25; }
+.mood-angry { --mood-bg: #f2ceca; --mood-ink: #802e2c; }
+.journal-dark .journal-day[class*="mood-"] { background: color-mix(in srgb, var(--mood-bg) 85%, var(--tc-ink)); }
+.monthly-summary p { color: var(--tc-muted); font-size: 14px; }
+.summary-caption { margin: 4px 0 20px; }
+.summary-caption strong { color: var(--tc-teal); font: 600 20px Georgia, serif; }
+.empty-month { text-align: center; padding: 16px 0 32px; margin: auto 0; }
+.empty-month svg { display: block; width: min(100%, 186px); margin: 0 auto 8px; color: var(--tc-teal); }
+.mood-tally { list-style: none; display: grid; gap: 2px; margin: 16px 0; }
 .mood-band { display: flex; height: 12px; gap: 2px; border-radius: 6px; overflow: hidden; }
 .mood-band span { background: var(--mood-bg); }
 .mood-filter, .matching-days button, .calendar-tools button {
-  font: inherit; color: inherit; background: transparent; cursor: pointer; padding: 6px;
-  border: 1px solid transparent; border-radius: 9px; min-height: 42px;
+  color: inherit; background: transparent; cursor: pointer; padding: 5px 7px; font: inherit;
+  border: 1px solid transparent; border-radius: 7px; min-height: 42px;
 }
 .mood-filter { display: flex; width: 100%; justify-content: space-between; align-items: center; font-size: 14px; }
-.mood-filter:hover, .mood-filter[aria-pressed=true], .matching-days button { border-color: var(--journal-accent); }
+.mood-filter:hover, .mood-filter[aria-pressed=true], .matching-days button { border-color: var(--tc-teal); }
 .journal-day.is-match { box-shadow: inset 0 0 0 2px var(--mood-ink); }
 .calendar-tools { display: flex; flex-wrap: wrap; justify-content: center; }
-.matching-days button, .calendar-tools button { font-size: 14px; color: var(--journal-accent); margin: 0 5px 5px 0; }
+.matching-days { margin-bottom: 16px; }
+.matching-days p { margin-bottom: 8px; }
+.matching-days button, .calendar-tools button { font-size: 14px; color: var(--tc-teal); margin: 0 5px 5px 0; }
 .matching-days button { min-width: 44px; }
 .mood-chip { border-radius: 7px; background: var(--mood-bg); color: var(--mood-ink); padding: 2px 9px; }
-.review-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--journal-accent); }
+.review-link { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--tc-edge); margin-top: auto; padding-top: 14px; min-height: 44px; color: var(--tc-teal); font-size: 15px; }
+.review-link:hover, .calendar-tools button:hover { text-decoration: underline; text-underline-offset: 4px; }
 .journal-status { padding: 18px 0; text-align: center; }
 .journal-moods, .editor-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.journal-moods .el-radio { margin: 0; padding: 8px 9px; }
+.journal-moods .el-radio { margin: 0; padding: 8px; border-radius: 8px; min-height: 38px; }
+.journal-moods .el-radio.is-checked { background: var(--mood-bg); --el-color-primary: var(--mood-ink); }
+.journal-moods .is-checked :deep(.el-radio__label) { color: var(--mood-ink); }
+.journal-editor :deep(.el-textarea__inner) { font: 17px/1.95 var(--tc-serif); padding: 14px 18px 20px; }
 .editor-actions { justify-content: flex-end; }
-.editor-actions .el-button { margin-left: 0; }
-.editor-error { color: @danger-color; margin-bottom: 10px; }
+.editor-actions .el-button { margin-left: 0; min-height: 40px; }
+.editor-error { color: var(--el-color-danger); margin-bottom: 10px; }
 @media (max-width: @screen-sm) {
-  .journal-page { padding-block: 28px 50px; }
+  .journal-heading { gap: 14px 10px; margin-bottom: 20px; }
+  .title-group { flex-basis: 190px; }
   .journal-layout { grid-template-columns: minmax(0, 1fr); }
-  .journal-calendar, .monthly-summary { padding: 13px; }
+  .journal-calendar, .monthly-summary { padding: 16px; }
+  .monthly-summary { border-left: 0; border-top: 1px dashed var(--tc-edge); }
   .journal-days { gap: 4px; }
+  .journal-day { min-height: 48px; font-size: 16px; }
+  .journal-day small { font-size: 11px; }
+  .calendar-toolbar { margin-bottom: 8px; }
+  .empty-month { padding: 0 0 18px; text-align: left; }
+  .empty-month svg { display: none; }
+}
+@media (max-width: 500px) {
+  .journal-heading .el-button { width: 100%; }
+  .journal-heading .page-title { margin-bottom: 4px; }
+  .journal-calendar { padding-inline: 9px; }
+  .journal-days { gap: 3px; }
+  .editor-actions { gap: 6px; }
+  .editor-actions .el-button { padding-inline: 9px; }
 }
 </style>

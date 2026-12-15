@@ -1,23 +1,33 @@
 <template>
-  <div class="container community">
+  <div class="container community stories">
     <h1 class="page-title">故事墙</h1>
     <p class="page-subtitle">读一封公开信。共鸣只显示次数，收藏仅自己可见。</p>
     <div class="tools">
-      <div class="tools">
+      <div class="order" role="group" aria-label="排序与收藏">
         <button v-for="(label, key) in sorts" :key="key" class="choice" :aria-pressed="filters.sort === key" @click="filters.sort = key">{{ label }}</button>
-        <button v-if="user" class="choice" :aria-pressed="filters.saved" @click="filters.saved = !filters.saved">我的收藏</button>
+        <button v-if="user" class="choice saved" :aria-pressed="filters.saved" @click="filters.saved = !filters.saved"><AppIcon :name="filters.saved ? 'el-icon-star-on' : 'el-icon-star-off'" />我的收藏</button>
       </div>
-      <router-link to="/write">写一封信</router-link>
+      <el-input v-model="search" clearable maxlength="100" aria-label="搜索原信或回信" placeholder="搜索原信或回信" prefix-icon="el-icon-search" @keyup.enter="apply" @clear="apply" />
+      <router-link to="/write"><AppIcon name="el-icon-edit-outline" />写一封信</router-link>
     </div>
-    <div class="filters" aria-label="筛选情绪">
+    <div class="filters" role="group" aria-label="筛选情绪">
       <button v-for="mood in moods" :key="mood" class="choice" :aria-pressed="filters.mood === mood" @click="filters.mood = mood">{{ mood || '全部心情' }}</button>
     </div>
-    <el-input v-model="search" clearable maxlength="100" aria-label="搜索原信或回信" placeholder="搜索原信或回信" prefix-icon="el-icon-search" @keyup.enter="apply" @clear="apply" />
     <p v-if="loading" class="status" role="status">正在翻阅公开信…</p>
     <div v-else-if="failed" class="status">加载失败 <el-button @click="load()">重试</el-button></div>
-    <div v-else-if="!total" class="status">{{ filters.saved ? '没有符合条件的收藏' : '没有找到故事' }} <el-button @click="reset">查看全部</el-button></div>
+    <div v-else-if="!total" class="status" role="status">
+      <template v-if="filters.q || filters.mood || filters.saved">
+        {{ filters.saved ? '没有符合条件的收藏' : '没有找到符合条件的信' }}
+        <el-button @click="reset">查看全部</el-button>
+      </template>
+      <div v-else class="first-story">
+        <PaperBoat />
+        <h2>还没有公开来信</h2>
+        <p>只有写信人愿意公开的信，才会出现在这里。</p>
+      </div>
+    </div>
     <template v-else>
-      <p class="results" role="status">{{ total }} 封信 · {{ likes }} 次共鸣</p>
+      <p class="results" role="status">{{ total }} 封信 <span>·</span> {{ likes }} 次共鸣</p>
       <div class="grid">
         <StoryCard v-for="post in posts" :key="post.id" :letter="post" :busy="pending.has(post.id)" @view="view" @react="react" />
       </div>
@@ -45,6 +55,7 @@ import '@/assets/styles/letter-reading.less'
 import { letterApi } from '@/api'
 import { useCommunity } from '@/utils/useCommunity'
 import StoryCard from '@/components/letter/StoryCard.vue'
+import PaperBoat from '@/components/common/PaperBoat.vue'
 import PostActions from '@/components/PostActions.vue'
 import '@/assets/styles/community.less'
 
@@ -104,3 +115,9 @@ async function openStory(id) {
   }
 }
 </script>
+
+<style scoped>
+.first-story { text-align: center; text-wrap: balance; }
+.first-story h2 { margin-bottom: 8px; font-size: 21px; }
+.first-story p { font-size: 14px; }
+</style>

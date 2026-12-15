@@ -10,6 +10,7 @@
       <div class="choices">
         <button v-for="item in recipients" :key="item.value" type="button"
           :aria-pressed="form.recipient === item.value" @click="chooseRecipient(item.value)">
+          <span class="stamp-frame"><RecipientStamp :scene="item.scene" /></span>
           {{ item.value.slice(4) }}
         </button>
       </div>
@@ -30,10 +31,10 @@
             <button type="button" class="pick-toggle change-recipient" @click="choosing = true">
               写给{{ form.recipient }} <small>更换</small>
             </button>
-            <time>{{ form.writeDate }}</time>
+            <LetterStamp v-if="!focused" :recipient="form.recipient" :year="form.writeDate.match(/\d{4}/)?.[0]" />
           </div>
           <header class="desk-tools">
-
+            <time>{{ form.writeDate }}</time>
             <button type="button" class="pick-toggle" :aria-pressed="focused" @click="setFocus(!focused)">
               {{ focused ? '退出专注' : '专注写作' }}
             </button>
@@ -142,6 +143,9 @@
 <script>
 import { userApi, tokenStorage } from '@/api'
 import LetterPaper from './LetterPaper.vue'
+import LetterStamp from './LetterStamp.vue'
+import RecipientStamp from './RecipientStamp.vue'
+import { recipients } from './recipients'
 import MemoryPicker from './MemoryPicker.vue'
 import { formatDate } from '@/utils/helpers'
 
@@ -170,7 +174,7 @@ function createForm() {
 
 export default {
   name: 'LetterForm',
-  components: { MemoryPicker, LetterPaper },
+  components: { MemoryPicker, LetterPaper, LetterStamp, RecipientStamp },
   emits: ['submit', 'reset'],
   data() {
     return {
@@ -185,12 +189,7 @@ export default {
       hasDraft: false, draftFailed: false, restored: false,
       draftKey: 'tc_letter_draft_' + this.$store.state.auth.user.id,
       form: createForm(),
-      recipients: [
-        { value: '十年后的父母', greeting: '亲爱的爸爸妈妈' },
-        { value: '十年后的朋友', greeting: '老朋友' },
-        { value: '十年后的爱人', greeting: '亲爱的' },
-        { value: '十年后的自己', greeting: '亲爱的我' }
-      ],
+      recipients,
       moodOptions: ['迷茫', '期待', '遗憾', '感恩', '焦虑', '幸福', '思念', '勇敢']
     }
   },
@@ -445,94 +444,130 @@ export default {
 </script>
 
 <style lang="less" scoped>
-.letter-form { max-width: 720px; margin: 0 auto; padding: 32px; background: @card-bg; --el-color-primary: #984a34; --el-color-success: #49705b; border-radius: @border-radius-lg; box-shadow: @shadow-card; }
+.letter-form { max-width: 760px; margin: 0 auto; color: var(--tc-ink); --el-color-primary: var(--tc-teal); }
 
 .memory, .draft-status { font-size: 14px; background: var(--paper); border: 1px solid var(--el-border-color); border-radius: 12px; padding: 12px; margin: 14px 0; }
 .draft-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 0; }
-.pick-toggle { background: transparent; border: none; font: inherit; color: var(--seal); cursor: pointer; min-height: 36px; }
+.pick-toggle { background: transparent; border: none; font: inherit; color: var(--tc-teal); cursor: pointer; min-height: 40px; }
+.pick-toggle:hover { text-decoration: underline; text-underline-offset: 4px; }
 .excerpt { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }
 .memory { overflow-wrap: anywhere; }
 .memory .delivery-hint { margin: 6px 0 10px; }
 .step-content { min-height: 300px; }
-.step-title { font-size: 20px; font-weight: 500; color: @primary-color; text-align: center; margin-bottom: 24px; }
-.address-line { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--rule); padding-bottom: 8px; }
-.recipient-picker { max-width: 480px; margin: 12px auto; }
-.choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.choices button { color: var(--seal); background: var(--paper); border: 1px solid var(--el-border-color); border-radius: 10px; padding: 24px 0; font: 20px 'Songti SC', SimSun, serif; cursor: pointer; }
-.choices button:hover, .choices button[aria-pressed=true] { border-color: var(--seal); }
-.custom-address { margin-top: 24px; font-size: 14px; }
-.custom-address div { display: flex; gap: 8px; margin: 8px 0; }
-.change-recipient { font: 18px/1.6 'Songti SC', SimSun, serif; overflow-wrap: anywhere; }
-.change-recipient small { font: 13px sans-serif; text-decoration: underline; }
-.address-line time { font-size: 13px; color: var(--seal); }
+.step-title { font: 600 clamp(19px, 3.5vw, 23px)/1.5 var(--tc-serif); color: var(--tc-ink); text-align: center; margin-bottom: 23px; }
+.recipient-picker, .stationery {
+  background: var(--tc-paper);
+  border: 1px solid var(--tc-edge);
+  box-shadow: 0 12px 32px #21352e0b, 0 2px 5px #31433908;
+  border-radius: 8px;
+}
+.recipient-picker { text-align: center; padding: clamp(24px, 4vw, 44px) clamp(18px, 5vw, 56px); }
+.choices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.choices button {
+  display: grid;
+  justify-items: center;
+  gap: 13px;
+  color: var(--tc-ink);
+  background: transparent;
+  border: 0;
+  padding: 6px 4px;
+  font: 600 18px/1.6 var(--tc-serif);
+  cursor: pointer;
+}
+.stamp-frame {
+  display: block;
+  width: min(100%, 135px);
+  filter: drop-shadow(0 1px 2px #46280642);
+}
+.recipient-stamp {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  background: #fffaf0;
+  mask:
+    radial-gradient(circle at top, transparent 2px, #000 2.6px) top / 8px 100% repeat-x,
+    radial-gradient(circle at bottom, transparent 2px, #000 2.6px) bottom / 8px 100% repeat-x,
+    radial-gradient(circle at left, transparent 2px, #000 2.6px) left / 100% 8px repeat-y,
+    radial-gradient(circle at right, transparent 2px, #000 2.6px) right / 100% 8px repeat-y;
+  mask-composite: intersect;
+}
+.dark-mode .recipient-stamp { background: #e5dcc8; }
+.choices button:is(:hover, :focus-visible, [aria-pressed=true]) { color: var(--seal); text-decoration: underline; text-underline-offset: 6px; }
+@media (prefers-reduced-motion: no-preference) {
+  .stamp-frame { transition: transform 230ms ease; }
+  .choices button:is(:hover, :focus-visible) .stamp-frame { transform: translateY(-4px) rotate(-3deg); }
+}
+.custom-address { max-width: 510px; margin: 32px auto 0; font-size: 14px; }
+.custom-address label { display: flex; align-items: center; justify-content: center; gap: 14px; color: var(--tc-muted); }
+.custom-address label::before, .custom-address label::after { content: ''; flex: 1; border-top: 1px solid var(--tc-edge); }
+.custom-address > div { display: flex; gap: 10px; margin-top: 16px; }
+.custom-address .el-input { min-width: 0; }
+.custom-address :deep(.el-input__inner) { font-size: 16px; }
+.custom-address .el-button { height: 44px; }
+.custom-address .el-button:not(.is-disabled), .custom-tag.checked { background: var(--tc-teal); color: var(--tc-on-teal); border-color: var(--tc-teal); }
+.recipient-picker > .pick-toggle { margin-top: 16px; overflow-wrap: anywhere; }
+.address-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.address-line .letter-stamp { width: min(28%, 119px); flex: none; }
+.change-recipient { font: 600 20px/1.6 var(--tc-serif); color: var(--tc-ink); overflow-wrap: anywhere; text-align: left; }
+.change-recipient small { font: 13px sans-serif; white-space: nowrap; color: var(--tc-teal); text-decoration: underline; text-underline-offset: 4px; }
 
 .extras { margin-top: 12px; }
-.extras summary { color: var(--seal); cursor: pointer; font-size: 14px; padding: 8px 0; }
+.extras summary { color: var(--tc-teal); cursor: pointer; font-size: 14px; padding: 8px 0; }
 .extras[open] summary { margin-bottom: 12px; }
 .mood-tags { display: flex; flex-wrap: wrap; gap: 10px; }
-.custom-tag { display: inline-block; padding: 8px 18px; border-radius: 20px; font-size: 14px; cursor: pointer; border: 1px solid @border-color; color: @text-color; transition: all 0.25s; user-select: none; }
-.custom-tag:hover { border-color: @accent-color; color: @accent-color; }
-.write-form { max-width: 620px; margin: 0 auto; }
+.custom-tag { min-height: 40px; padding: 8px 18px; border-radius: 20px; background: transparent; font: inherit; font-size: 14px; cursor: pointer; border: 1px solid var(--tc-edge); color: var(--tc-ink); user-select: none; }
+.custom-tag:hover { border-color: var(--tc-teal); }
+.write-form { margin: 0 auto; }
 .stationery {
-  --rule: #e6daca;
-  background: #fffaf1;
-  color: #463124;
-  border: 1px solid var(--rule);
-  border-radius: 5px;
-  padding: 12px clamp(12px, 4vw, 28px);
-  margin-bottom: 24px;
+  --rule: #d4dfda;
+  color: var(--tc-ink);
+  padding: 20px clamp(16px, 4vw, 42px);
+  margin-bottom: 20px;
   scroll-margin-top: 82px;
 }
-.dark-mode .stationery { background: #232932; color: #f0e9de; --rule: #414953; }
-.desk-tools { display: flex; align-items: center; justify-content: space-between; color: var(--seal); font-size: 14px; margin-bottom: 10px; }
-.stationery :deep(.el-form-item__label) { font-size: 13px; color: var(--seal); margin-bottom: 0; }
+.dark-mode .stationery { --rule: #405351; }
+.desk-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; color: var(--tc-muted); font-size: 14px; margin-bottom: 16px; border-bottom: 1px solid var(--rule); }
+.stationery :deep(.el-form-item__label) { font-size: 13px; color: var(--tc-muted); margin-bottom: 0; }
 .stationery :deep(.el-input__wrapper), .stationery :deep(.el-textarea__inner) {
   padding: 0; box-shadow: none; border-radius: 0; background: transparent;
 }
 .stationery :deep(.el-input__inner), .stationery :deep(.el-textarea__inner) {
-  color: inherit; background: transparent; font: 17px/34px 'Songti SC', SimSun, serif;
+  color: var(--tc-ink); background: transparent; font: 18px/36px var(--tc-serif); letter-spacing: .02em;
 }
 .stationery :deep(.el-input), .stationery :deep(.el-textarea) { color: inherit; }
 .stationery :deep(.el-textarea__inner) {
-  background-image: repeating-linear-gradient(transparent 0 33px, var(--rule) 33px 34px);
-  background-attachment: local; padding-bottom: 34px; resize: vertical;
+  background-image: repeating-linear-gradient(transparent 0 35px, var(--rule) 35px 36px);
+  background-attachment: local; padding-bottom: 36px; resize: vertical;
 }
-.stationery :deep(.el-input__count-inner), .stationery :deep(.el-input__count) { background: transparent; color: var(--seal); }
-.stationery :deep(.el-textarea__inner::placeholder) { color: #786858; }
-.dark-mode .stationery :deep(.el-textarea__inner::placeholder) { color: #b9b0a6; }
+.stationery :deep(.el-input__count-inner), .stationery :deep(.el-input__count) { background: transparent; color: var(--tc-muted); }
+.stationery :deep(.el-textarea__inner::placeholder) { color: var(--tc-muted); }
 .stationery :deep(.el-form-item:focus-within .el-form-item__label) { text-decoration: underline; text-underline-offset: 4px; }
 .stationery .salutation, .stationery .manuscript { margin-bottom: 6px; }
-.focus-note { color: var(--seal); font-size: 13px; }
+.focus-note { color: var(--tc-muted); font-size: 13px; }
 .letter-form.focused { max-width: 820px; box-shadow: none; padding: 0; background: transparent; }
 .focused .draft-status, .focused .step-title { display: none; }
 .focused .write-form { max-width: none; }
 .focused .stationery { padding: clamp(14px, 4vw, 38px); box-shadow: @shadow-card; }
 .focused :deep(.el-textarea__inner) { height: clamp(250px, 55dvh, 700px); }
 .dispatch { margin-top: 18px; text-align: center; font-size: 14px; }
-.publishing { font-weight: bold; color: #963c28; }
-.form-actions { display: flex; justify-content: center; gap: 16px; margin-top: 32px; padding-top: 24px; border-top: 1px solid @border-color; }
-.custom-tag { font-family: inherit; }
-.custom-tag { min-height: 40px; background: transparent; }
-.custom-tag.checked, .form-actions .el-button--primary:not(.is-disabled) { background: #984a34; border-color: #984a34; color: white; }
-.dark-mode .letter-form {
-  --el-color-primary: #ecab89;
-  --el-color-success: #a6cfb2;
-  background: @dark-card-bg;
-  .custom-tag { background: @dark-card-bg-elevated; border-color: @dark-border-color-light; }
-  .step-title, .custom-tag, .delivery-hint { color: @dark-text-color; }
-  .custom-tag.checked { border-color: @accent-light; background: #52352b; }
-  .publishing { color: @accent-light; }
-  .form-actions { border-color: @dark-border-color-light; }
-}
-
-.form-actions .el-button { margin-left: 0; white-space: normal; min-height: 44px; }
+.publishing { font-weight: bold; color: var(--seal); }
+.form-actions { display: flex; justify-content: center; gap: 16px; margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--tc-edge); }
+.form-actions .el-button { margin-left: 0; white-space: normal; min-height: 46px; padding-inline: 30px; }
 @media (max-width: @screen-sm) {
-  .letter-form { padding: 16px; }
   .step-content { min-height: 0; }
 
   .form-actions { margin-top: 20px; padding-top: 16px; gap: 8px; }
   .form-actions .el-button { flex: 1 1 auto; padding-inline: 10px; }
   .write-form :deep(.el-date-editor) { width: 100%; max-width: 320px; }
 }
-.delivery-hint { color: @text-secondary; line-height: 1.6; }
+@media (max-width: 560px) {
+  .choices { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .choices button { padding: 2px; gap: 6px; font-size: 17px; }
+  .stamp-frame { width: min(100%, 110px); }
+  .custom-address { margin-top: 20px; }
+  .custom-address > div { flex-direction: column; }
+  .custom-address .el-input { height: 44px; }
+  .change-recipient { font-size: 18px; }
+}
+.delivery-hint { color: var(--tc-muted); line-height: 1.6; font-size: 14px; }
 </style>
