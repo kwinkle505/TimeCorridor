@@ -37,8 +37,8 @@
           <button v-if="continuous" type="button" :disabled="busy || !turnIds.length" @click="newTopic">换个话题</button>
           <button v-if="messages.length" class="clear" type="button" :disabled="busy" @click="clearHistory">清空历史</button>
         </div>
-        <p class="privacy" role="status">{{ contextNote }}</p>
-        <div ref="chat" class="chat" role="log" aria-label="树洞消息" tabindex="0">
+        <p class="privacy" role="status">{{ contextNote }} 求助提示来自本站。</p>
+        <div ref="chat" class="chat" :class="{ 'support-open': supportOpen }" role="log" aria-label="树洞消息" tabindex="0">
           <p v-if="loading" class="empty">正在找回你的记录…</p>
           <p v-else-if="failed" class="empty">暂时无法加载历史。<button type="button" @click="load">重试</button></p>
           <div v-else-if="!messages.length && !sending" class="empty">
@@ -48,9 +48,9 @@
           </div>
           <template v-for="(msg, index) in messages" :key="msg.id">
             <div v-if="continuous && index === topicStart" class="divider">本次对话</div>
-            <article class="line" :class="msg.type">
+            <article v-if="!(supportOpen && support && index === messages.length - 1 && msg.source === 'support')" class="line" :class="msg.type">
               <div class="bubble">
-                <small v-if="msg.type === 'ai'">{{ msg.source === 'template' ? '备用模板' : msg.source === 'ai' ? '树洞 · AI' : '树洞' }}</small>
+                <small v-if="msg.type === 'ai'">{{ msg.source === 'support' ? '即时帮助 · 本站提示' : msg.source === 'template' ? '备用模板' : msg.source === 'ai' ? '树洞 · AI' : '树洞' }}</small>
                 <small v-else-if="msg.emotion">{{ msg.emotion }}</small>
                 <p>{{ msg.content }}</p>
                 <details v-if="msg.song" class="song">
@@ -62,9 +62,10 @@
           </template>
           <template v-if="sending">
             <article class="line user"><div class="bubble"><p>{{ content.trim() }}</p></div></article>
-            <p class="waiting" role="status">正在等树洞回应…</p>
+            <p v-if="!support" class="waiting" role="status">正在等树洞回应…</p>
           </template>
         </div>
+        <SupportCard v-if="supportOpen" :key="support" :level="support" @close="closeHelp" />
         <form class="composer" @submit.prevent="send">
           <div class="moods" aria-label="心情，可选">
             <button v-for="item in moods" :key="item" type="button" :aria-pressed="emotion === item" :disabled="busy"
@@ -81,7 +82,7 @@
             </button>
           </div>
         </form>
-        <p class="foot">心情可选，选后附一首歌。记录仅自己可见。<span>Ctrl / ⌘ + Enter 发送</span></p>
+        <p class="foot">树洞由 AI 回应，不能替代专业帮助。<button type="button" @click="openHelp()">即时帮助</button><span>Ctrl / ⌘ + Enter 发送</span></p>
       </section>
     </div>
   </div>
@@ -93,6 +94,8 @@ import { useStore } from 'vuex'
 import { onBeforeRouteLeave } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { tokenStorage } from '@/api'
+import SupportCard from '@/components/common/SupportCard.vue'
+import { supportLevel } from '../../../shared/support.mjs'
 
 const store = useStore()
 const messages = computed(() => store.state.treehole.messages)
@@ -107,19 +110,33 @@ const placeholder = ref('说说发生了什么，或者只写下此刻的感受�
 const continuous = ref(false)
 const turnIds = ref([])
 const topicStart = ref(0)
+const supportOpen = ref(false)
+const support = ref('')
+const followingSupport = ref(false)
+function openHelp(level = '') {
+  support.value = level
+  supportOpen.value = true
+}
+function closeHelp() {
+  supportOpen.value = false
+  bottom()
+  editor.value?.focus()
+}
 const sending = ref(false)
 const clearing = ref(false)
 const failed = ref(false)
 const busy = computed(() => loading.value || sending.value || clearing.value)
 const contextNote = computed(() => continuous.value
-  ? '发给 AI 的内容包括本条和本话题最近 ' + turnIds.value.length + ' 轮（最多 4 轮）。离开本页后重置。'
-  : '仅将本条消息发给 AI。开启连续对话后，从下一条开始记住最近 4 轮。')
+  ? '仅自己可见。AI 最多参考本话题最近 4 轮，跳过求助记录。离开后重置。'
+  : '记录仅自己可见。每条消息单独回应，不带上文。')
 let hint = 0
 function pickHint() {
   placeholder.value = hints[hint++ % hints.length]
   editor.value?.focus()
 }
 function newTopic() {
+  followingSupport.value = false
+  supportOpen.value = false
   turnIds.value = []
   topicStart.value = messages.value.length
   emotion.value = ''
@@ -154,18 +171,26 @@ function sameAccount() {
   return false
 }
 async function send() {
-  if (busy.value || failed.value || !content.value.trim() || !sameAccount()) return
+  if (busy.value || !content.value.trim()) return
+  const level = supportLevel(content.value, followingSupport.value)
+  if (level) openHelp(level)
+  else supportOpen.value = false
+  if (failed.value || !sameAccount()) return
   sending.value = true
   bottom()
   try {
-    const id = await store.dispatch('treehole/saveMessage', {
+    const { id, level: provided } = await store.dispatch('treehole/saveMessage', {
+      followingSupport: followingSupport.value,
       content: content.value.trim(), emotion: emotion.value, turnIds: continuous.value ? turnIds.value : []
     })
+    followingSupport.value = !!provided && provided !== 'fallback'
+    if (provided && !level) openHelp(provided)
     if (continuous.value) turnIds.value = [...turnIds.value, id].slice(-4)
     content.value = ''
     emotion.value = ''
     placeholder.value = '接下来，想说点什么？'
   } catch (err) {
+    if (level) followingSupport.value = true
     ElMessage.error(err.message || '发送失败，文字已保留')
   } finally {
     sending.value = false
@@ -239,6 +264,8 @@ button:disabled { opacity: .55; cursor: default; }
 .privacy, .foot, .waiting, .divider { font-size: 13px; color: var(--tc-muted); }
 .privacy { padding: 2px 4px 13px; border-bottom: 1px dashed var(--tc-edge); }
 .chat { height: clamp(214px, calc(100dvh - 600px), 435px); overflow-y: auto; padding: 8px 4px; }
+.chat.support-open { height: auto; max-height: clamp(84px, 18dvh, 180px); }
+.foot button { color: var(--tc-teal); text-decoration: underline; text-underline-offset: 3px; }
 .empty { min-height: 100%; display: grid; align-content: center; justify-items: center; gap: 6px; text-align: center; }
 .empty img { width: clamp(76px, 11dvh, 118px); height: auto; }
 .empty strong { font: 600 20px/1.55 var(--tc-serif); letter-spacing: .04em; }

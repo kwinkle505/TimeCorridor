@@ -11,6 +11,11 @@
     </div>
 
     <template v-else>
+      <SupportCard v-if="supportOpen" :key="support" :level="support" letter @close="closeHelp">
+        <button v-if="support === 'check' && checkedRequest" type="button" class="resume-private" @click="resumePrivate">
+          我现在安全，继续私密寄信
+        </button>
+      </SupportCard>
       <div v-if="replyError && !showLoading" class="reply-error" role="alert">
         <strong>{{ replyError }}</strong>
         <p v-if="sendConflict">正文已保留，可以返回修改。</p>
@@ -20,9 +25,12 @@
         v-show="!showLoading && !savedLetter"
         ref="letterForm"
         @submit="handleSubmit"
-        @reset="replyError = ''"
+        @reset="replyError = ''; supportOpen = false"
       />
 
+      <p v-if="!showLoading && !savedLetter && !supportOpen" class="ai-note">
+        即时回信由 AI 生成，不能替代专业帮助。<button type="button" @click="openHelp()">即时帮助</button>
+      </p>
       <div v-if="showLoading" class="loading-section" role="status" aria-live="polite">
         <div class="loading-box">
           <svg class="post-route" viewBox="0 0 216 76" aria-hidden="true" fill="none" stroke="currentColor" stroke-linejoin="round">
@@ -57,6 +65,8 @@
 <script>
 import { mapActions, mapGetters } from 'vuex'
 import { letterApi, tokenStorage } from '@/api'
+import SupportCard from '@/components/common/SupportCard.vue'
+import { supportLevel } from '../../../shared/support.mjs'
 import LetterForm from '@/components/letter/LetterForm.vue'
 import LetterReply from '@/components/letter/LetterReply.vue'
 import LetterStamp from '@/components/letter/LetterStamp.vue'
@@ -64,12 +74,13 @@ import { confirmPublish } from '@/components/letter/confirmPublish'
 
 export default {
   name: 'Write',
-  components: { LetterForm, LetterReply, LetterStamp },
+  components: { LetterForm, LetterReply, LetterStamp, SupportCard },
   data() {
     return {
       showLoading: false,
       loadingText: '',
       replyText: '',
+      support: '', supportOpen: false, checkedRequest: '',
       savedLetter: null,
       replyError: '',
       sendConflict: false,
@@ -90,6 +101,19 @@ export default {
   methods: {
     ...mapActions('letter', ['saveLetter']),
 
+    openHelp(level = '', requestId = '') {
+      this.checkedRequest = requestId
+      this.support = level
+      this.supportOpen = true
+      this.$nextTick(() => this.$el.querySelector('.support')?.scrollIntoView({ block: 'nearest' }))
+    },
+    closeHelp() {
+      this.supportOpen = false
+      this.$refs.letterForm?.resumeWriting()
+    },
+    resumePrivate() {
+      this.$refs.letterForm?.handleSubmit(this.checkedRequest)
+    },
     async handleSubmit(formData) {
       if (this.showLoading) return
       const session = this.$store.state.auth.token
@@ -98,6 +122,11 @@ export default {
         return
       }
       this.replyError = ''
+      const level = supportLevel(formData.content)
+      if (level && !(level === 'check' && formData.confirmedSafe && !formData.isPublic)) {
+        return this.openHelp(level, formData.isPublic ? '' : formData.requestId)
+      }
+      this.supportOpen = false
       this.showLoading = true
       window.scrollTo(0, 0)
       this.loadingText = formData.deliverOn ? '正在封存信件…' : '等一封从十年后寄来的信…'
@@ -109,6 +138,8 @@ export default {
         this.$refs.letterForm?.clearDraft()
         this.replyText = this.savedLetter.reply || ''
       } catch (err) {
+        const support = err.response?.data?.data
+        if (support?.source === 'support') return this.openHelp(support.level)
         this.sendConflict = err.response?.status === 409
         this.replyError = err.response?.data?.message || '还没确认信件是否送达。'
       } finally {
@@ -155,6 +186,9 @@ export default {
 </script>
 
 <style lang="less" scoped>
+.resume-private { background: var(--tc-paper); padding: 9px 14px; color: var(--tc-teal); border: 1px solid currentColor; border-radius: 8px; font: inherit; cursor: pointer; }
+.ai-note { margin: 16px auto; text-align: center; font-size: 13px; color: var(--tc-muted); }
+.ai-note button { border: none; background: transparent; font: inherit; color: var(--tc-teal); text-decoration: underline; text-underline-offset: 3px; min-height: 36px; cursor: pointer; }
 .write-page { padding-block: 46px 80px; }
 .page-subtitle { margin-bottom: 28px; }
 .reply-error { max-width: 720px; margin: 0 auto 16px; padding: 16px 20px; border-left: 3px solid var(--seal); background: var(--paper); border-radius: 6px; }

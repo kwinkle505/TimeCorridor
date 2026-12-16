@@ -2,6 +2,7 @@ const { createHash } = require('node:crypto')
 const { transaction } = require('../db')
 const { validateString, validateDate, validateArray, toBoolean, getLocalDateString } = require('../utils/validate')
 const { parseReference, memoryOrigin } = require('./memories')
+const { letterSupport } = require('./replySafety')
 const { generateLetterReply } = require('./ai')
 const { letterIdentity, formatReply } = require('./letterIdentity')
 
@@ -49,7 +50,7 @@ function completed(db, row, uid) {
   return { id: letter.id, recipient: letter.recipient, reply: letter.reply, reply_shareable: letter.reply_shareable, isPublic: !!letter.is_public, deliverOn: letter.deliver_on }
 }
 
-async function dispatch(uid, requestId, letter, fingerprint, key) {
+async function dispatch(uid, requestId, letter, fingerprint, key, confirmedSafe) {
   const args = [uid, requestId]
   const lookup = db => db.get('SELECT rowid AS ticket, fingerprint, letter_id FROM letter_receipts WHERE user_id=? AND request_id=?', args)
   const reservation = await transaction(db => {
@@ -71,7 +72,7 @@ async function dispatch(uid, requestId, letter, fingerprint, key) {
   let reply = cached?.fingerprint === fingerprint && cached.ticket === reservation.ticket ? cached.reply : ''
   if (!letter.deliverOn && !reply) {
     const sentAt = new Date()
-    const result = await generateLetterReply({ ...letter, memoryOrigin: reservation.origin, sentAt })
+    const result = await generateLetterReply({ ...letter, memoryOrigin: reservation.origin, sentAt, confirmedSafe })
     if (result?.source === 'ai') reply = formatReply(result.reply, signer, sentAt)
     if (!reply) fail(503, '暂时没能收到完整的回信，请稍后再试')
     if (pending.size >= 500) forget(pending.keys().next().value)
@@ -97,10 +98,22 @@ async function dispatch(uid, requestId, letter, fingerprint, key) {
   return saved
 }
 
+// 旧版预览与寄信共用身份、附件权限和审稿逻辑。预览没有回执，不写入信箱。
+async function previewLetter(uid, body) {
+  const letter = normalize(body)
+  if (letter.deliverOn) fail(400, '定时信不生成回信')
+  const support = letterSupport(letter, body.confirmedSafe)
+  if (support) return support
+  const origin = await transaction(({ get }) => memoryOrigin(get, uid, getLocalDateString(), letter))
+  return generateLetterReply({ ...letter, memoryOrigin: origin, sentAt: new Date(), confirmedSafe: body.confirmedSafe })
+}
+
 async function sendLetter(uid, body) {
   const { requestId } = body
   if (typeof requestId !== 'string' || !/^[a-f0-9]{32}$/.test(requestId)) fail(400, '寄信编号无效')
   const letter = normalize(body)
+  const support = letterSupport(letter, body.confirmedSafe)
+  if (support) return support
   const key = uid + ':' + requestId
   const fingerprint = createHash('sha256').update(JSON.stringify(letter)).digest('hex')
   const running = inFlight.get(key)
@@ -108,9 +121,9 @@ async function sendLetter(uid, body) {
     if (running.fingerprint !== fingerprint) fail(409, '本次寄信内容不一致')
     return running.task
   }
-  const task = dispatch(uid, requestId, letter, fingerprint, key)
+  const task = dispatch(uid, requestId, letter, fingerprint, key, body.confirmedSafe)
   inFlight.set(key, { task, fingerprint })
   try { return await task } finally { inFlight.delete(key) }
 }
 
-module.exports = { sendLetter, forgetReplies }
+module.exports = { sendLetter, previewLetter, forgetReplies }

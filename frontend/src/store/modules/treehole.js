@@ -84,12 +84,12 @@ const actions = {
     }
   },
 
-  async saveMessage({ commit }, { content, emotion, turnIds }) {
+  async saveMessage({ commit }, { content, emotion, turnIds, followingSupport }) {
     const emotionText = emotion.replace(/^[^\u4e00-\u9fa5]+/, '')
     const song = emotionText ? JSON.stringify(getSong(emotionText)) : ''
-    const record = await treeholeApi.submitMessage({ content, emotion, song, turnIds })
+    const record = await treeholeApi.submitMessage({ content, emotion, song, turnIds, followingSupport })
     commit('ADD_MESSAGES', chatMessages(record))
-    return record.id
+    return { id: record.id, level: record.level }
   },
 
   async clearMessages({ commit }) {

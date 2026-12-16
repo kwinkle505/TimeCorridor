@@ -46,6 +46,7 @@ export default defineConfig(({ mode }) => {
       'import.meta.env.VUE_APP_API_URL': JSON.stringify(env.VUE_APP_API_URL || '')
     },
     server: {
+      fs: { allow: [fileURLToPath(new URL('./', import.meta.url)), fileURLToPath(new URL('../shared', import.meta.url))] },
       host: '0.0.0.0',
       port: 8080,
       proxy: {

@@ -8,6 +8,7 @@ const { bookmark, listPosts } = require('../services/community')
 const router = new Router({ prefix: '/api/letters' })
 
 const { aiLimit } = require('../middleware/rateLimit')
+const { currentSupport } = require('../services/replySafety')
 const { sendLetter } = require('../services/sendLetter')
 
 const replySource = replySourceSQL('letters')
@@ -20,11 +21,18 @@ router.post('/send', auth, limitImmediateReplies, async ctx => {
   try {
     const data = await sendLetter(ctx.state.user.id, ctx.request.body)
     ctx.set('Cache-Control', 'no-store')
+    if (data.source === 'support') return pauseDelivery(ctx, data)
     ctx.body = { code: 200, data }
   } catch (err) {
     if (!handleValidationError(ctx, err)) throw err
   }
 })
+
+function pauseDelivery(ctx, support) {
+  ctx.set('Cache-Control', 'no-store')
+  ctx.status = 422
+  ctx.body = { code: 422, message: '信件尚未寄出，原文已保留在编辑器中。', data: support }
+}
 
 // 创建信件
 router.post('/', auth, async (ctx) => {
@@ -33,6 +41,8 @@ router.post('/', auth, async (ctx) => {
 
   try {
     const validContent = validateString(content, { required: true, min: 1, max: 10000, field: '信件内容' })
+    const support = currentSupport({ content: validContent })
+    if (support) return pauseDelivery(ctx, support)
     const validRecipient = validateString(recipient, { required: false, max: 100, field: '收件人' })
     const validSalutation = validateString(salutation, { required: false, max: 50, field: '称呼' })
     const validReply = validateString(reply, { required: false, max: 5000, field: 'AI回信' })

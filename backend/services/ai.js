@@ -8,6 +8,9 @@
 
 const { prepareLetter, inspectReply, freshReplyMessages } = require('./letterReply')
 
+const { currentSupport, letterSupport, unsafeResponse } = require('./replySafety')
+const { supportResponse } = require('../../shared/support.mjs')
+
 // ==================== 配置 ====================
 const PRIMARY_API_URL = 'https://api.deepseek.com/chat/completions'
 const PRIMARY_MODEL = 'deepseek-chat'
@@ -21,6 +24,7 @@ function buildTreeholeMessages(content, emotion, history) {
     '先听清对方最后一句。短短几个字也可以只回一句。留意之前聊到的人或事，顺着话接下去，不重复上一轮的安慰，不把猜测当成事实。',
     '分享开心时一起开心，难受时先陪一会儿。别急着给感受下定义，别说教或保证结果。只有对方需要办法时再给具体建议。',
     '不必每次都问问题。确实需要弄清时，只问一个对方容易回答的问题。对方想安静时就停下来。',
+    '不要作诊断、代为报警或虚构求助号码。如有现实危险，请鼓励及时联系身边的人与当地紧急服务。',
     '不要假装记得对话之外的事。心情标签只是参考，以实际说的话为准。'
   ].join('\n')
   return [
@@ -150,7 +154,10 @@ async function callAI(messages, letter) {
  * @param {string} params.recipient - 收信人
  * @returns {Promise<{reply: string, source: string}|null>} 回信内容与来源，未生成时返回 null
  */
-async function generateLetterReply({ content, recipient, note, memory, salutation, memoryOrigin, sentAt }) {
+async function generateLetterReply(input) {
+  const { content, recipient, note, memory, salutation, memoryOrigin, sentAt } = input
+  const support = letterSupport(input, input.confirmedSafe)
+  if (support) return support
   const letter = prepareLetter({ content, recipient, note, memory, salutation, memoryOrigin, sentAt })
   const reply = await callAI(letter.messages, letter)
   return reply ? { reply, source: 'ai' } : null
@@ -163,8 +170,11 @@ async function generateLetterReply({ content, recipient, note, memory, salutatio
  * @param {string} params.emotion - 可选心情
  * @param {Array} params.history - 服务端读取的对话
  */
-async function generateTreeholeReply({ content, emotion, history = [] }) {
+async function generateTreeholeReply({ content, emotion, history = [], followingSupport = false }) {
+  const support = currentSupport({ content }, followingSupport)
+  if (support) return support
   const reply = await callAI(buildTreeholeMessages(content, emotion, history))
+  if (reply && unsafeResponse(reply)) return supportResponse('fallback')
   return reply ? { reply, source: 'ai' } : { reply: treeholeFallback(), source: 'template' }
 }
 

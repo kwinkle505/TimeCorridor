@@ -6,56 +6,26 @@
 const Router = require('koa-router')
 const { auth } = require('../middleware/auth')
 const { aiLimit } = require('../middleware/rateLimit')
-const { generateLetterReply, generateTreeholeReply } = require('../services/ai')
+const { generateTreeholeReply } = require('../services/ai')
+const { previewLetter } = require('../services/sendLetter')
 const { validateString, handleValidationError } = require('../utils/validate')
 
 const router = new Router({ prefix: '/api/ai' })
 
-/**
- * 生成信件 AI 回信
- * POST /api/ai/reply
- * Body: { content, recipient, salutation, memory, note }
- */
-router.post('/reply', auth, aiLimit, async (ctx) => {
+// 兼容只预览而不投递的旧客户端。拒绝由客户端指定回忆来源、角色和日期。
+router.post('/reply', auth, aiLimit, async ctx => {
+  ctx.set('Cache-Control', 'no-store')
   try {
-    const { content, recipient, salutation, memory, note } = ctx.request.body
-
-    const validContent = validateString(content, {
-      required: true,
-      min: 1,
-      max: 5000,
-      field: '来信内容'
-    })
-    const validRecipient = validateString(recipient, {
-      required: true,
-      max: 100,
-      field: '收件人'
-    })
-
-    const result = await generateLetterReply({
-      memory: validateString(memory, { max: 400, field: '本次回忆' }),
-      content: validContent,
-      recipient: validRecipient,
-      salutation: validateString(salutation, { max: 50, field: '称呼' }) || undefined,
-      note: validateString(note, { max: 300, field: '私人便笺' })
-    })
-
-    if (!result) {
-      ctx.status = 503
-      ctx.body = { code: 503, message: '暂时没能收到回信，请稍后再试' }
+    const result = await previewLetter(ctx.state.user.id, ctx.request.body)
+    if (!result) ctx.throw(503, '暂时没能收到完整的回信，请稍后再试')
+    if (result.source === 'support') {
+      ctx.status = 422
+      ctx.body = { code: 422, message: '已暂停自动回信', data: result }
       return
     }
-
-    ctx.body = {
-      code: 200,
-      message: '生成成功',
-      data: result
-    }
+    ctx.body = { code: 200, message: '生成成功', data: result }
   } catch (err) {
-    if (handleValidationError(ctx, err)) return
-    console.error('[AI] 生成回信失败:', err)
-    ctx.status = 500
-    ctx.body = { code: 500, message: '生成失败，请稍后重试' }
+    if (!handleValidationError(ctx, err)) throw err
   }
 })
 
@@ -80,7 +50,10 @@ router.post('/treehole', auth, aiLimit, async (ctx) => {
       field: '情绪'
     })
 
-    const result = await generateTreeholeReply({ content: validContent, emotion: validEmotion })
+    ctx.set('Cache-Control', 'no-store')
+    const result = await generateTreeholeReply({
+      content: validContent, emotion: validEmotion, followingSupport: ctx.request.body.followingSupport === true
+    })
 
     ctx.body = {
       code: 200,

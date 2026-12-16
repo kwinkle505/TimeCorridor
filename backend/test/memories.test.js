@@ -188,6 +188,19 @@ test('manual cross-addressee selection does not assign the old relationship to t
   }
 })
 
+test('legacy preview rechecks the stored addressee and ignores forged origins and sent dates', async t => {
+  const ai = provider(t)
+  await oldLetter('阿春', '春游带上黄铜口琴。')
+  const [item] = await search('黄铜口琴')
+  const input = { ...friend, memory: item.excerpt, memoryRef: ref(item), memoryOrigin: 'same', sentAt: '2101-01-01' }
+  await request(user, 'ai/reply', input)
+  assert.doesNotMatch(ai.mock.calls[0].arguments[1].body, /黄铜口琴|2101|2111/)
+  await request(user, 'ai/reply', { ...input, salutation: '阿春' })
+  assert.match(ai.mock.calls[1].arguments[1].body, /黄铜口琴/)
+  await request(admin, 'ai/reply', input, 'POST', 409)
+  assert.equal(ai.mock.callCount(), 2)
+})
+
 test('a due scheduled letter stays out of suggestions until the writer opens it', async () => {
   const id = await oldLetter('小川', '想去看萤火虫。', { due: '2024-01-08' })
   const query = { ...friend, salutation: '小川', content: '又到萤火虫出来的季节。' }

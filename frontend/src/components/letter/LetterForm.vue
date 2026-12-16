@@ -418,13 +418,18 @@ export default {
       if (i > -1) this.form.moods.splice(i, 1)
       else this.form.moods.push(m)
     },
-    handleSubmit() {
+    resumeWriting() {
+      this.reviewing = false
+      this.$nextTick(() => this.$refs.bodyInput?.focus())
+    },
+    handleSubmit(checkedRequest) {
       if (!this.canSend) return
       if (this.needsReview && !this.reviewing) {
         this.reviewing = true
         return
       }
-      this.$emit('submit', { ...this.form, ...(this.includedNote ? { note: this.includedNote } : {}),
+      this.$emit('submit', { ...this.form,
+        ...(checkedRequest && checkedRequest === this.form.requestId ? { confirmedSafe: true } : {}), ...(this.includedNote ? { note: this.includedNote } : {}),
         ...(this.includedMemory ? { memory: this.includedMemory, memoryRef: this.memoryEntry.ref } : {}) })
     },
     resetForm() {

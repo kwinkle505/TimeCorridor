@@ -1,22 +1,32 @@
 const { all } = require('../db')
 
+const { currentSupport, unsafeResponse } = require('./replySafety')
+
 // Only fetch this account's requested turns. Never trust client-provided assistant text.
-async function readTurns(userId, ids) {
+async function readConversation(userId, ids) {
+  const empty = { history: [], followingSupport: false }
   if (!Array.isArray(ids) || !ids.length || ids.length > 4 ||
-      !ids.every(id => Number.isSafeInteger(id) && id > 0)) return []
+      !ids.every(id => Number.isSafeInteger(id) && id > 0)) return empty
   const rows = await all(`
     SELECT id, content, reply, reply_source FROM treehole_messages
     WHERE user_id = ? AND id IN (${ids.map(() => '?').join(',')})
     ORDER BY id
   `, [userId, ...ids])
-  if (rows.length !== ids.length) return []
-  return rows.flatMap(row => {
+  if (rows.length !== ids.length) return empty
+  // 不把求助原话、固定提示或旧版不安全回答重新送到模型。
+  const history = rows.flatMap(row => {
+    if (row.reply_source === 'support' || currentSupport(row)) return []
     const messages = [{ role: 'user', content: row.content.slice(0, 2000) }]
-    if (row.reply_source === 'ai' && row.reply) {
+    if (row.reply_source === 'ai' && row.reply && !unsafeResponse(row.reply)) {
       messages.push({ role: 'assistant', content: row.reply.slice(0, 1200) })
     }
     return messages
   })
+  return { history, followingSupport: rows.at(-1).reply_source === 'support' }
 }
 
-module.exports = { readTurns }
+async function readTurns(userId, ids) {
+  return (await readConversation(userId, ids)).history
+}
+
+module.exports = { readConversation, readTurns }

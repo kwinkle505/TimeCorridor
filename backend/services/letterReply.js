@@ -1,6 +1,7 @@
 const { borrowsStory, allowsMemory } = require('./memoryText')
 const { sceneRequest, inventsUpdate } = require('./replyScenes')
 const { letterIdentity, replyBody, letterDates } = require('./letterIdentity')
+const { unsafeResponse, impliesPresence } = require('./replySafety')
 const { timePerspective, reversesTime, timeSuggestion } = require('./replyTime')
 
 function voiceFor({ name, parent }, content) {
@@ -172,6 +173,9 @@ function inventsQuestion(text) {
 function blockingIssues(text, letter, memoryOrigin) {
   const { identity, cues, context, content } = letter
   const issues = []
+  if (unsafeResponse(text) || (cues.missingRecipient && impliesPresence(text))) {
+    issues.push('只在纸上表达关心。不声称自己能听见或看见对方，不邀约重逢，不替人诊断或阻止现实求助。')
+  }
   if (reversesTime(text, letter)) {
     issues.push('方向写反了。只有回信人走过了十年，读回信的人刚刚寄出原信。请把这封信寄回原信写下的那一天。')
   }
