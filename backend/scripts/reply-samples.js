@@ -20,6 +20,14 @@ const samples = {
     recipient: '十年后的哥哥', salutation: '哥',
     content: '末班车等了我一下。就是想跟你说一声。'
   },
+  sister: {
+    recipient: '十年后的姐姐', salutation: '姐',
+    content: '姐，我拿到第一笔稿费了，四十块。现在就站在蛋糕店门口。你小时候说，等我挣了钱，得请你吃两块奶油蛋糕。'
+  },
+  nightshift: {
+    recipient: '十年后的哥哥', salutation: '哥',
+    content: '刚下夜班，看见那排早餐店的招牌一盏一盏亮起来。以前总以为它们是一块儿亮的。'
+  },
   partner: {
     recipient: '十年后的爱人', salutation: '亲爱的',
     content: '我把另一副筷子又收回去了。你说我们后来还在一起吗？别哄我。'

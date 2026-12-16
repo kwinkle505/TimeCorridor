@@ -88,12 +88,11 @@ async function callAI(messages, letter) {
     if (!first.issues.length || edited || Date.now() - started > 30000) return fallback
     edited = true
     try {
-      // 严重失实的稿件不再放进对话，避免第二次生成沿用它的故事。
-      const edit = first.usable ? [
+      // 失实稿与需要换时间视角的长稿都从原信重写，只有通过事实复核的初稿可以保留。
+      const edit = first.usable && !first.redraft ? [
         ...messages,
         { role: 'assistant', content: draft },
-        { role: 'user', content: '请根据下面的意见调整，保留自然、有情味的部分。直接输出改好的正文。\n' + first.issues.join('\n') +
-          '\n改稿仍是从十年后寄给刚放下笔的人的信。保留这种时间感，别增加新事实。写出自己的心意就好，别把对方的经历总结成人生道理。' }
+        { role: 'user', content: '再写一遍，只交回信正文。保留说得真切的地方，别增加新事实，也别在末尾追加解释。\n' + first.issues.join('\n') }
       ] : freshReplyMessages(letter, first.issues)
       const revised = await callSingleAPI(edit, url, key, model, name, 0.48, 8000)
       if (revised) {

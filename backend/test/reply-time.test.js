@@ -102,3 +102,41 @@ test('a wrong-way rewrite cannot displace a valid draft or be delivered on its o
   assert.equal((await generateLetterReply({ ...piano, content: '我想你了。' })).reply, first)
   assert.equal(await generateLetterReply(piano), null)
 })
+
+test('a single time cue or an implied distance is enough, while an invented longer interval is rejected', () => {
+  const letter = prepareLetter(piano)
+  assert.deepEqual(inspectReply('我这边早就回不去那一刻了，你的今天还没过完。真想赶上最后那几个音。', letter).issues, [])
+  for (const text of ['隔了十年，我还是想听十年前的这一遍。', '隔了10年，我才知道你十年前弹的是什么。']) {
+    const result = inspectReply(text, letter)
+    assert.equal(result.usable, true)
+    assert.match(result.issues.join(''), /年数/)
+  }
+  assert.equal(inspectReply('隔了几十年，我才知道你弹完了。', letter).usable, false)
+  const earlier = prepareLetter({ ...piano, content: '我们已经几十年没见过面。' })
+  assert.equal(inspectReply('隔了几十年，你肯写信来，我很高兴。', earlier).usable, true)
+})
+
+test('a whole paragraph in the wrong register gets one independent reading and retains a usable fallback', async t => {
+  const draft = '你在琴凳上坐了好久吧，起身时腿会有点麻，待会儿站起来慢一点。要是能陪你坐一会儿，我只想在旁边听，不打断。'
+  const calls = mockReplies(t, draft, reply, draft, '你读到这封回信时已经是十年后了。')
+  assert.equal((await generateLetterReply(piano)).reply, reply)
+  const rewrite = calls()[1]
+  assert.deepEqual(rewrite.map(message => message.role), ['system', 'user'])
+  assert.match(rewrite[0].content, /十年之隔/)
+  assert.ok(rewrite[1].content.endsWith('中间弹错了一个音，我居然没停。'))
+  assert.doesNotMatch(JSON.stringify(rewrite), /腿会有点麻/)
+  assert.equal((await generateLetterReply(piano)).reply, draft)
+  assert.equal(calls().length, 4)
+})
+
+test('an invented habit split at a comma is not carried into the rewrite', async t => {
+  const draft = '“没停”这两个字，我读了两遍。从前你弹错一个音，手就悬在琴键上不动了。读到这句时我才意识到，这封信在路上走了十年。要是能回到你坐在琴凳上那一刻，我大概什么都不说，只在旁边听你弹完。'
+  const revised = '你先别急着从琴凳上起来。我在十年后才知道你弹完了，急着写这封信，就想赶在你起身以前，给你鼓个掌。'
+  const calls = mockReplies(t, draft, revised)
+  assert.equal((await generateLetterReply(piano)).reply, revised)
+  assert.equal(calls().length, 2)
+  assert.doesNotMatch(JSON.stringify(calls()[1]), /悬在琴键/)
+  const grounded = prepareLetter({ ...piano, content: '我以前弹错了，手就悬在那里。' + piano.content })
+  assert.equal(inspectReply(draft, grounded).usable, true)
+  assert.equal(inspectReply('假如从前你弹错一个音，手就停了，这回会多意外啊。', prepareLetter(piano)).usable, true)
+})

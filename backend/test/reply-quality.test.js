@@ -57,6 +57,87 @@ test('the writer can tell us it was their first attempt without inviting a lectu
   assert.deepEqual(inspectReply(reply, first).issues, [])
 })
 
+test('a short expression of affection is not a request for news', async t => {
+  const input = { recipient: '十年后的朋友', salutation: '老朋友', content: '我想你了。' }
+  const fiction = '我也想你。你问我现在过得好不好，我过得挺好的。'
+  const final = '我也想你。早知道这封信能赶上你的今天，我就把这句话写在信封外头了。'
+  const fetch = provider(t, [fiction, final, fiction, null])
+  assert.equal((await generateLetterReply(input)).reply, final)
+  const retry = JSON.parse(fetch.mock.calls[1].arguments[1].body).messages
+  assert.match(retry[0].content, /没有提问/)
+  assert.doesNotMatch(JSON.stringify(retry), /过得好不好/)
+  assert.equal(await generateLetterReply(input), null)
+  assert.equal(fetch.mock.callCount(), 4)
+})
+
+test('real questions without punctuation and hypothetical dialogue remain possible', () => {
+  for (const content of ['你最近怎么样', '过得好不好', '我想知道你现在还好吗', '你今天忙什么']) {
+    const letter = prepareLetter({ ...mother, content })
+    assert.equal(inspectReply('你问我现在过得好不好，我会说挺好。', letter).usable, true, content)
+  }
+  assert.equal(inspectReply('要是你问我现在想吃什么，我还真想尝一口。', prepareLetter(mother)).usable, true)
+})
+
+test('the sender sharing a first payment never asked the recipient to decide what to buy', () => {
+  const sister = prepareLetter({ recipient: '十年后的姐姐', salutation: '姐',
+    content: '我拿到第一笔稿费了，四十块。现在就站在蛋糕店门口。' })
+  assert.equal(inspectReply('只是你站在店门口问我的时候，我已经走过十年，才读到这封信。', sister).usable, false)
+  assert.equal(inspectReply('下次你站在店门口问我的时候，我一定挑个奶油最多的。', sister).usable, true)
+  assert.equal(inspectReply('你没问我现在想吃什么，我也得抢着点一块。', sister).usable, true)
+})
+
+test('a milestone need not be graded unless the sender asks for a comparison', () => {
+  const input = { recipient: '十年后的朋友', content: '我刚弹完了曲子。' }
+  const text = '那天琴凳上那一坐，比弹对什么都重要。'
+  assert.match(inspectReply(text, prepareLetter(input)).issues.join(''), /评语/)
+  assert.deepEqual(inspectReply(text, prepareLetter({ ...input, content: '能坚持弹完和不弹错哪个更重要？' })).issues, [])
+})
+
+test('the voice in a street and the voice writing a letter stay distinct', () => {
+  const letter = prepareLetter({
+    recipient: '十年后的外婆', salutation: '外婆',
+    content: '你走了以后，没人喊我小满了。今天有人在巷口喊了一声，我回了头。'
+  })
+  for (const text of ['巷口那一声，其实是我在心里叫的。', '小满。我这边也刚有人喊了这个名字。', '听见小满，我也回了头。', '有人喊你小满，你应了一声。']) {
+    assert.equal(inspectReply(text, letter).usable, false, text)
+  }
+  for (const text of ['小满。今天这一声，是我在信里特意叫给你听的。', '小满。那一声是我一直想再听的。']) {
+    assert.deepEqual(inspectReply(text, letter).issues, [], text)
+  }
+  const answered = prepareLetter({ recipient: '十年后的外婆', content: '你走了以后，听见有人喊我的名字，我还应了一声。' })
+  assert.equal(inspectReply('听说你应了一声，我也想叫叫你。', answered).usable, true)
+})
+
+test('a letter alone cannot establish a speaking habit or a former reaction to mistakes', () => {
+  const friend = { recipient: '十年后的朋友', salutation: '阿禾' }
+  const quiet = '你总是很轻地说这种话。'
+  const habit = '你从前弹错一个音就要从头再来。'
+  const check = (text, content) => inspectReply(text, prepareLetter({ ...friend, content })).usable
+  assert.equal(check(quiet, '我想你了。'), false)
+  assert.equal(check(quiet, '我总是很轻地说这句话，你能听到吗？'), true)
+  assert.equal(check(habit, '刚才弹错了一个音，我居然没停。'), false)
+  assert.equal(check(habit, '我从前弹错就得从头再来。今天没有。'), true)
+  assert.equal(check('要是你从前弹错就要停下，这回可不一样。', '今天弹完了。'), true)
+})
+
+test('word counting and unrelated scenery are optional edits, weather in the letter is welcome', () => {
+  const short = prepareLetter({ ...mother, content: '想你了。' })
+  const result = inspectReply('这三个字来得真慢。我这边的窗外也下起了雪。', short)
+  assert.equal(result.usable, true)
+  assert.match(result.issues.join(''), /几个字/)
+  assert.match(result.issues.join(''), /天气/)
+  const snowy = prepareLetter({ ...mother, content: '窗外下雪了。' })
+  assert.deepEqual(inspectReply('你窗外的雪，我要是也能看一眼就好了。', snowy).issues, [])
+})
+
+test('a wish to try something is different from claiming to have already tried it', () => {
+  const letter = prepareLetter(mother)
+  assert.equal(inspectReply('我替你尝过了，馅儿正好。', letter).usable, false)
+  assert.equal(inspectReply('我真想替你尝尝，皮和馅儿都给我留点。', letter).usable, true)
+  const prior = prepareLetter({ ...mother, content: '上次你替我尝过了，觉得味道怎么样？' })
+  assert.equal(inspectReply('那回我替你尝过了，挺好的。', prior).usable, true)
+})
+
 test('a clean retry cannot revive a promise inferred from a diary', async t => {
   const input = { ...mother, memoryOrigin: 'journal', memory: '希望妈妈能尝尝我的手艺。' }
   const fetch = provider(t, ['你答应过我，要给我留一份。', '我们说好了的，要给我留一碗。'])

@@ -45,9 +45,16 @@ function supported(event, when, letter) {
 
 // “我以前一错就重来”与“你以前一错就重来”是两种不同的断言。
 // 一封叙述自己过往的来信不能给收信人添一段相似经历。
-function inventsHabit(part, letter) {
+function inventsHabit(part, next, letter) {
+  // 没有叙述过相处细节的短笺，也容易被扩写成一种熟悉的腔调、眼神或动作。
+  if (/^你(?:说话时)?(?:总是|每次都|一向|向来).{0,14}(?:说|讲|笑|低头|抬头|看我|看着|眨眼|挠头)/.test(part) &&
+      !/总是|每次|向来|一向|从小|习惯|常常|老是/.test(letter.context)) return true
   const claim = /(?:以前|过去|从前|那时候)([你我])|([你我])(?:以前|过去|从前|那时候)/.exec(part)
-  if (!claim || !/^(?:准|肯定|一定|每次|总|向来|一向|一[^，。！？\n]{1,10}就|动不动|老是)/.test(part.slice(claim.index + claim[0].length))) return false
+  if (!claim) return false
+  const action = part.slice(claim.index + claim[0].length)
+  // “从前你弹错一个音，手就停了”把触发条件和反应写在同一句的两半。
+  const reaction = action.length > 0 && action.length <= 12 && /^[^你我他她]{0,5}就(?!算|是)/.test(next)
+  if (!reaction && !/^(?:准|肯定|一定|每次|总|向来|一向|一.{1,10}就|动不动|老是|.{1,12}就(?:要|会|得))/.test(action)) return false
   const speaker = claim[1] || claim[2]
   const evidence = letter.context.split(/[。！？!?；;\n]/).filter(line => /从前|以前|过去|那时候|每次|总是|向来|一向/.test(line))
   if (letter.identity.name === '自己') return !evidence.length
@@ -59,18 +66,21 @@ function inventsUpdate(text, letter) {
   const { cues } = letter
   for (const sentence of text.split(/[。！？!?；;\n]/)) {
     if (!sentence) continue
-    for (const part of sentence.split(/[，,：:]/)) {
+    const parts = sentence.split(/[，,：:]/).map(part => part.trim())
+    for (const [index, part] of parts.entries()) {
       if (conditional.test(part)) continue
-      if (inventsHabit(part, letter)) return true
+      if (inventsHabit(part, parts[index + 1] || '', letter)) return true
+      if (!cues.scene && /我(?:已经|还|刚|早就)?替你(?:尝|试|喝|吃|看)过了/.test(part) &&
+          !/你.{0,6}(?:替我|帮我).{0,5}(?:尝|试|喝|吃|看)过/.test(letter.content)) return true
       const when = part.match(time)?.[0]
       if (!when || !part.includes('我')) continue
       if (cues.scene === 'life' || (cues.imaginedDay && /今天|今早|今晚|刚才|刚刚|早上|晚上/.test(when))) continue
       if (/我(?:最近|这阵子|这几天|近来)(?:也|正好|恰好|刚好)*(?:有|遇到|碰到|发生了)(?:了)?(?:一件|件|一桩|类似)/.test(part)) return true
       const event = part.match(activity)?.[0]
       if (!event) continue
-      const index = part.indexOf(event)
-      const before = part.slice(0, index)
-      const after = part.slice(index + event.length)
+      const offset = part.indexOf(event)
+      const before = part.slice(0, offset)
+      const after = part.slice(offset + event.length)
       if (!before.includes('我') || !before.includes(when) || /[你您他她]/.test(before.slice(before.lastIndexOf('我'))) ||
           /我(?:记得|听说|想起|在想)|没(?:有)?$|不曾$|还没$|想$|打算$|准备$|可以$/.test(before)) continue
       if (event === '看见' && /^(?:了)?(?:你写|你说|信里|这封信|这句话)/.test(after)) continue
