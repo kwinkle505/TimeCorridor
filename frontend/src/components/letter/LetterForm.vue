@@ -121,7 +121,7 @@
         <div class="delivery-hint">仅本次发送给 AI 的摘录</div>
         <p class="excerpt">{{ includedMemory }}</p>
       </aside>
-      <p v-if="includedNote || includedMemory" class="delivery-hint">回信可能提到其中的细节。以后分享回信前，请再检查一遍。</p>
+      <p v-if="includedNote || includedMemory" class="delivery-hint">回信可能提到其中的细节。以后分享到故事墙时，只会公开原信。</p>
       <p v-if="form.deliveryMode === 'scheduled'" class="dispatch">{{ form.deliverOn }} 送达站内信箱 · 仅自己可见 · 不生成回信</p>
       <p v-else class="dispatch" :class="{ publishing: form.isPublic }">
         即时回信 · {{ form.isPublic ? '寄出后，访客可看到昵称、心情标记、原信和自动生成的回信。想先读回信，可以返回修改并取消公开。' : '仅自己可见' }}

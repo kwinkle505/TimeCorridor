@@ -78,7 +78,7 @@ test('a familiar voice can suggest time passing without spelling out the decade'
 test('a reversed letter is discarded and regenerated without showing the mistaken timeline or private information', async t => {
   const wrong = '等你读到这封回信时，已经过去十年了。'
   const calls = mockReplies(t, wrong, reply)
-  const result = await generateLetterReply({ ...piano, memory: '第八小节', memoryOrigin: 'journal' })
+  const result = await generateLetterReply({ ...piano, memory: '第八小节', memoryOrigin: 'same' })
   assert.equal(result.reply, reply)
   const [first, retry] = calls()
   assert.match(first[1].content, /第八小节/)

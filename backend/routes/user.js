@@ -7,7 +7,7 @@ const { clearUserContent, exportUserData, readUserStats } = require('../services
 const { recordVisit, syncBadges } = require('../services/badges')
 const { favorites } = require('../services/community')
 const { timeline } = require('../services/timeline')
-const { suggestMemories } = require('../services/memories')
+const { suggestMemories, searchMemories } = require('../services/memories')
 const { getAnnualReview } = require('../services/annualReview')
 const { validatePagination, getLocalDateString, validateEnum, validateString, handleValidationError } = require('../utils/validate')
 
@@ -87,8 +87,11 @@ router.post('/memories/search', auth, async ctx => {
     ctx.throw(400, '请输入 60 字以内的关键词和有效页码')
   }
   ctx.set('Cache-Control', 'no-store')
-  ctx.body = { code: 200, data: await timeline(ctx.state.user.id, getLocalDateString(), {
-    mode: 'memory', keyword: keyword.trim(), offset, size
+  const { recipient = '', salutation = '' } = ctx.request.body
+  if (typeof recipient !== 'string' || recipient.length > 100 ||
+      typeof salutation !== 'string' || salutation.length > 50) ctx.throw(400, '请检查收信人和称呼')
+  ctx.body = { code: 200, data: await searchMemories(ctx.state.user.id, getLocalDateString(), {
+    target: { recipient, salutation }, keyword: keyword.trim(), offset, size
   }) }
 })
 

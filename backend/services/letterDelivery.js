@@ -1,5 +1,12 @@
 const { getLocalDateString } = require('../utils/validate')
 
+// 在搜索、计数和判断 AI 来源之前剔除私密回信。作者的 /my 查询读取原件。
+const publicLetters = `(
+  SELECT id, user_id, recipient, salutation, content, moods, types, is_public, write_date,
+    created_at, deliver_on, read_at, likes, CASE WHEN reply_shareable = 1 THEN reply ELSE '' END AS reply
+  FROM letters WHERE is_public = 1 AND ${readableLetterSQL()}
+)`
+
 // 仅带寄信回执的非空回信可追溯到 AI。表别名由查询代码指定。
 function replySourceSQL(alias) {
   return `CASE WHEN ${alias}.reply <> '' AND EXISTS (
@@ -29,4 +36,4 @@ async function countUnreadDeliveries(get, userId, today) {
   return count
 }
 
-module.exports = { replySourceSQL, readableLetterSQL, describeLetter, countUnreadDeliveries }
+module.exports = { publicLetters, replySourceSQL, readableLetterSQL, describeLetter, countUnreadDeliveries }

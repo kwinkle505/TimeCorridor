@@ -1,9 +1,9 @@
 const { transaction } = require('../db')
 
-const { replySourceSQL, readableLetterSQL } = require('./letterDelivery')
+const { replySourceSQL, readableLetterSQL, publicLetters } = require('./letterDelivery')
 
 const sources = {
-  story: { table: 'letters', likes: 'letter_likes', key: 'letter_id' },
+  story: { table: publicLetters, likes: 'letter_likes', key: 'letter_id' },
   wall: { table: 'wall_messages', likes: 'wall_likes', key: 'message_id' }
 }
 

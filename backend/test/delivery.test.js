@@ -103,6 +103,34 @@ test('database failure after generation reuses the response and commits only onc
   assert.equal((await sendLetter(user.id, body)).id, data.id)
 })
 
+test('a story can publish the original without making the private reply readable or searchable', async t => {
+  const privateText = '那只蓝布风筝，替我再放高些。'
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ choices: [{ message: { content: privateText } }] }))
+  const input = letter({ note: '蓝布风筝', reply_shareable: 1 })
+  const sent = await request(user, 'letters/send', input)
+  assert.equal(sent.reply_shareable, 0)
+  assert.equal((await request(user, 'letters/send', input)).reply_shareable, 0)
+  const route = 'letters/' + sent.id
+  await request(user, route + '/public', { isPublic: true, reply_shareable: 1 }, 'PUT')
+  try {
+    const own = await request(user, 'letters/my/' + sent.id)
+    assert.equal(own.reply, sent.reply)
+    assert.equal(own.reply_source, 'ai')
+    assert.equal(own.reply_shareable, 0)
+    assert.equal((await request(admin, 'letters/public?q=' + encodeURIComponent('蓝布风筝'))).total, 0)
+    const story = await request(admin, route)
+    const find = async path => (await request(admin, path)).list.find(row => row.id === sent.id)
+    for (const row of [story, await find('letters/public'), await find('admin/letters')]) {
+      assert.equal(row.content, input.content)
+      assert.equal(row.reply, '')
+      assert.equal(row.reply_source, null)
+      assert.doesNotMatch(JSON.stringify(row), /蓝布风筝|reply_shareable/)
+    }
+  } finally {
+    await request(user, route, null, 'DELETE')
+  }
+})
+
 test('sending without a recipient cannot silently select future self', async t => {
   const ai = provider(t)
   await request(user, 'letters/send', letter({ recipient: '' }), 'POST', 400)
@@ -255,6 +283,9 @@ test('only replies with server receipts get an AI label on the story wall and in
     assert.equal(list.find(row => row.id === sent.id).reply_source, 'ai')
     assert.equal(list.find(row => row.id === older.id).reply_source, null)
   }
-  assert.equal((await request(admin, 'letters/' + older.id)).reply_source, null)
+  const legacy = await request(admin, 'letters/' + older.id)
+  assert.equal(legacy.reply_source, null)
+  assert.equal(legacy.reply, '')
+  assert.equal((await request(user, 'letters/my/' + older.id)).reply, '一封旧回信。')
   for (const row of [sent, older]) await request(user, 'letters/' + row.id, null, 'DELETE')
 })

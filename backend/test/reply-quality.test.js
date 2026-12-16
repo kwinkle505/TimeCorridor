@@ -255,7 +255,7 @@ test('only the original sender can be addressed by name, with mutual forms of ad
 
 test('private context can support a detail for this letter only', () => {
   const text = '你小时候跟外婆一起包的那一锅，我也想尝尝。'
-  const supported = prepareLetter({ ...mother, memory: '小时候我和外婆包馄饨。' })
+  const supported = prepareLetter({ ...mother, memoryOrigin: 'same', memory: '小时候我和外婆包馄饨。' })
   assert.equal(inspectReply(text, supported).usable, true)
   assert.equal(inspectReply(text, prepareLetter(mother)).usable, false)
   const attached = prepareLetter({ ...mother, note: '外婆也爱吃馄饨。' })
@@ -367,8 +367,8 @@ test('a diary wish is not a mutual promise or evidence of a past habit', () => {
     memory: '哪天弹完了，第一排的座位想留给阿禾。', memoryOrigin: 'journal'
   }
   const diary = prepareLetter(input)
-  assert.match(diary.messages[0].content, /写信人的日记/)
-  assert.equal(inspectReply('第一排有我的位置吗？我想听你弹。', diary).usable, true)
+  assert.doesNotMatch(JSON.stringify(diary.messages), /第一排|位子|写信人的日记/)
+  assert.equal(inspectReply('第一排有我的位置吗？我想听你弹。', diary).usable, false)
   assert.equal(inspectReply('你以前总在错的地方跟自己较劲。', diary).usable, false)
   assert.equal(inspectReply('第一排的位子，我记着呢。', diary).usable, false)
   assert.equal(inspectReply('从前你准要重来一遍。', diary).usable, false)
@@ -409,11 +409,27 @@ test('a memory addressed to someone else cannot move an old arrangement to a sib
   const retry = JSON.parse(fetch.mock.calls[1].arguments[1].body).messages
   assert.doesNotMatch(JSON.stringify(retry), /螺丝刀|收音机|小禾/)
   const letter = prepareLetter(input)
-  for (const text of ['螺丝刀我收好了。', '那台旧收音机到时候咱们试试，螺丝刀也带来。']) {
+  for (const text of ['螺丝刀我收好了。', '那台旧收音机到时候咱们试试，螺丝刀也带来。',
+    '小禾，螺丝刀还在你抽屉里，别等哪天翻出来，才想起说好的事。', '小禾，这次赶上就好。', '把螺丝刀借给我吧。']) {
     assert.equal(inspectReply(text, letter).omitAttachments, true)
   }
   const mentions = prepareLetter({ ...input, content: '哥，我想找把螺丝刀，拆开那台旧收音机。' })
   assert.equal(inspectReply('螺丝刀你拿稳了，我想跟你一块儿修那台旧收音机。', mentions).usable, true)
+})
+
+test('private text from an unrelated letter, diary or unverified origin never goes to either provider', async t => {
+  const leaked = '小禾，螺丝刀还在你抽屉里，别等哪天翻出来，才想起说好的事。'
+  const clean = '幸好这趟车等了你。你在路上，我心里也能松快一点了。'
+  const origins = ['other', 'journal', undefined]
+  const fetch = provider(t, origins.flatMap(() => [leaked, leaked, clean]), true)
+  for (const memoryOrigin of origins) {
+    const input = { recipient: '十年后的哥哥', salutation: '哥', content: '我赶上了末班车。',
+      memory: '小禾，说好了一起修那台旧收音机，你可别忘了带螺丝刀。', memoryOrigin }
+    assert.equal((await generateLetterReply(input)).reply, clean)
+    assert.doesNotMatch(prepareLetter(input).context, /小禾|收音机|螺丝刀/)
+  }
+  assert.equal(fetch.mock.callCount(), 9)
+  for (const call of fetch.mock.calls) assert.doesNotMatch(call.arguments[1].body, /小禾|收音机|螺丝刀|抽屉/)
 })
 
 test('an addressee does not narrate a private journal as shared history, while the explicit future self can remember it', () => {

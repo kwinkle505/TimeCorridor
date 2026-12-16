@@ -113,8 +113,8 @@ test('community sorts globally and keeps bookmarks private through visibility an
   const { lastID: author } = await run("INSERT INTO users (username, password_hash) VALUES ('writer', 'fixture')")
   const { lastID: reader } = await run("INSERT INTO users (username, password_hash) VALUES ('collector', 'fixture')")
   const { lastID: story } = await run(`INSERT INTO letters
-    (user_id, recipient, content, reply, moods, is_public, likes, created_at)
-    VALUES (?, 'self', 'test', 'needle', '["思念"]', 1, 12, '2024-01-01')`, [author])
+    (user_id, recipient, content, reply, moods, is_public, likes, created_at, reply_shareable)
+    VALUES (?, 'self', 'test', 'needle', '["思念"]', 1, 12, '2024-01-01', 1)`, [author])
   await run("INSERT INTO letters (user_id, recipient, content, is_public) VALUES (?, 'self', 'new', 1)", [author])
   const { lastID: wall } = await run("INSERT INTO wall_messages (user_id, content, type) VALUES (?, 'hello', 'thanks')", [author])
   const list = (kind, user, query) => listPosts(kind, user, query, { page: 1, size: 1, offset: 0 })

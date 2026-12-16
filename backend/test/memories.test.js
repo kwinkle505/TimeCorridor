@@ -83,6 +83,12 @@ test('on-demand suggestions stay within the account and addressee, isolating loc
   const entries = await suggest(friend)
   assert.deepEqual(entries.map(row => [row.kind, row.id]), [['letter', old], ['journal', diary]])
   assert.equal(entries[0].label, '写给阿禾')
+  assert.deepEqual(entries.map(row => row.canAttach), [true, false])
+  const manual = async target => (await request(user, 'user/memories/search', { ...target, keyword: '橘子汽水' })).list
+  const forFriend = await manual(friend)
+  assert.deepEqual(forFriend.filter(item => item.canAttach).map(item => item.id), [old])
+  const forSelf = await manual({ recipient: '十年后的自己' })
+  assert.deepEqual(forSelf.filter(item => item.canAttach).map(item => item.kind), ['journal'])
   for (const entry of entries) {
     assert.match(entry.version, /^[a-f0-9]{64}$/)
     assert.ok(entry.term && entry.excerpt.includes(entry.term))
@@ -133,10 +139,10 @@ test('send verifies the record and uses only the approved edit, with no source I
   const original = '独处时记下的秘密，旧相机里只剩两张底片。'
   await journal('2024-05-01', original)
   const [entry] = await search('旧相机')
-  const body = letter({ ...friend, memoryRef: ref(entry), memory: '旧相机里还剩底片。', memoryOrigin: 'same' })
+  const body = letter({ recipient: '十年后的自己', salutation: '我', memoryRef: ref(entry), memory: '旧相机里还剩底片。', memoryOrigin: 'same' })
   const result = await request(user, 'letters/send', body)
   const messages = JSON.parse(ai.mock.calls[0].arguments[1].body).messages
-  assert.match(messages[0].content, /写信人的日记/)
+  assert.match(messages[0].content, /当年你写的日记/)
   assert.ok(messages[1].content.includes(body.memory))
   assert.ok(!JSON.stringify(messages).includes(entry.version))
   assert.doesNotMatch(JSON.stringify(messages), /独处时|两张底片|2024-05-01|memoryRef/)
@@ -171,11 +177,14 @@ test('manual cross-addressee selection does not assign the old relationship to t
   const ai = provider(t)
   await oldLetter('阿满', '分给阿满的汽水')
   const [item] = await search('分给阿满')
-  for (const [salutation, expected] of [['阿禾', /可能另有所指/], ['阿满', /同一称呼的旧信/]]) {
+  for (const salutation of ['阿禾', '阿满']) {
     await sendLetter(user.id, letter({ ...friend, salutation, memoryRef: ref(item), memory: '那瓶汽水。' }))
     const messages = JSON.parse(ai.mock.calls.at(-1).arguments[1].body).messages
-    assert.match(messages[0].content, expected)
-    if (salutation === '阿禾') assert.doesNotMatch(JSON.stringify(messages), /阿满/)
+    if (salutation === '阿禾') assert.doesNotMatch(JSON.stringify(messages), /阿满|那瓶汽水|同一称呼的旧信/)
+    else {
+      assert.match(messages[0].content, /同一称呼的旧信/)
+      assert.match(messages[1].content, /那瓶汽水/)
+    }
   }
 })
 
@@ -226,6 +235,7 @@ test('replaying a failed diary draft through delivery persists only the checked 
   const saved = await request(user, 'letters/send', input)
   assert.deepEqual(await request(user, 'letters/send', input), saved)
   assert.equal(ai.mock.callCount(), 2)
+  assert.doesNotMatch(ai.mock.calls[0].arguments[1].body, /第八小节|第一排/)
   assert.doesNotMatch(ai.mock.calls[1].arguments[1].body, /第八小节|第一排/)
   const rows = await db.all('SELECT reply FROM letters WHERE user_id=? AND content=?', [user.id, input.content])
   assert.equal(rows.length, 1)

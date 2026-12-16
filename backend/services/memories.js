@@ -4,7 +4,7 @@ const { ValidationError } = require('../utils/validate')
 const { journalMoods } = require('./journal')
 const { letterIdentity } = require('./letterIdentity')
 const { readableLetterSQL } = require('./letterDelivery')
-const { keyPhrases, bestMatch } = require('./memoryText')
+const { keyPhrases, bestMatch, allowsMemory } = require('./memoryText')
 
 // 只读本账号已可阅读的原文。查找、手动挑选和寄信前复核共用同一条边界。
 const sources = {
@@ -50,25 +50,32 @@ function letterLabel(row) {
   return row.recipient ? '写给' + name : '旧信'
 }
 
-function preview(row, index, focus = false) {
+function originFor(row, target) {
+  if (row.kind === 'journal') return 'journal'
+  const key = recipientKey(target)
+  return key && key === recipientKey(row) ? 'same' : 'other'
+}
+
+function preview(row, index, target, focus = false) {
   const { kind, id, day, due, mood, body } = row
   const label = kind === 'journal'
     ? journalMoods.find(item => item.value === mood)?.label || '日记'
     : letterLabel(row)
   return {
     kind, id, day, due, label, locked: false,
+    canAttach: allowsMemory(originFor(row, target), letterIdentity(target.recipient, target.salutation).name),
     excerpt: excerptOf(body, index, focus), version: version(row)
   }
 }
 
-async function searchMemories(userId, today, { keyword = '', size, offset }) {
+async function searchMemories(userId, today, { keyword = '', size, offset, target = {} }) {
   const rows = await all(`
     SELECT * FROM (${sources.letter} UNION ALL ${sources.journal})
     WHERE instr(lower(body),lower($term)) > 0
     ORDER BY day DESC, kind, id DESC LIMIT $limit OFFSET $offset`, {
     $uid: userId, $today: today, $term: keyword, $limit: size + 1, $offset: offset
   })
-  const list = rows.slice(0, size).map(row => preview(row, Math.max(0, row.body.toLowerCase().indexOf(keyword.toLowerCase()))))
+  const list = rows.slice(0, size).map(row => preview(row, Math.max(0, row.body.toLowerCase().indexOf(keyword.toLowerCase())), target))
   return { list, hasMore: rows.length > size, today }
 }
 
@@ -100,7 +107,7 @@ async function suggestMemories(uid, today, input) {
         if (!match) continue
         const score = match.score + (kind === 'letter' ? 1 : 0)
         if (choices.length === 3 && score < choices.at(-1).score) continue
-        const item = preview(row, match.index, true)
+        const item = preview(row, match.index, input, true)
         if (!item.excerpt) continue
         const candidate = { ...item, score, term: row.body.slice(match.index, match.index + match.term.length) }
         const duplicate = choices.findIndex(current => current.excerpt === item.excerpt)
@@ -119,7 +126,7 @@ async function suggestMemories(uid, today, input) {
   }
   const list = choices.map(({ score, ...entry }) => entry)
   if (!list.length && recent) {
-    const item = preview(recent, recent.body.search(/\S/), true)
+    const item = preview(recent, recent.body.search(/\S/), input, true)
     if (item.excerpt) list.push({ ...item, term: '' })
   }
   return { list, today }
@@ -142,9 +149,7 @@ function memoryOrigin(get, uid, today, letter) {
   if (!row || version(row) !== ref.version) {
     throw Object.assign(new Error('这段回忆已更改或无法阅读，请返回修改后移除或重新选择。'), { status: 409, expose: true })
   }
-  if (row.kind === 'journal') return 'journal'
-  const key = recipientKey(letter)
-  return key && key === recipientKey(row) ? 'same' : 'other'
+  return originFor(row, letter)
 }
 
 module.exports = { suggestMemories, searchMemories, parseReference, memoryOrigin }

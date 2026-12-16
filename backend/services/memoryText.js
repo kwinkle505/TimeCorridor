@@ -55,21 +55,30 @@ function bestMatch(body, terms) {
   return { index, term, score }
 }
 
-// 日记或给别人的旧信只提供一个轻微的呼应。忽略正文和便笺已有的线索，
-// 防止把另一段经历搬过来，或将旧信里“你”的承诺说成收信人已经做过的事。
+// 仅同一收信人的旧信、写给自己时的日记可参与生成。没有可信来源时默认隔离。
+function allowsMemory(origin, name) {
+  return origin === 'same' || (origin === 'journal' && name === '自己')
+}
+
+// 本地复核是第二道防线。来源不匹配的摘录在构造模型消息前就已隔离。
 function borrowsStory(text, memory, known) {
-  const given = known.toLowerCase()
-  const terms = keyPhrases(memory, 120).filter(term => !given.includes(term))
-  const matches = matchedPhrases(text, terms)
+  const normalize = value => value.normalize('NFKC').toLowerCase().replace(/[\s\p{Cf}]/gu, '')
+  const given = normalize(known)
+  const source = normalize(memory)
+  const draft = normalize(text)
+  const greeting = source.match(/^(?:亲爱的|敬爱的)?([\p{L}]{2,8})[,，:：!！]/u)?.[1]
+  if (greeting && !filler.has(greeting) && !given.includes(greeting) && draft.includes(greeting)) return true
+  // 已写进本轮信件的物件不因前后多一个动词或量词而被当成泄漏。
+  const terms = keyPhrases(source, 400).filter(term => !given.includes(term) &&
+    !(term.length >= 3 && (given.includes(term.slice(1)) || given.includes(term.slice(0, -1)))))
+  const matches = matchedPhrases(draft, terms)
   if (!matches.length) return false
+  if (matches.length >= 2 || matches.some(({ term }) => term.length >= 3)) return true
   // 对方只在日记或另一封信里写到的细节，不能说成已经亲口告诉过你。
   if (matches.some(({ index }) =>
-    /你(?:说|提|提到|说过|提过)的(?:那|这)?(?:个|件|一件|一个|张|把|只)?$/.test(text.slice(Math.max(0, index - 12), index)))) return true
-  const main = matches[0]
-  if (main.term.length >= 3 && matches.some(item =>
-    item.index > main.index + main.term.length + 4 || main.index > item.index + item.term.length + 4)) return true
+    /你(?:说|提|提到|说过|提过)的(?:那|这)?(?:个|件|一件|一个|张|把|只)?$/.test(draft.slice(Math.max(0, index - 12), index)))) return true
   const claim = /我(?:这边|当时|那天|也|还|就|早就|已经|一直){0,3}(?:记着|记得|没忘|收好|带上了|带着呢|准备好了|答应过|买好了)/
   return claim.test(text)
 }
 
-module.exports = { keyPhrases, bestMatch, borrowsStory }
+module.exports = { keyPhrases, bestMatch, borrowsStory, allowsMemory }

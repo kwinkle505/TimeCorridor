@@ -10,7 +10,7 @@
         {{ entry.day.slice(0, 4) }} 年 {{ Number(entry.day.slice(5, 7)) }} 月
       </h2>
       <component :is="picking ? 'button' : RouterLink" class="event" :class="entry.kind"
-        v-bind="picking ? { type: 'button' } : { to: destination(entry) }"
+        v-bind="picking ? { type: 'button', disabled: !entry.canAttach } : { to: destination(entry) }"
         @click="picking && emit('pick', entry)">
         <time v-if="!picking && entry.day !== entries[index - 1]?.day" class="postmark" :datetime="entry.day" :aria-label="entry.day">
           {{ entry.day.slice(-2) }}<small>日</small>
@@ -20,6 +20,7 @@
           <time v-if="picking" :datetime="entry.day">{{ entry.day }} · </time>
           <AppIcon v-else :name="icons[entry.kind]" />
           {{ names[entry.kind] }}
+          <span v-if="picking"> · {{ entry.canAttach ? '选这段' : '仅翻阅' }}</span>
           <span v-if="mode === 'anniversary'"> · {{ Number(today.slice(0,4)) - Number(entry.day.slice(0,4)) }} 年前</span>
           <AppIcon v-if="!picking" class="entry-link" name="el-icon-right" />
         </span>
@@ -57,7 +58,7 @@ import { RouterLink } from 'vue-router'
 import { userApi, tokenStorage } from '@/api'
 import PaperBoat from '@/components/common/PaperBoat.vue'
 
-const props = defineProps({ mode: { type: String, required: true } })
+const props = defineProps({ mode: { type: String, required: true }, recipient: String, salutation: String })
 const emit = defineEmits(['pick'])
 const picking = props.mode === 'memory'
 const store = useStore()
@@ -97,8 +98,8 @@ async function load() {
   busy.value = true
   failed.value = false
   try {
-    const data = picking && applied.value
-      ? await userApi.searchMemories(applied.value, page)
+    const data = picking
+      ? await userApi.searchMemories(applied.value, page, props.recipient, props.salutation)
       : await userApi.getTimeline(props.mode, page)
     if (id !== request || !checkSession()) return
     entries.value.push(...data.list)
@@ -123,6 +124,7 @@ onBeforeUnmount(() => {
 
 <style scoped lang="less">
 .feed { --line: var(--tc-edge); --gutter: 46px; }
+.picker .event:disabled { cursor: default; opacity: 1; color: inherit; }
 .feed.populated:not(.picker) {
   border-left: 1px solid var(--line);
   padding-left: var(--gutter);

@@ -1,4 +1,4 @@
-const { replySourceSQL, readableLetterSQL } = require('../services/letterDelivery')
+const { replySourceSQL, readableLetterSQL, publicLetters } = require('../services/letterDelivery')
 const Router = require('koa-router')
 const { run, get, all, transaction } = require('../db')
 const { admin } = require('../middleware/auth')
@@ -110,7 +110,7 @@ router.get('/letters', admin, async (ctx) => {
 
   const letters = await all(`
     SELECT l.*, ${replySourceSQL('l')}, u.username, u.nickname
-    FROM letters l
+    FROM ${publicLetters} l
     JOIN users u ON l.user_id = u.id
     WHERE l.is_public = 1 AND ${readableLetterSQL(undefined, 'l.')}
     ORDER BY l.created_at DESC

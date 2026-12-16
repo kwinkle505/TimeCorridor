@@ -9,8 +9,8 @@
       </div>
     </div>
     <div v-if="fresh || (letter.reply && !preview)" class="reader-tools">
-      <span v-if="fresh" role="status">已存入信箱 · {{ letter.isPublic ? '已公开' : '仅自己可见' }}</span>
-      <span v-else>{{ story ? '公开信件' : letter.is_public ? '已公开' : '仅自己可见' }}</span>
+      <span v-if="fresh" role="status">已存入信箱 · {{ letter.isPublic ? (letter.reply_shareable ? '已公开' : '仅原信公开') : '仅自己可见' }}</span>
+      <span v-else>{{ story ? '公开信件' : letter.is_public ? (letter.reply_shareable ? '已公开' : '仅原信公开') : '仅自己可见' }}</span>
       <button v-if="fresh" class="compare" :aria-expanded="compare" @click="compare = !compare">
         <AppIcon name="el-icon-message" />{{ compare ? '收起原信' : '对照原信' }}
       </button>

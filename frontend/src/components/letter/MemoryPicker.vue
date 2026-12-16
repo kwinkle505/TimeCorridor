@@ -1,24 +1,24 @@
 <template>
   <div class="memory-picker">
-    <p class="hint">本站可以按称呼和正文，找出写给同一称呼的旧信和相关日记。选好后可以删改，确认寄出时才发给 AI。</p>
+    <p class="hint">可附上同一称呼的旧信，写给自己时也可附日记。标为「仅翻阅」的片段只供你看，不发给 AI。</p>
     <div class="memory-actions">
       <button type="button" class="find" :aria-pressed="showing" :disabled="showing" @click="suggest">
         {{ showing ? '相关回忆' : '找相关回忆' }}
       </button>
       <button type="button" :aria-pressed="mode === 'manual'" :disabled="mode === 'manual'" @click="manual">翻看旧信和日记</button>
     </div>
-    <TimelineFeed v-if="mode === 'manual'" mode="memory" @pick="choose" />
+    <TimelineFeed v-if="mode === 'manual'" mode="memory" :recipient="recipient" :salutation="salutation" @pick="choose" />
     <div v-else-if="mode" role="status" class="hint" :class="{ 'sr-only': entries.length }">
       <span v-if="mode === 'pending'">正在翻找…</span>
       <span v-else-if="mode === 'changed'">正文已改动，可以重新查找。</span>
       <span v-else-if="mode === 'failed'">暂时无法查找，请稍后重试。</span>
       <span v-else-if="!entries.length">没找到合适的片段，可以自己翻一翻，也可以直接寄信。</span>
-      <span v-else>找到 {{ entries.length }} 段，点选一段可在寄出前编辑。</span>
+      <span v-else>找到 {{ entries.length }} 段，选中的摘录可在寄出前编辑。</span>
     </div>
-    <button v-for="entry in entries" :key="entry.kind + entry.id" class="suggestion" type="button" @click="choose(entry)">
+    <button v-for="entry in entries" :key="entry.kind + entry.id" class="suggestion" :disabled="!entry.canAttach" type="button" @click="choose(entry)">
       <span class="meta">
         <span><time>{{ entry.day }}</time> · {{ entry.kind === 'journal' ? '日记' : '旧信' }} · {{ entry.label }}</span>
-        <strong>选这段</strong>
+        <strong>{{ entry.canAttach ? '选这段' : '仅翻阅' }}</strong>
       </span>
       <span class="excerpt"><template v-for="(part, i) in parts(entry)" :key="i">
         <mark v-if="i === 1">{{ part }}</mark><template v-else>{{ part }}</template>
@@ -69,7 +69,7 @@ function parts({ excerpt, term }) {
   return [excerpt.slice(0, index), term, excerpt.slice(index + term.length)]
 }
 function choose(entry) {
-  if (!active()) return
+  if (!active() || !entry.canAttach) return
   close()
   emit('pick', entry)
 }
@@ -101,6 +101,8 @@ onBeforeUnmount(close)
 <style scoped>
 .memory-picker { margin: 6px 0; line-height: 1.65; }
 .hint { color: var(--tc-muted); margin: 6px 0; }
+.suggestion:disabled { cursor: default; color: inherit; opacity: 1; }
+.suggestion:disabled strong { color: var(--el-text-color-regular); }
 .memory-actions { display: flex; gap: 4px 14px; flex-wrap: wrap; align-items: center; }
 button { border: 0; background: none; color: var(--tc-teal); font: inherit; cursor: pointer; min-height: 40px; }
 .memory-actions button { padding: 2px 0; border-bottom: 2px solid transparent; }

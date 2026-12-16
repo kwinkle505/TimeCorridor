@@ -57,7 +57,7 @@ test('treehole keeps conversation roles separate and resets without context', as
 test('only the selected memory is included as user context for this reply', async t => {
   const { fetch } = mockProvider(t)
   const memory = '2025-09-01 的日记：旧车铃响了'
-  await generateLetterReply({ content: '回家了', memory })
+  await generateLetterReply({ content: '回家了', recipient: '十年后的自己', memory, memoryOrigin: 'journal' })
   await generateLetterReply({ content: '第二封' })
   const [first, next] = fetch.mock.calls.map(call => JSON.parse(call.arguments[1].body).messages)
   assert.ok(first[1].content.includes(memory))
@@ -179,7 +179,7 @@ test('a reply can naturally reuse a small detail without naming or reciting its 
   fetch.mock.mockImplementationOnce(async () => Response.json({ choices: [{ message: { content: reply } }] }))
   const result = await generateLetterReply({
     content: '那首曲子，我今天终于弹完了。', recipient: '十年后的朋友', salutation: '阿禾',
-    memory: '想邀请阿禾坐第一排，哪怕只有一首曲子。', memoryOrigin: 'journal'
+    memory: '想邀请阿禾坐第一排，哪怕只有一首曲子。', memoryOrigin: 'same'
   })
   assert.equal(result.reply, reply)
   assert.equal(fetch.mock.callCount(), 1)

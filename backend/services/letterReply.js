@@ -1,4 +1,4 @@
-const { borrowsStory } = require('./memoryText')
+const { borrowsStory, allowsMemory } = require('./memoryText')
 const { sceneRequest, inventsUpdate } = require('./replyScenes')
 const { letterIdentity, replyBody, letterDates } = require('./letterIdentity')
 const { timePerspective, reversesTime, timeSuggestion } = require('./replyTime')
@@ -57,18 +57,15 @@ function shortLetter({ brief, scene, wantsDetail }, content) {
 }
 
 // 旧记录写在另一时刻，代词和关系也可能不同。来源只取自寄出时的服务端复核。
-function readMemory(origin, self) {
-  if (self && origin === 'journal') return '这是当年你写的日记。可以认出那个时候的自己，但别替往后的日子编结局。'
-  switch (origin) {
-    case 'journal': return '这是写信人的日记，你没听对方提过。只可借一个心愿，像你刚刚自己想到的那样提出。'
-    case 'same': return '旧记录是写给同一称呼的旧信。“我”指写信人。留意当时和现在的变化，让它落在你的反应里，别复述对比。别假设你收到过旧信或听对方说过这件事。'
-    case 'other': return '旧记录来自另一封信。“你”可能另有所指。不要认领旧信里的经历、称呼、约定或关系。不相干的人和事都留在那封信里。'
-    default: return '不确定旧记录里的人是谁，就不引入那段往事。'
-  }
+function readMemory(origin) {
+  if (origin === 'journal') return '这是当年你写的日记。可以认出那个时候的自己，但别替往后的日子编结局。'
+  return '旧记录是写给同一称呼的旧信。“我”指写信人。留意当时和现在的变化，让它落在你的反应里，别复述对比。别假设你收到过旧信或听对方说过这件事。'
 }
 
-function prepareLetter({ content, recipient, salutation, note, memory, memoryOrigin, sentAt = new Date() }) {
+function prepareLetter({ content, recipient, salutation, note, memory: selected, memoryOrigin, sentAt = new Date() }) {
   const identity = letterIdentity(recipient, salutation)
+  const memory = allowsMemory(memoryOrigin, identity.name) ? selected : undefined
+  const withheld = memory ? undefined : selected
   const cues = readingCues(content)
   const role = voiceFor(identity, content)
   const dates = letterDates(sentAt)
@@ -88,7 +85,7 @@ function prepareLetter({ content, recipient, salutation, note, memory, memoryOri
     cues.absence && '有人离开，别擅自推断离开的原因、替巧合安排意义或评判想念。',
     cues.sharing && '对方只想让你知道。不追问、不指导。',
     (note || memory) && '私人背景最多借一个贴切细节。无关就略过。不复述、不说出处、不带出联系方式和编号。',
-    memory && readMemory(memoryOrigin, identity.name === '自己'),
+    memory && readMemory(memoryOrigin),
     '省掉开场评语、逐条复述和励志金句。写你自己的感受，别分析对方、替事情排轻重或总结进步。',
     '起笔随你。用“我”说话，只写正文，省掉信头、署名、日期和说明。',
     shortLetter(cues, content)
@@ -109,7 +106,7 @@ function prepareLetter({ content, recipient, salutation, note, memory, memoryOri
   ]
   const attachments = [note, memory].filter(Boolean)
   return {
-    messages, identity, role, dates, perspective, cues, content, attachments, memoryOrigin, memory, note, attached: attachments.length > 0,
+    messages, identity, role, dates, perspective, cues, content, attachments, memoryOrigin, memory, withheld, note, attached: attachments.length > 0,
     context: [content, ...attachments].join('\n'),
     // 出现照搬私密资料的初稿时，用原信重写，无需再交出附件。
     withoutAttachments: () => prepareLetter({ content, recipient, salutation, sentAt })
@@ -297,7 +294,8 @@ function editorialIssues(text, { cues, content, context, attached, identity }) {
 }
 
 // 可以借一个物件或小名。阻止把附件整句、联系方式或资料来源直接抄进回信。
-function exposesAttachment(text, { attachments, content }) {
+function exposesAttachment(text, { attachments, withheld, content }) {
+  if (withheld) attachments = [...attachments, withheld]
   if (!attachments.length) return false
   if (/私人便笺|写信人选出的|(?:根据|读到|看了|看到|翻到|你在|你那篇|你的?)[^。！？\n]{0,8}(?:日记|便笺|旧记录|附件|摘录|旧信)(?:里|上|中|写|说|提|记)/.test(text) &&
       !/日记|便笺|旧记录|附件|摘录|旧信/.test(content)) return true
@@ -341,8 +339,7 @@ function inspectReply(raw, letter, original = letter, allowOmission = false) {
   if (exposesAttachment(text, original)) {
     return { text: '', usable: false, omitAttachments: true, issues: ['请只根据这封来信回信，别提其他资料。'] }
   }
-  if (original.memory && (original.memoryOrigin === 'other' || (original.memoryOrigin === 'journal' && original.identity.name !== '自己')) &&
-      borrowsStory(text, original.memory, [letter.content, letter.note].join('\n'))) {
+  if (original.withheld && borrowsStory(text, original.withheld, [letter.content, letter.note, letter.identity.address, letter.identity.name].join('\n'))) {
     return { text: '', usable: false, omitAttachments: true, issues: ['只回应这一次来信里发生的事，不引入其他话题。'] }
   }
   const blocking = blockingIssues(text, letter, original.memoryOrigin)

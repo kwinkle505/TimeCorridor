@@ -2,7 +2,7 @@ const Router = require('koa-router')
 const { run, get, all, transaction } = require('../db')
 const { auth, getRequestUser } = require('../middleware/auth')
 const { validateId, validatePagination, validateString, validateArray, validateDate, getLocalDateString, toBoolean, handleValidationError } = require('../utils/validate')
-const { describeLetter, countUnreadDeliveries, replySourceSQL, readableLetterSQL } = require('../services/letterDelivery')
+const { describeLetter, countUnreadDeliveries, replySourceSQL, readableLetterSQL, publicLetters } = require('../services/letterDelivery')
 
 const { bookmark, listPosts } = require('../services/community')
 const router = new Router({ prefix: '/api/letters' })
@@ -149,14 +149,15 @@ router.get('/:id', async (ctx) => {
   if (!id) return
 
   const reader = await getRequestUser(ctx)
-  const letter = await get(`
+  const publicCopy = await get(`
     SELECT letters.*, ${replySource}, u.nickname as author_name,
       EXISTS (SELECT 1 FROM bookmarks WHERE user_id = ? AND kind = 'story' AND target_id = letters.id) AS saved,
       EXISTS (SELECT 1 FROM letter_likes WHERE user_id = ? AND letter_id = letters.id) AS liked
-    FROM letters
+    FROM ${publicLetters} letters
     JOIN users u ON letters.user_id = u.id
     WHERE letters.id = ?
   `, [reader?.id ?? null, reader?.id ?? null, id])
+  const letter = publicCopy || (reader && await get(ownerDetail, [id, reader.id]))
 
   if (!letter) {
     ctx.status = 404
@@ -164,9 +165,6 @@ router.get('/:id', async (ctx) => {
     return
   }
 
-  if (!letter.is_public && reader?.id !== letter.user_id) {
-    ctx.throw(404, '信件不存在')
-  }
   ctx.set('Cache-Control', 'private, no-store')
 
   ctx.body = { code: 200, data: describeLetter(letter) }

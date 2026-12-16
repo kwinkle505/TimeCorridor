@@ -44,9 +44,9 @@ function normalize(body) {
 }
 
 function completed(db, row, uid) {
-  const letter = db.get('SELECT id, recipient, reply, is_public, deliver_on FROM letters WHERE user_id=? AND id=?', [uid, row.letter_id])
+  const letter = db.get('SELECT id, recipient, reply, reply_shareable, is_public, deliver_on FROM letters WHERE user_id=? AND id=?', [uid, row.letter_id])
   if (!letter) fail(409, '信件状态已变化，请查看信箱')
-  return { id: letter.id, recipient: letter.recipient, reply: letter.reply, isPublic: !!letter.is_public, deliverOn: letter.deliver_on }
+  return { id: letter.id, recipient: letter.recipient, reply: letter.reply, reply_shareable: letter.reply_shareable, isPublic: !!letter.is_public, deliverOn: letter.deliver_on }
 }
 
 async function dispatch(uid, requestId, letter, fingerprint, key) {
@@ -85,12 +85,13 @@ async function dispatch(uid, requestId, letter, fingerprint, key) {
     const row = lookup(db)
     if (!row || row.ticket !== reservation.ticket || row.fingerprint !== fingerprint) fail(409, '寄信已取消')
     if (row.letter_id) return completed(db, row, uid)
+    const shareable = Number(!!reply && !letter.note && !letter.memory)
     const { lastID } = db.run(
-      "INSERT INTO letters(user_id,recipient,salutation,content,moods,types,reply,is_public,write_date,deliver_on) VALUES(?,?,?,?,?,'[]',?,?,?,?)",
-      [uid, label, letter.salutation, letter.content, JSON.stringify(letter.moods), reply, letter.isPublic, letter.writeDate, letter.deliverOn]
+      "INSERT INTO letters(user_id,recipient,salutation,content,moods,types,reply,is_public,write_date,deliver_on,reply_shareable) VALUES(?,?,?,?,?,'[]',?,?,?,?,?)",
+      [uid, label, letter.salutation, letter.content, JSON.stringify(letter.moods), reply, letter.isPublic, letter.writeDate, letter.deliverOn, shareable]
     )
     db.run('UPDATE letter_receipts SET letter_id=? WHERE user_id=? AND request_id=?', [lastID, ...args])
-    return { id: lastID, recipient: label, reply, isPublic: letter.isPublic, deliverOn: letter.deliverOn }
+    return { id: lastID, recipient: label, reply, reply_shareable: shareable, isPublic: letter.isPublic, deliverOn: letter.deliverOn }
   })
   forget(key)
   return saved
