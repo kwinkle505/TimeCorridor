@@ -1,8 +1,8 @@
 const { supportLevel, supportResponse } = require('../../shared/support.mjs')
 
 // 当前正文单独判断。附件可能是多年前的文字，不以它给今天的写信人判定风险。
-function currentSupport({ content }, followingSupport = false) {
-  const level = supportLevel(content, followingSupport)
+function currentSupport({ content, recipient, salutation }, followingSupport = false) {
+  const level = supportLevel(content, followingSupport, [recipient, salutation].filter(x => typeof x === 'string').join(' '))
   return level ? supportResponse(level) : null
 }
 

@@ -41,7 +41,7 @@ router.post('/', auth, async (ctx) => {
 
   try {
     const validContent = validateString(content, { required: true, min: 1, max: 10000, field: '信件内容' })
-    const support = currentSupport({ content: validContent })
+    const support = currentSupport({ content: validContent, recipient, salutation })
     if (support) return pauseDelivery(ctx, support)
     const validRecipient = validateString(recipient, { required: false, max: 100, field: '收件人' })
     const validSalutation = validateString(salutation, { required: false, max: 50, field: '称呼' })

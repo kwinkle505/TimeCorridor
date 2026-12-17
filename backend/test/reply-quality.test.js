@@ -53,6 +53,7 @@ test('do not turn a scene seen only in a letter into a fading first-hand memory'
   const lines = [
     '十年过去，站台和车门的样子我记不太清了，只记得你站在那儿，忽然想起我。',
     '十年过去，我竟有点记不清你坐在琴凳上的样子了，只记得那个错音之后你没停。',
+    '十年过去，你当时坐在琴凳上的样子我早想不清了，只记得读到这里心里忽然一紧。',
     '我还记得你站在路边。'
   ]
   for (const line of lines) assert.equal(inspectReply(line, prepareLetter(input)).usable, false)

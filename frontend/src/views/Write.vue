@@ -122,7 +122,7 @@ export default {
         return
       }
       this.replyError = ''
-      const level = supportLevel(formData.content)
+      const level = supportLevel(formData.content, false, [formData.recipient, formData.salutation].join(' '))
       if (level && !(level === 'check' && formData.confirmedSafe && !formData.isPublic)) {
         return this.openHelp(level, formData.isPublic ? '' : formData.requestId)
       }

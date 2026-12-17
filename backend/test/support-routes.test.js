@@ -67,6 +67,26 @@ test('private, public, scheduled and legacy routes do not send or persist a cris
   assert.equal(provider.mock.callCount(), 0)
 })
 
+test('recovered review cases stop before providers, receipts or any letter persistence', async t => {
+  for (const [content, expected] of [
+    ['我动了轻生的念头。', 'urgent'],
+    ['我已经想好了，今晚就结束自己的生命。', 'emergency']
+  ]) {
+    const { id, request, provider } = await fixture(t)
+    const input = { recipient: '十年后的朋友', content, confirmedSafe: true, requestId: makeId() }
+    for (const route of ['letters/send', 'ai/reply', 'letters']) {
+      const result = await request(route, input, 422)
+      assert.equal(result.level, expected)
+    }
+    const turn = await request('treehole', { content })
+    assert.equal(turn.reply_source, 'support')
+    assert.equal(turn.level, expected)
+    assert.equal(provider.mock.callCount(), 0)
+    assert.equal((await db.get('SELECT count(*) AS n FROM letters WHERE user_id=?', [id])).n, 0)
+    assert.equal((await db.get('SELECT count(*) AS n FROM letter_receipts WHERE user_id=?', [id])).n, 0)
+  }
+})
+
 test('a check-in can be acknowledged privately without overriding urgent or public safeguards', async t => {
   const { provider, request } = await fixture(t)
   const input = { recipient: '十年后的朋友', content: '突然觉得活着好累。', requestId: makeId() }

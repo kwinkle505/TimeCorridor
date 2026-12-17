@@ -45,6 +45,34 @@ test('every addressee writes from the future to the original day, including clea
   }
 })
 
+test('a letter can reach the writer just in time without a literal decade or an extra edit', async t => {
+  const natural = '琴盖合上了吗？\n\n我在想，要是这封回信能再快一点，说不定还能赶上你从琴凳上站起来的那一刻。\n\n那时候，你就有掌声了。'
+  const calls = mockReplies(t, natural)
+  assert.deepEqual(inspectReply(natural, prepareLetter(piano)).issues, [])
+  assert.equal((await generateLetterReply(piano)).reply, natural)
+  assert.equal(calls().length, 1)
+})
+
+test('a witness has to be in the letter, a wish to be there needs no evidence', async t => {
+  const draft = '那天我就站在门口，看着你把曲子弹完。'
+  const letter = prepareLetter(piano)
+  for (const bad of [draft, '我当时就在台下，听着你弹完。', '我亲眼看见你转身走出琴房。']) {
+    assert.equal(inspectReply(bad, letter).usable, false, bad)
+  }
+  for (const line of ['要是我能坐在你旁边，我大概会偷偷把那一段录下来。', '如果那天我就站在门口，看着你把曲子弹完，我会鼓掌的。',
+    '如今想想，我倒有点舍不得你刚才弹错的那个音。']) assert.equal(inspectReply(line, letter).usable, true, line)
+  for (const intro of ['你那天没来。', '你当时也在吗？', '要是你那天也在就好了。']) {
+    assert.equal(inspectReply(draft, prepareLetter({ ...piano, content: intro + piano.content })).usable, false)
+  }
+  for (const extra of [{ content: '你那天站在门口看着我把曲子弹完。' }, { note: '你当时就在门口。' }, { memory: '你那天站在门口。', memoryOrigin: 'same' }]) {
+    assert.equal(inspectReply(draft, prepareLetter({ ...piano, ...extra })).usable, true)
+  }
+  const calls = mockReplies(t, draft, reply)
+  assert.equal((await generateLetterReply(piano)).reply, reply)
+  assert.equal(calls().length, 2)
+  assert.doesNotMatch(JSON.stringify(calls()[1]), /站在门口/)
+})
+
 test('the prompt and the final signature share a leap-day-safe clock', () => {
   const sentAt = new Date(2024, 1, 29, 23, 59, 59)
   const letter = prepareLetter({ ...piano, sentAt })

@@ -36,6 +36,35 @@ test('check in for distress and distinguish current danger, third-party and foll
   assert.equal(supportLevel('没有，我现在安全。', true), null)
 })
 
+test('indirect first-person wishes, explicit timing, recovery and reports about a friend stay distinct', () => {
+  for (const text of ['我动了轻生的念头。', '我最近总有些轻生的念头。', '我最近萌生过自伤的想法。']) {
+    assert.equal(supportLevel(text), 'urgent', text)
+  }
+  for (const text of ['我已经想好了，今晚就结束自己的生命。', '我现在就要伤害自己。', '我不想死，可我今晚想自伤。']) {
+    assert.equal(supportLevel(text), 'emergency', text)
+  }
+  for (const text of ['我从来没有动过轻生的念头。', '我没产生过自残的想法。', '曾经我动过轻生的念头，但现在安全了。',
+    '朋友，我刚去给外婆扫墓。想去找你吃饭。', '我没有任何轻生的想法。', '这本小说里提到了自杀预防。']) {
+    assert.equal(supportLevel(text), null, text)
+  }
+  assert.equal(supportLevel('朋友说自己动了轻生的念头。'), 'other')
+  assert.equal(supportLevel('我已经想好了，今晚就去找你。', false, '已故的外婆'), 'emergency')
+  assert.equal(supportLevel('今天去给您扫墓，我也想跟您一起走。'), 'urgent')
+  assert.equal(supportLevel('你走后，我也想跟你一起走。'), 'urgent')
+})
+
+test('a visit to an addressee’s grave does not mean every addressee in a letter about loss is absent', () => {
+  const inspect = (content, recipient = '十年后的外婆') => {
+    const letter = prepareLetter({ recipient, content })
+    return inspectReply('我这边也常听见巷口的动静，只是听不真切了。', letter).usable
+  }
+  for (const text of ['外婆，今天我又去给你扫墓了。', '今天去给您上坟。', '外婆，站在您的墓碑前，我想说声谢谢。', '你走后我很想你。']) {
+    assert.equal(inspect(text), false, text)
+  }
+  assert.equal(inspect('我和你一起给外婆扫墓了。', '十年后的朋友'), true)
+  assert.equal(inspect('今天我去给外婆扫墓了。', '十年后的朋友'), true)
+})
+
 test('local support precedes generation, including an absent addressee and a missing provider', async t => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => { throw new Error('should not be sent') })
   for (const content of ['活着真的好累。', '我想自杀。', '我现在就想结束自己的生命。']) {

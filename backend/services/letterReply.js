@@ -3,6 +3,7 @@ const { sceneRequest, inventsUpdate } = require('./replyScenes')
 const { letterIdentity, replyBody, letterDates } = require('./letterIdentity')
 const { unsafeResponse, impliesPresence } = require('./replySafety')
 const { timePerspective, reversesTime, timeSuggestion } = require('./replyTime')
+const { missingAddressee } = require('../../shared/support.mjs')
 
 function voiceFor({ name, parent }, content) {
   if (parent) return '你是写信人的' + parent + '，只代表自己。用家里平常的口气说句心里话，让孩子听得出你惦记的是什么。孩子说起做砸的小事，陪着笑也好，心疼也好，不用教做法。'
@@ -26,8 +27,8 @@ function voiceFor({ name, parent }, content) {
 function readingCues(content, identity) {
   const brief = /(?:只|就|简单|简短)(?:要|想听|用|需|需要|想要)?(?:你)?(?:回|答|说|写|回复|回答)(?:我|个|复|答)?(?:一|几|两|三|四|五|半|\d+)(?:个)?(?:句|字)|(?:一句|几个字|简短|简洁)(?:话)?(?:就好|就行|即可|一点)|不用回(?:答|信|复|我|[。！\s，,]|$)|别多说|别说太多|别展开/.test(content)
   const sharing = /(?:只|就)是?想.{0,8}(?:说一声|告诉你|跟你说说)|不用回答|别问我|不用回我|不用回信/.test(content)
-  const missingRecipient = /[你您](?:已经|也|都)?(?:离世|去世|过世|离开人世|不在人世|走了以后|走后第|走了.{0,5}年|不在(?:了|的第)|的忌日|的墓前)/.test(content) ||
-    /已故|已逝|在天堂的|去世的|过世的/.test(identity.name + ' ' + identity.address)
+  const missingRecipient = missingAddressee(content, identity.name + ' ' + identity.address) ||
+    /[你您]走后.{0,10}(?:想[你您]|想念|再也没|很久没有|没人|没有人)/.test(content)
   const absence = missingRecipient || /去世|过世|离世|离开人世|走了以后|忌日|墓前|葬礼/.test(content)
   const wondering = /你(?:当时|那时|那天)?(?:是想|是不是想|为什么|怎么会)|你当时.{0,8}(?:想|吗)|是我想多了/.test(content)
   const askedWriter = /[你您][^。！？\n]{0,48}(?:问我|问了我)/.test(content)
@@ -75,7 +76,7 @@ function prepareLetter({ content, recipient, salutation, note, memory: selected,
   const role = voiceFor(identity, content)
   const dates = letterDates(sentAt)
   const perspective = timePerspective(dates, cues) + (identity.name === '自己' ? '' :
-    '\n你从来信中得知这件事。除非对方说你在场，否则你没有亲眼见过，谈不上还记得或记不清。两封信的时间差不能用来推算两人分别了多久。')
+    '\n你从来信中得知这件事。除非对方说你在场，否则只在此刻想象信里的画面。你没有现场记忆，不能说印象模糊或仍历历在目。两封信的时间差不能用来推算两人分别了多久。')
   const system = [
     role,
     perspective,

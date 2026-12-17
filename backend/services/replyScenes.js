@@ -74,14 +74,34 @@ function inventsHabit(part, next, letter) {
   return !evidence.some(line => source.test(line))
 }
 
+// 判断原信或本次获准的附件有没有把收信人写进现场。提问、否定和愿望不是在场证据。
+function witnessedTogether(context) {
+  return context.split(/[。！？!?；;\n]/).some(line => {
+    if (/如果|假如|要是|希望|多想|真想|想象|不在场|没在场|没来|不在那|看不见|没看见|有没有|是不是|吗|在就好了/.test(line)) return false
+    return /(?:我们|咱们|咱俩|我[跟和与]你|你[跟和与]我).{0,7}(?:一起|都在)|[你您](?:当时|那天|那年|那时候|以前|昨天)?(?:就|也|一直|曾经|亲眼)?(?:在场|陪我|陪着我|看着我|看见我|听着我|听见我|来过|来了|在那[里儿]|在旁边|在我身边|在门口|站在|坐在|在[，。！\s]|在$)/.test(line)
+  })
+}
+
+function claimsPresence(sentence) {
+  if (/(?:要是|假如|如果|要能|真想|但愿|仿佛|就像|好像|想象|希望).{0,12}(?:我|自己)(?:那天|当时|也|就|真|能|可以){0,3}(?:在|站|坐|看|听)/.test(sentence)) return false
+  if (/(?:信纸|隔着纸|信里的|读到你|看到你写|纸上|梦里|眼前仿佛)/.test(sentence)) return false
+  const claim = /我(?:那天|当时|那一刻|那会儿|当年|昨天|昨晚|也|就|一直|正好|恰好|其实|真的|还){0,4}(?:在场|(?:站|坐|蹲|守|等)?在(?:门口|门外|台下|旁边|现场|那里|那儿|你[身旁背面左右后前]|[^\s，,。！？]{1,6}(?:边|旁|后面|角落)))/
+  const observed = /(?:看着|看见|看到|望着|听着|听见|听到|目送)你(?!写|信中|信里|说起)/
+  const pastScene = /那天|那一刻|当时|那会儿|当年|昨天|昨晚|上回|那次/
+  return /我(?:那天|当时|也|就|曾经|是){0,3}亲(?:眼|耳)(?:看见|看着|见到|听见|听到)你(?!写)/.test(sentence) ||
+    (claim.test(sentence) && (observed.test(sentence) || pastScene.test(sentence)))
+}
+
 // 读到的细节可以打动回信人，却不会自动变成回信人目睹过的场景。
 function inventsWitness(text, { identity, context }) {
   if (identity.name === '自己') return false
+  const sentences = text.split(/[。！？!?；;\n]/)
+  if (sentences.some(claimsPresence) && !witnessedTogether(context)) return true
   if (/(?:我们|咱们|咱俩|我[跟和与]你|你[跟和与]我).{0,8}(?:一起|当时|那天|那年|去过|都在)|[你您](?:当时|那天|那年|那时候|以前)?(?:也在|就在|陪我|在场|看见|见过|还记得)|还记得.{0,8}(?:那次|那天|那年)/.test(context)) return false
-  return text.split(/[。！？!?；;\n]/).some(sentence => {
+  return sentences.some(sentence => {
     if (conditional.test(sentence) || /信里|信中|你写|你说|你告诉我|你提到/.test(sentence)) return false
     const claimsImage = /(?:我|现在|如今|有点|已经|都|快)(?:早就|也|还|快|有点|已经){0,3}(?:记不清|记不太清|记得)[^，,]{0,20}(?:样子|模样|身影|背影|神情|动作)/
-    const fading = /(?:样子|模样|身影|背影|神情|动作).{0,9}记不(?:太)?清/
+    const fading = /(?:样子|模样|身影|背影|神情|动作).{0,9}(?:[想记]不(?:大|太)?(?:清|起来|起了)|模糊了)|我(?:早已|早|已经|如今|现在|有点){0,3}(?:想不(?:太)?清|想不起|记不起)[^，,]{0,20}(?:样子|模样|身影|背影|神情|动作)/
     const watched = /(?:只|还|清楚地|清清楚楚地)记得你(?:那时|当时|那天|那会儿)?(?:站在|坐在|蹲在|跑过|走进|转身)/
     return claimsImage.test(sentence) || fading.test(sentence) || watched.test(sentence)
   })
