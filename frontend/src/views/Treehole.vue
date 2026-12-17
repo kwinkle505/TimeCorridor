@@ -50,7 +50,7 @@
             <div v-if="continuous && index === topicStart" class="divider">本次对话</div>
             <article v-if="!(supportOpen && support && index === messages.length - 1 && msg.source === 'support')" class="line" :class="msg.type">
               <div class="bubble">
-                <small v-if="msg.type === 'ai'">{{ msg.source === 'support' ? '即时帮助 · 本站提示' : msg.source === 'template' ? '备用模板' : msg.source === 'ai' ? '树洞 · AI' : '树洞' }}</small>
+                <small v-if="msg.type === 'ai'">{{ msg.source === 'support' ? '即时帮助 · 本站提示' : msg.source === 'template' ? '备用模板' : msg.source === 'ai' ? '树洞 · AI' : msg.source === 'restored' ? '备份中的回复' : '树洞' }}</small>
                 <small v-else-if="msg.emotion">{{ msg.emotion }}</small>
                 <p>{{ msg.content }}</p>
                 <details v-if="msg.song" class="song">

@@ -4,6 +4,8 @@ const { run, get, transaction } = require('../db')
 const { auth } = require('../middleware/auth')
 const { rateLimit } = require('../middleware/rateLimit')
 const { clearUserContent, exportUserData, readUserStats } = require('../services/userData')
+const { restoreUserData } = require('../services/accountRestore')
+const parseBackup = require('koa-bodyparser')({ enableTypes: ['json'], jsonLimit: '32mb' })
 const { recordVisit, syncBadges } = require('../services/badges')
 const { favorites } = require('../services/community')
 const { timeline } = require('../services/timeline')
@@ -14,6 +16,7 @@ const { validatePagination, getLocalDateString, validateEnum, validateString, va
 const router = new Router({ prefix: '/api/user' })
 const passwordLimit = rateLimit({ max: 5, keyFn: ctx => ctx.state.user.id })
 const clearLimit = rateLimit({ max: 5, keyFn: ctx => ctx.state.user.id })
+const restoreLimit = rateLimit({ max: 12, keyFn: ctx => ctx.state.user.id })
 
 router.get('/reply-note', auth, async ctx => {
   const row = await get('SELECT content FROM reply_notes WHERE user_id = ?', [ctx.state.user.id])
@@ -186,6 +189,16 @@ router.get('/data', auth, async (ctx) => {
   if (!data) ctx.throw(404, '用户不存在')
   ctx.set('Cache-Control', 'no-store')
   ctx.body = { code: 200, data }
+})
+
+router.post('/data/restore', auth, restoreLimit, parseBackup, async ctx => {
+  ctx.set('Cache-Control', 'no-store')
+  try {
+    const data = await restoreUserData(ctx.state.user, ctx.request.body)
+    ctx.body = { code: 200, data }
+  } catch (error) {
+    if (!handleValidationError(ctx, error)) throw error
+  }
 })
 
 router.delete('/data', auth, clearLimit, async (ctx) => {

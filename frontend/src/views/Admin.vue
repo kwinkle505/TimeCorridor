@@ -130,6 +130,9 @@
               />
             </div>
           </el-tab-pane>
+          <el-tab-pane label="留言与胶囊" name="community">
+            <CommunityReview v-if="activeTab === 'community'" @changed="loadStats" />
+          </el-tab-pane>
         </el-tabs>
         <el-dialog :model-value="!!preview" title="审核公开信件" class="letter-dialog" width="min(96vw, 740px)" @close="preview = null">
           <template v-if="preview">
@@ -150,12 +153,13 @@
 <script>
 import { mapGetters } from 'vuex'
 import { adminApi, letterApi } from '@/api'
+import CommunityReview from '@/components/CommunityReview.vue'
 import LetterReply from '@/components/letter/LetterReply.vue'
 import '@/assets/styles/letter-reading.less'
 
 export default {
   name: 'AdminPage',
-  components: { LetterReply },
+  components: { LetterReply, CommunityReview },
   data() {
     return {
       activeTab: 'stats',

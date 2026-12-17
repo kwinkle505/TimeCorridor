@@ -46,11 +46,14 @@ app.use(cors({
   allowHeaders: ['Content-Type', 'Authorization'],
   credentials: true
 }))
-app.use(bodyParser({
+const parseBody = bodyParser({
   jsonLimit: '3mb',
   formLimit: '56kb',
   textLimit: '2mb'
-}))
+})
+// 大文件只在恢复接口验证登录和频率之后读取。
+app.use((ctx, next) => ctx.path === '/api/user/data/restore' && ctx.method === 'POST'
+  ? next() : parseBody(ctx, next))
 
 // 健康检查
 router.get('/api/health', async (ctx) => {

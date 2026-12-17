@@ -8,7 +8,7 @@ const sources = {
 }
 
 function visible(kind) {
-  return kind === 'story' ? 'p.is_public = 1 AND ' + readableLetterSQL(undefined, 'p.') : '1'
+  return kind === 'story' ? 'p.is_public = 1 AND ' + readableLetterSQL(undefined, 'p.') : 'p.is_public = 1'
 }
 
 async function bookmark(kind, userId, id, saved) {
@@ -80,7 +80,7 @@ async function favorites(userId, kind, { size, offset }) {
       UNION ALL
       SELECT 'wall', p.id, p.content, '', b.created_at
         FROM bookmarks b JOIN wall_messages p ON p.id = b.target_id
-        WHERE b.kind = 'wall' AND b.user_id = $id
+        WHERE b.kind = 'wall' AND b.user_id = $id AND p.is_public = 1
     )`
   const params = { $id: userId, $kind: kind }
   return transaction(async ({ all, get }) => {

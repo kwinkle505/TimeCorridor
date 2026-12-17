@@ -1,6 +1,6 @@
 const Router = require('koa-router')
 const { run, get, all, transaction } = require('../db')
-const { auth, getRequestUser } = require('../middleware/auth')
+const { auth } = require('../middleware/auth')
 const { validateId, validatePagination, validateString, validateEnum, getLocalDateString, handleValidationError } = require('../utils/validate')
 
 const { bookmark, listPosts } = require('../services/community')
@@ -10,7 +10,7 @@ const DAILY_LIMIT = 3
 
 async function countToday(get, userId, today) {
   const { count } = await get(
-    "SELECT COUNT(*) AS count FROM wall_messages WHERE user_id = ? AND DATE(created_at, 'localtime') = ?",
+    "SELECT COUNT(*) AS count FROM wall_messages WHERE user_id = ? AND DATE(created_at, 'localtime') = ? AND (is_public=1 OR EXISTS (SELECT 1 FROM community_moderation m WHERE m.kind='wall' AND m.target_id=wall_messages.id))",
     [userId, today]
   )
   return count
@@ -46,10 +46,20 @@ router.post('/', auth, async (ctx) => {
   }
 })
 
-// 获取留言列表
-router.get('/', async ctx => {
-  const user = await getRequestUser(ctx)
-  if (ctx.query.saved === '1' && !user) ctx.throw(401, '请先登录')
+// 恢复的旧留言和下架说明只对作者可见。
+router.get('/my/archive', auth, async ctx => {
+  const { size, offset, page } = validatePagination(ctx, { size: 12, maxSize: 50 })
+  const uid = ctx.state.user.id
+  const list = await all(`SELECT w.id,w.content,w.created_at,w.type,m.reason FROM wall_messages w
+    LEFT JOIN community_moderation m ON m.kind='wall' AND m.target_id=w.id
+    WHERE w.user_id=? AND w.is_public=0 ORDER BY w.id DESC LIMIT ? OFFSET ?`, [uid, size, offset])
+  const { total } = await get('SELECT count(*) total FROM wall_messages WHERE user_id=? AND is_public=0', [uid])
+  ctx.set('Cache-Control', 'private, no-store')
+  ctx.body = { code: 200, data: { list, total, size, page } }
+})
+
+router.get('/', auth, async ctx => {
+  const user = ctx.state.user
   const pagination = validatePagination(ctx, { size: 20, maxSize: 100 })
   if (!Number.isSafeInteger(pagination.offset)) ctx.throw(400, '页码无效')
   ctx.set('Cache-Control', 'private, no-store')
@@ -71,7 +81,7 @@ router.post('/:id/like', auth, async (ctx) => {
   if (!messageId) return
   const userId = ctx.state.user.id
 
-  const message = await get('SELECT id FROM wall_messages WHERE id = ?', [messageId])
+  const message = await get('SELECT id FROM wall_messages WHERE id = ? AND is_public=1', [messageId])
   if (!message) {
     ctx.status = 404
     ctx.body = { code: 404, message: '留言不存在' }
@@ -80,7 +90,7 @@ router.post('/:id/like', auth, async (ctx) => {
 
   try {
     const result = await transaction(async ({ get, run }) => {
-      if (!await get('SELECT id FROM wall_messages WHERE id = ?', [messageId])) ctx.throw(404, '留言不存在')
+      if (!await get('SELECT id FROM wall_messages WHERE id = ? AND is_public=1', [messageId])) ctx.throw(404, '留言不存在')
       const existing = await get(
         'SELECT id FROM wall_likes WHERE user_id = ? AND message_id = ?',
         [userId, messageId]

@@ -14,7 +14,7 @@ router.get('/', async (ctx) => {
       { count: userCount }
     ] = await Promise.all([
       get('SELECT COUNT(*) as count FROM letters WHERE is_public = 1'),
-      get('SELECT COUNT(*) as count FROM wall_messages'),
+      get('SELECT COUNT(*) as count FROM wall_messages WHERE is_public=1'),
       get('SELECT COUNT(*) as count FROM treehole_messages'),
       get('SELECT COUNT(*) as count FROM capsules WHERE is_public = 1'),
       get('SELECT COUNT(*) as count FROM users')

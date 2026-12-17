@@ -1,7 +1,8 @@
 <template>
   <div class="container community wall">
     <h1 class="page-title">留言墙</h1>
-    <p class="page-subtitle">留言会公开，不显示账号。点赞只显示次数，收藏仅自己可见。</p>
+    <p class="page-subtitle">留言对登录用户可见，不显示账号。点赞只显示次数，收藏仅自己可见。</p>
+    <WallArchive />
     <div class="desk">
       <section class="sheet surprise">
         <div class="draw-head">
@@ -68,6 +69,7 @@ import { ElMessage } from 'element-plus'
 import { wallApi, tokenStorage } from '@/api'
 import { useStore } from 'vuex'
 import { useCommunity } from '@/utils/useCommunity'
+import WallArchive from '@/components/WallArchive.vue'
 import PostActions from '@/components/PostActions.vue'
 import '@/assets/styles/community.less'
 

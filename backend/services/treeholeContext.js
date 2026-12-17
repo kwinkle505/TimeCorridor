@@ -15,7 +15,7 @@ async function readConversation(userId, ids) {
   if (rows.length !== ids.length) return empty
   // 不把求助原话、固定提示或旧版不安全回答重新送到模型。
   const history = rows.flatMap(row => {
-    if (row.reply_source === 'support' || currentSupport(row)) return []
+    if (row.reply_source === 'restored' || row.reply_source === 'support' || currentSupport(row)) return []
     const messages = [{ role: 'user', content: row.content.slice(0, 2000) }]
     if (row.reply_source === 'ai' && row.reply && !unsafeResponse(row.reply)) {
       messages.push({ role: 'assistant', content: row.reply.slice(0, 1200) })

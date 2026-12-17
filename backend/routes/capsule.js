@@ -28,9 +28,11 @@ router.post('/', auth, async (ctx) => {
 // 获取我的胶囊
 router.get('/my', auth, async (ctx) => {
   const capsules = await all(`
-    SELECT * FROM capsules WHERE user_id = ? ORDER BY created_at DESC
+    SELECT c.*, (SELECT reason FROM community_moderation m WHERE m.kind='capsule' AND m.target_id=c.id) AS moderation_reason
+    FROM capsules c WHERE user_id = ? ORDER BY created_at DESC
   `, [ctx.state.user.id])
   const today = getLocalDateString()
+  ctx.set('Cache-Control', 'private, no-store')
   ctx.body = { code: 200, data: capsules.map(capsule => visibleOwnerCapsule(capsule, today)) }
 })
 

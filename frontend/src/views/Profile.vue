@@ -40,25 +40,26 @@
       <div class="profile-settings">
         <section class="user-info-section">
           <h2 class="section-title">个人资料</h2>
-          <AccountSettings :user="currentUser" :disabled="clearing || migrating || exporting" />
+          <AccountSettings :user="currentUser" :disabled="clearing || migrating || exporting || restoring" />
         </section>
 
         <!-- 数据管理 -->
         <section class="data-section">
           <h2 class="section-title">数据管理</h2>
           <div class="data-actions">
-            <el-button plain @click="migrateOldData" :loading="migrating" :disabled="clearing || exporting">导入旧数据</el-button>
-            <el-button type="primary" plain :loading="exporting" :disabled="clearing || migrating" @click="exportData">导出账号数据</el-button>
+            <el-button plain @click="migrateOldData" :loading="migrating" :disabled="clearing || exporting || restoring">导入浏览器旧数据</el-button>
+            <el-button type="primary" plain :loading="exporting" :disabled="clearing || migrating || restoring" @click="exportData">导出账号数据</el-button>
+            <AccountRestore :user="currentUser" :disabled="clearing || migrating || exporting" @busy="restoring = $event" @restored="afterRestore" />
           </div>
-          <p class="migrate-result">未拆封的定时信和未开启的胶囊只导出基本信息。要备份正文，请先打开再导出。</p>
+          <p class="migrate-result">导出文件含有私人内容，请妥善保管。未拆封的信和未开启的胶囊只导出基本信息，无法从该文件找回正文。</p>
           <p v-if="migrateResult" role="status" class="migrate-result">{{ migrateResult }}</p>
           <details v-if="migrationIssues.length">
             <summary>查看 {{ migrationIssues.length }} 条失败原因</summary>
             <p v-for="issue in migrationIssues" :key="issue">{{ issue }}</p>
           </details>
           <div class="clear-data">
-            <p>清空后无法恢复，请先备份。</p>
-            <el-button type="danger" plain :loading="clearing" :disabled="exporting || migrating" @click="confirmClear">清空账号内容</el-button>
+            <p>清空无法撤销，账号备份仅能补回其中的部分内容。</p>
+            <el-button type="danger" plain :loading="clearing" :disabled="exporting || migrating || restoring" @click="confirmClear">清空账号内容</el-button>
           </div>
         </section>
       </div>
@@ -68,6 +69,7 @@
 
 <script>
 import { mapState, mapGetters } from 'vuex'
+import AccountRestore from '@/components/AccountRestore.vue'
 import AccountSettings from '@/components/AccountSettings.vue'
 import Favorites from '@/components/Favorites.vue'
 import storage from '@/utils/storage'
@@ -76,13 +78,14 @@ import { readLegacyData, importBatches } from '@/utils/legacyImport'
 
 export default {
   name: 'Profile',
-  components: { Favorites, AccountSettings },
+  components: { Favorites, AccountSettings, AccountRestore },
   data() {
     return {
       refreshKey: 0,
       recent: [],
       migrating: false,
       exporting: false,
+      restoring: false,
       clearing: false,
       migrateResult: '', migrationIssues: []
     }
@@ -129,6 +132,13 @@ export default {
         this.loadRecent(),
         this.$store.dispatch('settings/syncCollectedQuotes')
       ])
+    },
+    afterRestore() {
+      this.refreshKey++
+      this.$store.commit('letter/SET_LETTERS', [])
+      this.$store.commit('capsule/SET_CAPSULES', [])
+      this.$store.commit('treehole/CLEAR_MESSAGES')
+      this.refreshData().catch(() => this.$message.warning('内容已恢复，请刷新页面查看最新统计'))
     },
     async exportData() {
       if (this.exporting || this.clearing || this.migrating) return

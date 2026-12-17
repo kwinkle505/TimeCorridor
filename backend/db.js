@@ -157,6 +157,20 @@ async function initTables() {
     )
   `)
 
+  // 历史留言保持原展示范围，账号恢复和下架的记录只留给作者。
+  const wallColumns = await all('PRAGMA table_info(wall_messages)')
+  if (!wallColumns.some(column => column.name === 'is_public')) {
+    await run('ALTER TABLE wall_messages ADD COLUMN is_public INTEGER NOT NULL DEFAULT 1')
+  }
+  await run(`CREATE TABLE IF NOT EXISTS community_moderation (
+    kind TEXT NOT NULL CHECK(kind IN ('wall','capsule')), target_id INTEGER NOT NULL, admin_id INTEGER NOT NULL,
+    reason TEXT NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(kind, target_id)
+  )`)
+  await run(`CREATE TRIGGER IF NOT EXISTS forget_wall_moderation AFTER DELETE ON wall_messages
+    BEGIN DELETE FROM community_moderation WHERE kind='wall' AND target_id=OLD.id; END`)
+  await run(`CREATE TRIGGER IF NOT EXISTS forget_capsule_moderation AFTER DELETE ON capsules
+    BEGIN DELETE FROM community_moderation WHERE kind='capsule' AND target_id=OLD.id; END`)
+
   // 句签收藏表
   await run(`
     CREATE TABLE IF NOT EXISTS quote_favorites (
@@ -218,6 +232,8 @@ async function initTables() {
     BEGIN DELETE FROM bookmarks WHERE kind='story' AND target_id=OLD.id; END`)
   await run(`CREATE TRIGGER IF NOT EXISTS forget_deleted_wall AFTER DELETE ON wall_messages
     BEGIN DELETE FROM bookmarks WHERE kind='wall' AND target_id=OLD.id; END`)
+  await run(`CREATE TRIGGER IF NOT EXISTS forget_hidden_wall AFTER UPDATE OF is_public ON wall_messages
+    WHEN NEW.is_public = 0 BEGIN DELETE FROM bookmarks WHERE kind='wall' AND target_id=OLD.id; END`)
 
   const treeholeColumns = await all('PRAGMA table_info(treehole_messages)')
   if (!treeholeColumns.some(column => column.name === 'reply_source')) {

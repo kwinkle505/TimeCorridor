@@ -67,6 +67,7 @@ export const userApi = {
   getFavorites: (kind, page) => api.get('/api/user/favorites', { params: { kind, page } }),
   getAnnualReview: (year) => api.get('/api/user/annual-review', { params: { year } }),
   exportData: () => api.get('/api/user/data'),
+  restoreData: (backup, confirmation) => api.post('/api/user/data/restore', { backup, confirmation }, { timeout: 60000 }),
   clearData: (password) => api.delete('/api/user/data', { data: { password } }),
   // 更新用户信息
   updateProfile: (data) => api.put('/api/user/profile', data),
@@ -129,6 +130,7 @@ export const capsuleApi = {
 export const wallApi = {
   bookmark: (id, saved) => api.put('/api/wall/' + id + '/bookmark', { saved }),
   getMyQuota: () => api.get('/api/wall/my/quota'),
+  getArchive: (page) => api.get('/api/wall/my/archive', { params: { page } }),
   // 发布留言
   postMessage: (data) => api.post('/api/wall', data),
   // 获取留言列表
@@ -175,7 +177,10 @@ export const adminApi = {
   getStats: () => api.get('/api/admin/stats'),
   // 获取所有信件
   getAllLetters: (params) => api.get('/api/admin/letters', { params }),
-  takeDownLetter: (id, reason) => api.put(`/api/admin/letters/${id}/takedown`, { reason })
+  takeDownLetter: (id, reason) => api.put(`/api/admin/letters/${id}/takedown`, { reason }),
+  community: (kind, page) => api.get(`/api/admin/community/${kind}`, { params: { page } }),
+  reviewCapsule: id => api.get(`/api/admin/community/capsule/${id}`),
+  takeDown: (kind, id, reason) => api.put(`/api/admin/community/${kind}/${id}/takedown`, { reason })
 }
 
 // 数据迁移 API

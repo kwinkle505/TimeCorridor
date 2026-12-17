@@ -84,6 +84,7 @@ const actions = {
         sealDate: c.created_at,
         openDate: c.open_date?.slice(0, 10) || null,
         isPublic: !!c.is_public,
+        moderationReason: c.moderation_reason,
         isOpened: !!c.opened,
         opened: !!c.opened,
         color: CAPSULE_COLORS[Math.floor(Math.random() * CAPSULE_COLORS.length)],

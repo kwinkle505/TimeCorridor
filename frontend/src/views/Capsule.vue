@@ -257,6 +257,7 @@
 
             <div class="capsule-info">
               <h4>{{ capsule.name }}</h4>
+              <p v-if="capsule.moderationReason" class="moderation">已从陈列馆下架 · {{ capsule.moderationReason }}</p>
               <p v-if="capsule.isOpened" class="capsule-items">
                 <span v-for="(item, idx) in capsule.items" :key="idx" class="item-tag">
                   {{ getItemName(typeof item === 'object' ? item.type : item) }}
@@ -652,6 +653,7 @@ export default {
 .capsule-form :deep(.el-input__wrapper) { min-height: 42px; }
 .capsule-form :deep(.el-textarea__inner) { padding: 10px 12px; line-height: 1.75; }
 .capsule-form :deep(.el-form-item__label) { color: var(--tc-ink); }
+.moderation { overflow-wrap: anywhere; font-size: 14px; color: var(--tc-muted); line-height: 1.6; }
 .item-types, .item-inputs { width: 100%; }
 .item-types .el-checkbox-group { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; }
 .item-types .item-checkbox {
