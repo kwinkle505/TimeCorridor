@@ -4,6 +4,8 @@
 
 ## 构建与启动
 
+保留项目根目录下的 `shared/`。前端构建和后端运行都需要 `shared/support.mjs`。如果只在服务器上运行后端，也要让 `shared/` 与 `backend/` 并列。升级现有站点前先做数据库快照。首次启动自动添加 `letters.reply_shareable`，旧信默认只对外展示原信，作者仍可在自己的信箱中查看回信。
+
 在项目根目录执行：
 
 ```sh
@@ -23,7 +25,7 @@ npm --prefix backend ci --omit=dev
 | `DB_PATH` | 使用服务账号可读写的持久目录和绝对路径，例如 `/var/lib/timecorridor/data.sqlite` |
 | `TZ` | `Asia/Shanghai`。打卡、日记、年度回顾和投递按服务端日历计算 |
 | `TRUST_PROXY` | 反向代理部署时设为 `1`。代理需覆盖来自客户端的 `X-Forwarded-For` 和 `X-Forwarded-Proto` |
-| AI 密钥 | 按需配置 `DEEPSEEK_API_KEY` 和 `SILICONFLOW_API_KEY`。留空使用内置回复 |
+| AI 密钥 | 即时回信需至少配置 `DEEPSEEK_API_KEY` 或 `SILICONFLOW_API_KEY`。两者均不可用时即时寄信返回 503、保留草稿。普通树洞回复会标明备用模板。定时信与本地即时帮助无需模型密钥 |
 
 ```sh
 npm --prefix backend start
@@ -34,6 +36,14 @@ npm --prefix backend start
 同源部署时留空 `VITE_API_URL`。前后端分开部署时，可设置 `SERVE_FRONTEND=false`，将后端的 `CORS_ORIGIN` 设为前端站点地址，并在前端构建时将 `VITE_API_URL` 设为后端站点地址，例如 `https://api.example.com`。请求路径会自动加上 `/api`。旧配置中的 `VUE_APP_API_URL` 仍可作为后备值。
 
 首页 HTML 会重新验证缓存，带内容哈希的静态资源可以长期缓存。Web 服务根据请求头提供预压缩的 Brotli 或 gzip 文件。将整个 `frontend/dist` 作为同一版本发布。背景音乐文件按 [BGM 配置说明](../frontend/public/BGM-README.md) 放入构建目录对应的公开资源位置。
+
+## 交付源码
+
+在包含 Git 历史的项目根目录运行 `npm --prefix backend run package:source`。命令使用当前已提交的 `HEAD`，生成 `artifacts/TimeCorridor-<提交前十二位>-source.zip`。同一文件已存在时会停止，工作区内尚未提交的修改不会打入包中。使用从源码包解压的副本时，直接安装依赖即可，无需再次打包。
+
+脚本只选择指定目录和类型的普通文件，保留示例配置，排除真实环境文件、数据库、日志、备份、依赖目录、构建产物及本机音乐。增加必要的源码或资源类型后，请同步更新 `backend/scripts/package-source.js` 并检查输出的排除数量。发布前仍需检查源码、图片和文档中有没有私人信息。压缩包和数据库快照都要放在公开静态目录以外。
+
+若曾将含真实配置或数据库的旧包发到外部，应撤回旧包，轮换相关模型密钥和 JWT 签名密钥，并核查数据暴露范围。更换 JWT 签名密钥会让旧登录凭据失效。
 
 ## 数据备份和恢复
 

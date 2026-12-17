@@ -12,6 +12,9 @@ pnpm-debug.log*
 # =========================
 dist/
 build/
+artifacts/
+backups/
+*.zip
 *.tsbuildinfo
 
 # =========================

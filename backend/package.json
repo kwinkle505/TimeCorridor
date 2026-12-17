@@ -8,6 +8,7 @@
     "start": "node server.js",
     "dev": "nodemon server.js",
     "backup": "node scripts/backup.js",
+    "package:source": "node scripts/package-source.js",
     "test": "node --test"
   },
   "dependencies": {
