@@ -33,6 +33,9 @@ api.interceptors.response.use(response => {
   if (error.response?.data?.message) error.message = error.response.data.message
   // 401 未授权，清除 token 跳转到登录
   if (error.response && error.response.status === 401) {
+    // 改密后，上次登录的延迟响应不能清除已经建立的新会话。
+    const active = storage.get(TOKEN_KEY, null)
+    if (active && error.config?.headers?.Authorization !== `Bearer ${active}`) return Promise.reject(error)
     storage.remove(TOKEN_KEY)
     storage.remove('current_user')
     if (window.location.pathname !== '/login') {

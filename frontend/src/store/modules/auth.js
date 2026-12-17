@@ -42,6 +42,15 @@ const mutations = {
   }
 }
 
+function syncUser(commit, user, session) {
+  if (tokenStorage.getToken() !== session) return false
+  const { id, username, nickname, role, gender, avatar } = user
+  const current = { id, username, nickname, role, gender, avatar }
+  commit('SET_USER', current)
+  storage.set(CURRENT_USER_KEY, current)
+  return true
+}
+
 const actions = {
   /**
    * 登录
@@ -95,10 +104,14 @@ const actions = {
   /**
    * 获取用户信息和统计数据
    */
-  async fetchProfile({ commit }) {
+  async fetchProfile({ commit, state }) {
+    const session = state.token
+    const original = state.user
     try {
       const data = await userApi.getProfile()
-      commit('SET_PROFILE', data)
+      if (state.token !== session || state.user?.id !== data.id) return null
+      if (state.user === original) syncUser(commit, data, session)
+      commit('SET_PROFILE', { ...data, ...state.user })
       return data
     } catch (err) {
       console.error('获取用户信息失败:', err)
@@ -109,9 +122,14 @@ const actions = {
   /**
    * 更新用户信息
    */
-  async updateProfile(_context, payload) {
+  async updateProfile({ state, commit }, payload) {
+    const session = state.token
     try {
-      await userApi.updateProfile(payload)
+      const data = await userApi.updateProfile(payload)
+      if (state.token !== session || data.id !== state.user?.id || !syncUser(commit, data, session)) {
+        return { success: false, message: '登录状态已变化，请刷新页面' }
+      }
+      if (state.profile) commit('SET_PROFILE', { ...state.profile, ...data })
       return { success: true, message: '更新成功' }
     } catch (err) {
       return { success: false, message: err.message || '更新失败' }

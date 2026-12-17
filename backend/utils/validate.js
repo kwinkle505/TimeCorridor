@@ -58,6 +58,15 @@ function validateString(value, options = {}) {
   return str
 }
 
+// 注册和改密使用同一边界，防止 bcrypt 静默截断输入。
+function validateNewPassword(value, field = '密码') {
+  if (typeof value !== 'string') throw new ValidationError(field + '格式有误')
+  const text = validateString(value, { required: true, min: 6, max: 30, field })
+  if (text !== value) throw new ValidationError(field + '首尾不能有空格')
+  if (Buffer.byteLength(text, 'utf8') > 72) throw new ValidationError(field + '最多 72 字节，请减少汉字或表情')
+  return text
+}
+
 /**
  * 校验数组类型，非数组返回空数组
  */
@@ -132,6 +141,7 @@ module.exports = {
   validateId,
   validatePagination,
   validateString,
+  validateNewPassword,
   validateArray,
   validateDate,
   toBoolean,

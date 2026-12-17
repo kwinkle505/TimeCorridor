@@ -40,18 +40,7 @@
       <div class="profile-settings">
         <section class="user-info-section">
           <h2 class="section-title">个人资料</h2>
-          <div class="user-info-row">
-            <span class="info-label">昵称</span>
-            <span class="info-value">{{ currentUser.nickname || currentUser.username }}</span>
-          </div>
-          <div class="user-info-row">
-            <span class="info-label">性别</span>
-            <el-radio-group v-model="editGender" aria-label="性别" @change="updateGender">
-              <el-radio-button value="male">男</el-radio-button>
-              <el-radio-button value="female">女</el-radio-button>
-              <el-radio-button value="secret">保密</el-radio-button>
-            </el-radio-group>
-          </div>
+          <AccountSettings :user="currentUser" :disabled="clearing || migrating || exporting" />
         </section>
 
         <!-- 数据管理 -->
@@ -79,6 +68,7 @@
 
 <script>
 import { mapState, mapGetters } from 'vuex'
+import AccountSettings from '@/components/AccountSettings.vue'
 import Favorites from '@/components/Favorites.vue'
 import storage from '@/utils/storage'
 import { userApi } from '@/api'
@@ -86,7 +76,7 @@ import { readLegacyData, importBatches } from '@/utils/legacyImport'
 
 export default {
   name: 'Profile',
-  components: { Favorites },
+  components: { Favorites, AccountSettings },
   data() {
     return {
       refreshKey: 0,
@@ -94,8 +84,7 @@ export default {
       migrating: false,
       exporting: false,
       clearing: false,
-      migrateResult: '', migrationIssues: [],
-      editGender: 'secret'
+      migrateResult: '', migrationIssues: []
     }
   },
   computed: {
@@ -124,22 +113,7 @@ export default {
       })
     }
   },
-  mounted() {
-    if (this.currentUser && this.currentUser.gender) {
-      this.editGender = this.currentUser.gender
-    }
-    this.refreshData()
-  },
-  watch: {
-    currentUser: {
-      handler(user) {
-        if (user && user.gender) {
-          this.editGender = user.gender
-        }
-      },
-      immediate: true
-    }
-  },
+  mounted() { this.refreshData() },
   methods: {
     async loadRecent() {
       try {
@@ -206,17 +180,6 @@ export default {
         this.$message.error(err.message || '清空失败，请重试')
       } finally {
         this.clearing = false
-      }
-    },
-    async updateGender() {
-      try {
-        await userApi.updateProfile({ gender: this.editGender })
-        this.$store.commit('auth/SET_USER', { ...this.currentUser, gender: this.editGender })
-        storage.set('current_user', { ...this.currentUser, gender: this.editGender })
-        this.$message.success('性别已更新')
-      } catch (err) {
-        this.editGender = this.currentUser?.gender || 'secret'
-        this.$message.error(err.message || '更新失败')
       }
     },
     async migrateOldData() {
@@ -306,9 +269,6 @@ export default {
 .timeline-link { font-size: 14px; }
 .profile-settings { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); background: var(--tc-paper); border-radius: 10px; border: 1px solid var(--tc-edge); }
 .profile-settings section { min-width: 0; padding: clamp(20px, 3.4vw, 34px); }
-.user-info-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 0; }
-.info-label { font-size: 14px; color: var(--tc-muted); min-width: 40px; }
-.info-value { font-size: 15px; overflow-wrap: anywhere; }
 .data-section { border-left: 1px dashed var(--tc-edge); }
 .data-actions, .clear-data { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .data-actions .el-button, .clear-data .el-button { margin: 0; min-height: 40px; }

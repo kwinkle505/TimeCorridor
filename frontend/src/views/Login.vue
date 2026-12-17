@@ -183,6 +183,10 @@ export default {
     }
   },
   mounted() {
+    if (this.$route.query.changed === '1') {
+      this.$message.success('密码已更新，请用新密码登录')
+      this.$router.replace('/login')
+    }
     if (this.$store.getters['auth/isLoggedIn']) {
       this.$router.replace('/')
       return

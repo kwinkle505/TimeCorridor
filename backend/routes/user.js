@@ -9,9 +9,10 @@ const { favorites } = require('../services/community')
 const { timeline } = require('../services/timeline')
 const { suggestMemories, searchMemories } = require('../services/memories')
 const { getAnnualReview } = require('../services/annualReview')
-const { validatePagination, getLocalDateString, validateEnum, validateString, handleValidationError } = require('../utils/validate')
+const { validatePagination, getLocalDateString, validateEnum, validateString, validateNewPassword, handleValidationError } = require('../utils/validate')
 
 const router = new Router({ prefix: '/api/user' })
+const passwordLimit = rateLimit({ max: 5, keyFn: ctx => ctx.state.user.id })
 const clearLimit = rateLimit({ max: 5, keyFn: ctx => ctx.state.user.id })
 
 router.get('/reply-note', auth, async ctx => {
@@ -127,8 +128,9 @@ router.put('/profile', auth, async (ctx) => {
     const updates = []
     const values = []
     if ('nickname' in fields) {
+      if (typeof fields.nickname !== 'string' || /[\r\n]/.test(fields.nickname)) ctx.throw(400, '昵称须为单行文字')
       updates.push('nickname = ?')
-      values.push(validateString(fields.nickname, { max: 30, field: '昵称' }) || null)
+      values.push(validateString(fields.nickname, { required: true, max: 30, field: '昵称' }))
     }
     if ('avatar' in fields) {
       updates.push('avatar = ?')
@@ -141,34 +143,41 @@ router.put('/profile', auth, async (ctx) => {
     if (updates.length) {
       await run(`UPDATE users SET ${updates.join(', ')} WHERE id = ?`, [...values, ctx.state.user.id])
     }
-    ctx.body = { code: 200, message: '更新成功' }
+    const data = await get('SELECT id, username, nickname, role, avatar, gender FROM users WHERE id = ?', [ctx.state.user.id])
+    ctx.set('Cache-Control', 'no-store')
+    ctx.body = { code: 200, message: '更新成功', data }
   } catch (err) {
     if (!handleValidationError(ctx, err)) throw err
   }
 })
 
 // 修改密码
-router.put('/password', auth, async (ctx) => {
-  const { oldPassword, newPassword } = ctx.request.body
+router.put('/password', auth, passwordLimit, async (ctx) => {
+  const { oldPassword, newPassword } = ctx.request.body || {}
+  ctx.set('Cache-Control', 'no-store')
+  if (typeof oldPassword !== 'string' || oldPassword.length > 128) ctx.throw(400, '请输入当前密码')
 
   try {
     validateString(oldPassword, { required: true, field: '原密码' })
-    validateString(newPassword, { required: true, min: 6, max: 30, field: '新密码' })
+    validateNewPassword(newPassword, '新密码')
   } catch (err) {
     if (!handleValidationError(ctx, err)) throw err
     return
   }
 
-  const user = await get('SELECT * FROM users WHERE id = ?', [ctx.state.user.id])
-  const valid = bcrypt.compareSync(oldPassword, user.password_hash)
+  const user = await get('SELECT id, password_hash FROM users WHERE id = ?', [ctx.state.user.id])
+  const valid = user && await bcrypt.compare(oldPassword, user.password_hash)
   if (!valid) {
     ctx.status = 400
     ctx.body = { code: 400, message: '原密码错误' }
     return
   }
 
-  const hash = bcrypt.hashSync(newPassword, 10)
-  await run('UPDATE users SET password_hash = ? WHERE id = ?', [hash, ctx.state.user.id])
+  if (oldPassword === newPassword) ctx.throw(400, '新密码不能与当前密码相同')
+  const hash = await bcrypt.hash(newPassword, 10)
+  const result = await run('UPDATE users SET password_hash = ?, auth_version = auth_version + 1 WHERE id = ? AND password_hash = ?',
+    [hash, user.id, user.password_hash])
+  if (!result.changes) ctx.throw(409, '密码已变更，请重新登录')
   ctx.body = { code: 200, message: '密码修改成功' }
 })
 

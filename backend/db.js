@@ -242,6 +242,9 @@ async function initTables() {
   if (!letterColumns.has('reply_shareable')) await run('ALTER TABLE letters ADD COLUMN reply_shareable INTEGER NOT NULL DEFAULT 0')
 
   const userColumns = (await all('PRAGMA table_info(users)')).map(column => column.name)
+  if (!userColumns.includes('auth_version')) {
+    await run('ALTER TABLE users ADD COLUMN auth_version INTEGER NOT NULL DEFAULT 0')
+  }
   if (!userColumns.includes('gender')) {
     await run("ALTER TABLE users ADD COLUMN gender TEXT DEFAULT 'secret'")
   }

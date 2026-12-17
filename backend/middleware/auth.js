@@ -16,13 +16,17 @@ async function getRequestUser(ctx) {
   const token = /^Bearer (\S+)$/i.exec(ctx.headers.authorization || '')?.[1]
   if (!token) return null
 
-  let id
+  let claims
   try {
-    id = verifyToken(token).id
+    claims = verifyToken(token)
   } catch {
     return null
   }
-  return get('SELECT id, username, role, gender FROM users WHERE id = ?', [id])
+  if (!Number.isSafeInteger(claims?.id)) return null
+  const row = await get('SELECT id, username, role, gender, auth_version FROM users WHERE id = ?', [claims.id])
+  // 旧令牌兼容版本 0。一次改密使同账号此前签发的所有令牌失效。
+  if (!row || (claims.v ?? 0) !== row.auth_version) return null
+  return { id: row.id, username: row.username, role: row.role, gender: row.gender }
 }
 
 // 验证用户登录
@@ -51,7 +55,7 @@ async function admin(ctx, next) {
 
 function generateToken(user) {
   return jwt.sign(
-    { id: user.id, username: user.username, role: user.role },
+    { id: user.id, username: user.username, role: user.role, v: user.auth_version ?? 0 },
     JWT_SECRET,
     { expiresIn: '7d' }
   )
