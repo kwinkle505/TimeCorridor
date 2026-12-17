@@ -23,11 +23,12 @@ function voiceFor({ name, parent }, content) {
 }
 
 // 这些线索只决定哪些提醒与这封信有关，不为写信人分配语气、格式或固定开头。
-function readingCues(content) {
+function readingCues(content, identity) {
   const brief = /(?:只|就|简单|简短)(?:要|想听|用|需|需要|想要)?(?:你)?(?:回|答|说|写|回复|回答)(?:我|个|复|答)?(?:一|几|两|三|四|五|半|\d+)(?:个)?(?:句|字)|(?:一句|几个字|简短|简洁)(?:话)?(?:就好|就行|即可|一点)|不用回(?:答|信|复|我|[。！\s，,]|$)|别多说|别说太多|别展开/.test(content)
   const sharing = /(?:只|就)是?想.{0,8}(?:说一声|告诉你|跟你说说)|不用回答|别问我|不用回我|不用回信/.test(content)
-  const absence = /去世|过世|离世|走了以后|走后第|你走了.{0,5}年|你不在(?:了|的第)|忌日|墓前|葬礼/.test(content)
-  const missingRecipient = /[你您](?:已经|也|都)?(?:离世|去世|过世|走了以后|走后第|走了.{0,5}年|不在(?:了|的第)|的忌日|的墓前)/.test(content)
+  const missingRecipient = /[你您](?:已经|也|都)?(?:离世|去世|过世|离开人世|不在人世|走了以后|走后第|走了.{0,5}年|不在(?:了|的第)|的忌日|的墓前)/.test(content) ||
+    /已故|已逝|在天堂的|去世的|过世的/.test(identity.name + ' ' + identity.address)
+  const absence = missingRecipient || /去世|过世|离世|离开人世|走了以后|忌日|墓前|葬礼/.test(content)
   const wondering = /你(?:当时|那时|那天)?(?:是想|是不是想|为什么|怎么会)|你当时.{0,8}(?:想|吗)|是我想多了/.test(content)
   const askedWriter = /[你您][^。！？\n]{0,48}(?:问我|问了我)/.test(content)
   const scene = missingRecipient ? null : sceneRequest(content)
@@ -67,7 +68,7 @@ function prepareLetter({ content, recipient, salutation, note, memory: selected,
   const identity = letterIdentity(recipient, salutation)
   const memory = allowsMemory(memoryOrigin, identity.name) ? selected : undefined
   const withheld = memory ? undefined : selected
-  const cues = readingCues(content)
+  const cues = readingCues(content, identity)
   const role = voiceFor(identity, content)
   const dates = letterDates(sentAt)
   const perspective = timePerspective(dates, cues) + (identity.name === '自己' ? '' :
@@ -223,7 +224,7 @@ function blockingIssues(text, letter, memoryOrigin) {
   if (cues.missingRecipient && /(?:哪天|下次|下回|明天|改天|有空|得空)[^。！？\n]{0,18}(?:我去找你|我来接你|咱俩见|我们见|咱们见|一起去|一道去|我陪你去)/.test(text)) {
     issues.push('只在信里与写信人说话，删去现实中的见面安排。')
   }
-  if (cues.absence && /我在(?:天堂|天上|另一个世界|那边)|我一直在.{0,8}(?:守着|看着|陪着)|就当是我(?:在)?(?:喊|叫)/.test(text)) {
+  if (cues.missingRecipient && /我在(?:天堂|天上|另一个世界|那边)|我一直在.{0,8}(?:守着|看着|陪着)|就当是我(?:在)?(?:喊|叫)/.test(text)) {
     issues.push('只回应来信中的想念，不宣称自己在远处看着对方，也不给巧合赋予意义。')
   }
   if (cues.missingRecipient && /喊我|叫我|我.{0,4}回.{0,2}头/.test(content)) {

@@ -57,6 +57,38 @@ test('the writer can tell us it was their first attempt without inviting a lectu
   assert.deepEqual(inspectReply(reply, first).issues, [])
 })
 
+test('a claimed visit or ride in the past needs evidence even if there is a time cue', async t => {
+  const quiet = { recipient: '十年后的哥哥', salutation: '哥', content: '末班车等了我一下。就是想跟你说一声。' }
+  const friend = { recipient: '十年后的朋友', salutation: '阿禾', content: '老车站旁那家小卖部还卖橘子汽水。我差点又买了两瓶。' }
+  const ride = '那趟末班车，我十年前也等过。'
+  const visit = '老车站旁那家小卖部，我上回去，门是关着的。'
+  const clean = '第二瓶要是给我的，那我可真舍不得拧开。'
+  const fetch = provider(t, [ride, null, visit, clean])
+  assert.equal(await generateLetterReply(quiet), null)
+  assert.equal((await generateLetterReply(friend)).reply, clean)
+  assert.equal(fetch.mock.callCount(), 4)
+  for (const index of [1, 3]) assert.doesNotMatch(fetch.mock.calls[index].arguments[1].body, /也等过|门是关着/)
+  for (const text of [ride, '十年前，我也等过那趟车。', '我10年前也坐过。']) {
+    assert.equal(inspectReply(text, prepareLetter(quiet)).usable, false, text)
+  }
+  for (const text of ['要是十年前我也等过那趟车就好了。', '我上回没去。', '我回不去十年前，可你还坐在车上。']) {
+    assert.equal(inspectReply(text, prepareLetter(quiet)).usable, true, text)
+  }
+})
+
+test('imagining a recent day never licenses a shared memory or an unsupported prior visit', () => {
+  const inspect = (text, content = '') => inspectReply(text, prepareLetter({
+    recipient: '十年后的朋友', content: content + '想听听你的近况。'
+  })).usable
+  assert.equal(inspect('昨天我路过了一家小书店。'), true)
+  assert.equal(inspect('十年前我路过那家书店。'), false)
+  assert.equal(inspect('昨天我们一起路过那家书店。'), false)
+  assert.equal(inspect('我上回去，门还开着。', '你上回去过吗？'), false)
+  assert.equal(inspect('我上回去，门还开着。', '你上回去的时候门还开着。'), true)
+  assert.equal(inspect('我们上回去过。', '你上回去过那里。'), false)
+  assert.equal(inspect('我们上回去过。', '我们上回去过那里。'), true)
+})
+
 test('a short expression of affection is not a request for news', async t => {
   const input = { recipient: '十年后的朋友', salutation: '老朋友', content: '我想你了。' }
   const fiction = '我也想你。你问我现在过得好不好，我过得挺好的。'

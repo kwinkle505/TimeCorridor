@@ -82,4 +82,13 @@ test('bereavement permits warmth on paper but never a summons or an off-page pre
   assert.equal(inspectReply('小满。外婆把你的名字写在纸上，再轻轻叫一遍。', letter).usable, true)
   const friend = prepareLetter({ recipient: '十年后的朋友', content: '外婆去世了。' })
   assert.equal(inspectReply('我在这里陪你。', friend).usable, true)
+  assert.equal(inspectReply('我一直在这儿陪着你。', friend).usable, true)
+  for (const input of [
+    { recipient: '十年后的外婆', content: '自从您离开人世，我就没再听过那首歌。' },
+    { recipient: '十年后的已故外婆', content: '想听听你的近况。' }
+  ]) {
+    const absent = prepareLetter(input)
+    assert.equal(absent.cues.scene, null)
+    assert.equal(inspectReply('我这边也常听见巷口的动静。', absent).usable, false)
+  }
 })

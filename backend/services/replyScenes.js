@@ -24,22 +24,34 @@ function sceneRequest(content) {
 }
 
 // 只拦把具体经历写成既成事实的句子。愿望、假设和当下的情绪可以自由表达。
-const time = /前几天|前两天|前些天|前天|昨天|昨晚|上次|上回|上周|上个月|最近|近来|这几天|这阵子|刚才|刚刚|今天|今早|今晚|早上|晚上/
-const activity = /路过|经过|去过|去了|见过|遇到|碰见|看见|买了|坐了|坐过|搬了|换了|修好|学会|翻出|找出|做饭|做晚饭|切菜|洗碗|下班|买菜|吃饭|吃早饭|上班|散步|坐车|骑车|开车|练琴|跑步/
-const conditional = /要是|假如|假若|如果|要能|真想|希望|多想|好想|我想|我也想|我会|我愿|我可以|我打算|我准备|我想象|仿佛|好像|就像|好比|譬如|等我|下次|改天|哪天|以后/
+const past = /(?:[零一二三四五六七八九十几两百\d]{1,4}年|多年)前|上次|上回|当年|那年|从前|以前/
+const recent = /前几天|前两天|前些天|前天|昨天|昨晚|上周|上个月|最近|近来|这几天|这阵子|刚才|刚刚|今天|今早|今晚|早上|晚上/
+const activity = /路过|经过|去过|去了|见过|遇到|碰见|看见|买了|坐了|坐过|搬了|换了|修好|学会|翻出|找出|做饭|做晚饭|切菜|洗碗|下班|买菜|吃饭|吃早饭|上班|散步|坐车|骑车|开车|练琴|跑步|等过|等了|买过|喝过|吃过|住过|去(?!世|年|向)/
+const conditional = /要是|假如|假若|如果|要能|真想|希望|多想|好想|我想(?!起)|我也想(?!起)|我会|我愿|我可以|我打算|我准备|我想象|仿佛|好像|就像|好比|譬如|等我|下次|改天|哪天|以后/
+const shared = /我们|咱们|咱俩|我[和跟与]你|你[和跟与]我/
 
-function supported(event, when, letter) {
+// 只有来信邀请讲近况时，才允许想象一个属于回信人自己的当下场景。
+// “十年前我也等过”“上回我们一起去”是过往事实，不因邀请而获得依据。
+function canImagine(cues, when, part) {
+  if (!cues.scene || past.test(when) || shared.test(part)) return false
+  return cues.scene === 'life' || (cues.imaginedDay && /今天|今早|今晚|刚才|刚刚|早上|晚上/.test(when))
+}
+
+function supported(event, when, together, letter) {
   const { content, note, memory, memoryOrigin, identity } = letter
   const self = identity.name === '自己'
   // 写给别人的旧信或自己的日记不能证明收信人做过某件事。
   const evidence = [content, note]
   if (memoryOrigin === 'same' || (self && memoryOrigin === 'journal')) evidence.push(memory)
   return evidence.filter(Boolean).some(source => source.split(/[。！？!?；;\n]/).some(sentence => {
-    if (!sentence.includes(event) || !sentence.includes(when)) return false
-    const before = sentence.split(event)[0]
-    if (/(?:没|没有|别|不要|还没|想|打算|准备|希望|会|能不能|要不要)$/.test(before)) return false
+    const position = sentence.indexOf(event, sentence.indexOf(when))
+    if (!sentence.includes(when) || position === -1) return false
+    const before = sentence.slice(0, position)
+    if (/(?:没|没有|别|不要|还没|想|打算|准备|希望|会|能不能|要不要|有没有|是否|是不是)$/.test(before) ||
+        /^(?:过|了)?[^，。！？\n]{0,10}(?:吗|没有|没去)/.test(sentence.slice(position + event.length))) return false
+    if (together) return shared.test(before)
     const speaker = before.match(/[你您我他她]/g)?.at(-1)
-    return (self && speaker === '我') || speaker === '你' || speaker === '您' || /咱俩|我们一起|咱们一起/.test(before)
+    return (self && speaker === '我') || speaker === '你' || speaker === '您' || shared.test(before)
   }))
 }
 
@@ -72,19 +84,28 @@ function inventsUpdate(text, letter) {
       if (inventsHabit(part, parts[index + 1] || '', letter)) return true
       if (!cues.scene && /我(?:已经|还|刚|早就)?替你(?:尝|试|喝|吃|看)过了/.test(part) &&
           !/你.{0,6}(?:替我|帮我).{0,5}(?:尝|试|喝|吃|看)过/.test(letter.content)) return true
-      const when = part.match(time)?.[0]
-      if (!when || !part.includes('我')) continue
-      if (cues.scene === 'life' || (cues.imaginedDay && /今天|今早|今晚|刚才|刚刚|早上|晚上/.test(when))) continue
+      // “十年前，我也等过”与“我十年前也等过”一样。只跨过独立的时间状语。
+      const previous = parts[index - 1]
+      const timeOnly = previous && (previous.match(past) || previous.match(recent))?.[0] === previous
+      const clause = timeOnly ? previous + part : part
+      const when = clause.match(past)?.[0] || clause.match(recent)?.[0]
+      if (!when || !/我|咱们|咱俩/.test(part) || canImagine(cues, when, part)) continue
       if (/我(?:最近|这阵子|这几天|近来)(?:也|正好|恰好|刚好)*(?:有|遇到|碰到|发生了)(?:了)?(?:一件|件|一桩|类似)/.test(part)) return true
-      const event = part.match(activity)?.[0]
-      if (!event) continue
-      const offset = part.indexOf(event)
-      const before = part.slice(0, offset)
-      const after = part.slice(offset + event.length)
-      if (!before.includes('我') || !before.includes(when) || /[你您他她]/.test(before.slice(before.lastIndexOf('我'))) ||
-          /我(?:记得|听说|想起|在想)|没(?:有)?$|不曾$|还没$|想$|打算$|准备$|可以$/.test(before)) continue
+      const start = clause.indexOf(when) + when.length
+      const match = activity.exec(clause.slice(start))
+      if (!match) continue
+      const event = match[0]
+      const offset = start + match.index
+      const before = clause.slice(0, offset)
+      const after = clause.slice(offset + event.length)
+      const together = shared.test(before)
+      if ((!together && before.match(/[你您我他她]/g)?.at(-1) !== '我') ||
+          /(?:没(?:有)?|不曾|还没|想|打算|准备|可以|不敢|不能|别|能不能|一定要|愿意)$/.test(before)) continue
+      // 单字“去”只认明确出行，跳过“回不去”“过去”“写下去”等。
+      if (event === '去' && !/(?:我|咱们|咱俩|回|次|前|年|天|晚|周|月|才|也|还|又|一起|亲自|专程|刚好)$/.test(before)) continue
       if (event === '看见' && /^(?:了)?(?:你写|你说|信里|这封信|这句话)/.test(after)) continue
-      if (!supported(event, when, letter)) return true
+      if (event === '等了' && /^(?:这封信|这么久|好久|很久|十年|你这句话)/.test(after)) continue
+      if (!supported(event, when, together, letter)) return true
     }
   }
   return false
