@@ -124,4 +124,8 @@ article { border-top: 1px solid var(--tc-edge); padding: 16px 0; justify-content
 article div { min-width: 0; flex: 1 1 230px; }
 article p, .preview h3 { color: var(--tc-ink); white-space: pre-wrap; font: 500 17px/1.7 var(--tc-serif); }
 .preview img { max-width: 100%; max-height: 340px; object-fit: contain; }
+@media (max-width: 520px) {
+  .toolbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .toolbar .el-button { min-height: 38px; }
+}
 </style>

@@ -18,7 +18,7 @@
       <template v-else>
         <el-tabs v-model="activeTab" type="border-card" class="admin-tabs">
           <!-- 统计数据 -->
-          <el-tab-pane label="数据统计" name="stats">
+          <el-tab-pane label="统计" name="stats">
             <div class="stats-grid" v-if="stats">
               <div class="stat-card card" v-for="s in statCards" :key="s.label">
                 <div class="stat-icon"><AppIcon :name="s.icon" /></div>
@@ -32,7 +32,7 @@
           </el-tab-pane>
 
           <!-- 用户管理 -->
-          <el-tab-pane label="用户管理" name="users">
+          <el-tab-pane label="用户" name="users">
             <div class="tab-header">
               <el-input
                 v-model="userKeyword"
@@ -92,7 +92,7 @@
           </el-tab-pane>
 
           <!-- 信件管理 -->
-          <el-tab-pane label="公开信件管理" name="letters">
+          <el-tab-pane label="公开信件" name="letters">
             <div class="tab-header">
               <el-button type="primary" icon="el-icon-refresh" @click="loadLetters">刷新</el-button>
             </div>
@@ -457,7 +457,7 @@ export default {
   .stats-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
 }
 @media (max-width: 600px) {
-  .admin-tabs :deep(.el-tabs__header .el-tabs__item) { padding-inline: 9px; font-size: 13px; }
+  .admin-tabs :deep(.el-tabs__header .el-tabs__item) { padding-inline: clamp(6px, 2vw, 10px); font-size: 13px; }
   .stats-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
   .stat-card { padding: 15px 6px; }
   .pagination-wrap { justify-content: flex-start; overflow-x: auto; }

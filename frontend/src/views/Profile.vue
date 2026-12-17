@@ -47,9 +47,9 @@
         <section class="data-section">
           <h2 class="section-title">数据管理</h2>
           <div class="data-actions">
-            <el-button plain @click="migrateOldData" :loading="migrating" :disabled="clearing || exporting || restoring">导入浏览器旧数据</el-button>
             <el-button type="primary" plain :loading="exporting" :disabled="clearing || migrating || restoring" @click="exportData">导出账号数据</el-button>
             <AccountRestore :user="currentUser" :disabled="clearing || migrating || exporting" @busy="restoring = $event" @restored="afterRestore" />
+            <el-button plain @click="migrateOldData" :loading="migrating" :disabled="clearing || exporting || restoring">导入浏览器旧数据</el-button>
           </div>
           <p class="migrate-result">导出文件含有私人内容，请妥善保管。未拆封的信和未开启的胶囊只导出基本信息，无法从该文件找回正文。</p>
           <p v-if="migrateResult" role="status" class="migrate-result">{{ migrateResult }}</p>
@@ -281,7 +281,7 @@ export default {
 .profile-settings section { min-width: 0; padding: clamp(20px, 3.4vw, 34px); }
 .data-section { border-left: 1px dashed var(--tc-edge); }
 .data-actions, .clear-data { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-.data-actions .el-button, .clear-data .el-button { margin: 0; min-height: 40px; }
+.data-actions :deep(.el-button), .clear-data .el-button { margin: 0; min-height: 40px; }
 .data-section .migrate-result, .data-section details, .clear-data p { font-size: 14px; color: var(--tc-muted); overflow-wrap: anywhere; }
 .data-section .migrate-result, .data-section details { margin-top: 12px; }
 .data-section summary { cursor: pointer; }
@@ -308,7 +308,9 @@ export default {
   .profile-page .favorites :deep(.filters button) { padding-inline: 10px; }
   .timeline-content { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
   .timeline-content time { grid-column: 1 / -1; }
-  .data-actions .el-button { padding-inline: 10px; }
+  .data-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .data-actions :deep(.el-button) { padding-inline: 4px; width: 100%; }
+  .data-actions > :last-child { grid-column: 1 / -1; }
 }
 @media (max-width: 395px) {
   .stat-card .app-icon { display: none; }

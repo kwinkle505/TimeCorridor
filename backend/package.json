@@ -3,13 +3,16 @@
   "version": "1.0.0",
   "description": "时空回廊后端服务",
   "main": "server.js",
-  "engines": { "node": "^22.13.0 || >=23.4.0" },
+  "engines": {
+    "node": "^22.13.0 || >=23.4.0"
+  },
   "scripts": {
     "start": "node server.js",
     "dev": "nodemon server.js",
     "backup": "node scripts/backup.js",
     "package:source": "node scripts/package-source.js",
-    "test": "node --test"
+    "test": "node --test",
+    "test:browser": "node scripts/browser-smoke.js"
   },
   "dependencies": {
     "@koa/cors": "^5.0.0",
@@ -22,6 +25,7 @@
     "koa-static": "^5.0.0"
   },
   "devDependencies": {
-    "nodemon": "^3.1.0"
+    "nodemon": "^3.1.0",
+    "playwright": "1.62.1"
   }
 }
