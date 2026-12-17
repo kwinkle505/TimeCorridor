@@ -6,6 +6,61 @@ const { generateLetterReply } = require('../services/ai')
 
 const mother = { recipient: '十年后的父母', salutation: '妈妈', content: '我包的馄饨全散了。' }
 
+test('the fate of a place mentioned in a letter cannot be inferred ten years later', () => {
+  const input = { recipient: '十年后的朋友', salutation: '阿禾', content: '老车站旁那家小卖部还卖橘子汽水。' }
+  const letter = prepareLetter(input)
+  for (const text of [
+    '如今那家小卖部早不在了，可我还记得柜台边摆汽水的样子。', '如今那家小卖部早不在了。',
+    '可我还记得柜台边摆汽水的样子。', '老车站早就被拆了。', '老车站早就被拆了。你会舍不得吗？'
+  ]) assert.equal(inspectReply(text, letter).usable, false, text)
+  for (const text of ['要是那家小卖部还开着就好了。', '那家小卖部还开着吗？', '我不知道车站是不是已经拆了。']) {
+    assert.equal(inspectReply(text, letter).usable, true, text)
+  }
+  const closed = prepareLetter({ ...input, content: '那家小卖部已经关门了。' })
+  assert.equal(inspectReply('小卖部关门了，真可惜。', closed).usable, true)
+})
+
+test('a name in the middle of a reply still belongs to the addressee', () => {
+  const friend = prepareLetter({ recipient: '十年后的朋友', salutation: '阿禾', content: '我差点又买了两瓶。' })
+  for (const line of ['你路过那儿，手还是先伸向两瓶。阿禾，我别的都不求。', '我还想和你喝一瓶，阿禾。']) {
+    assert.equal(inspectReply(line, friend).usable, false)
+  }
+  for (const line of ['是我，我是阿禾。', '你刚才叫的“阿禾”，我在呢。', '老朋友，我也一样。']) {
+    assert.equal(inspectReply(line, friend).usable, true)
+  }
+})
+
+test('a negated past experience still needs a basis, a present wish does not', () => {
+  const letter = prepareLetter({ recipient: '十年后的朋友', content: '我差点买了两瓶橘子汽水。' })
+  assert.equal(inspectReply('橘子汽水我后来没再喝过，不是不想，是没人分。', letter).usable, false)
+  assert.equal(inspectReply('我现在还想跟你分一瓶橘子汽水。', letter).usable, true)
+})
+
+test('short notes can lose a detached counting intro without replacing the original thought', () => {
+  const short = prepareLetter({ ...mother, content: '我想你了。' })
+  const tail = '我心里也软了一下。要是能回去，我很想听你亲口说。'
+  for (const intro of ['看到这三个字，', '这四个字，我读了好几遍。']) {
+    assert.equal(inspectReply(intro + tail, short).text, tail)
+  }
+  const question = prepareLetter({ ...mother, content: '我写了几个字？' })
+  assert.equal(inspectReply('看到这三个字，' + tail, question).text, '看到这三个字，' + tail)
+  assert.equal(inspectReply('这四个字，我读了好几遍。', short).text, '这四个字，我读了好几遍。')
+  assert.equal(inspectReply('看到这三个字，我心里也软了一下。你小时候就爱给妈妈写信。', short).usable, false)
+})
+
+test('do not turn a scene seen only in a letter into a fading first-hand memory', () => {
+  const input = { recipient: '十年后的哥哥', salutation: '哥', content: '末班车等了我一下。就是想跟你说一声。' }
+  const lines = [
+    '十年过去，站台和车门的样子我记不太清了，只记得你站在那儿，忽然想起我。',
+    '十年过去，我竟有点记不清你坐在琴凳上的样子了，只记得那个错音之后你没停。',
+    '我还记得你站在路边。'
+  ]
+  for (const line of lines) assert.equal(inspectReply(line, prepareLetter(input)).usable, false)
+  assert.equal(inspectReply(lines[2], prepareLetter({ ...input, content: '那天你也在，你看见我站在路边。' })).usable, true)
+  assert.equal(inspectReply(lines[2], prepareLetter({ ...input, recipient: '十年后的自己' })).usable, true)
+  assert.equal(inspectReply('真想回去看看你坐在琴凳上的样子。', prepareLetter(input)).usable, true)
+})
+
 test('telling a story, quoting a question or declining a story does not invite imaginary updates', () => {
   for (const content of [
     '只是想跟你说说今天发生的小事。', '想告诉你今天的一件小事。', '别讲你今天做了什么。',
@@ -416,6 +471,31 @@ test('a family update does not introduce rivalry or offer unsolicited decision a
   assert.equal(inspectReply('家里偏着谁，我不打算装看不见。', update).usable, false)
   const decision = prepareLetter({ ...mother, content: '我该选哪份工作？想听你的意见。' })
   assert.match(decision.messages[0].content, /倾向与理由/)
+})
+
+test('advice is invited by a real request, not by sharing an observation or a mishap', () => {
+  const tip = '下回包的时候，把皮边上抹点水，捏紧些。'
+  for (const text of [tip, '趁早多站一会儿。', '你应该再试一次。', '下次记得把火关小点。', '下回包的时候，边上蘸点水，捏紧些，别贪快。']) {
+    const result = inspectReply(text, prepareLetter(mother))
+    assert.equal(result.usable, true)
+    assert.match(result.issues.join(''), /没有征求建议/, text)
+  }
+  const asked = prepareLetter({ ...mother, content: '馄饨散了，怎么才能包好？' })
+  assert.deepEqual(inspectReply(tip, asked).issues, [])
+  const declined = prepareLetter({ ...mother, content: '不用给建议，听我说说就好。' })
+  assert.match(inspectReply(tip, declined).issues.join(''), /没有征求建议/)
+  for (const text of ['下次给我留两个吧。', '我记得那碗馄饨的味道。']) {
+    assert.deepEqual(inspectReply(text, prepareLetter(mother)).issues, [], text)
+  }
+  const quiet = prepareLetter({ recipient: '十年后的哥哥', content: '那趟末班车等了我一下。' })
+  assert.deepEqual(inspectReply('你写“等了我一下”，这几个字我看了好几遍。', quiet).issues, [])
+  assert.match(inspectReply('就四个字，却像把心里的话都放出来了。', quiet).issues.join(''), /几个字/)
+})
+
+test('a future partner can express uncertainty but cannot defer to a second future self', () => {
+  const partner = prepareLetter({ recipient: '十年后的爱人', content: '你说我们后来还在一起吗？' })
+  assert.equal(inspectReply('我不该替十年后的自己答。', partner).usable, false)
+  assert.equal(inspectReply('我不敢许诺以后，但我想和你一块儿吃晚饭。', partner).usable, true)
 })
 
 test('a rejected draft that mistakes a journal wish for a promise retries with the letter alone', async t => {

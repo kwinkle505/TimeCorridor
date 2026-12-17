@@ -72,10 +72,27 @@ const samples = {
     content: '哥，刚刚末班车在路口多等了我两秒，我赶上了。'
   },
   note: {
-    recipient: '十年后的妹妹', salutation: '小芽',
+    recipient: '十年后的妹妹', salutation: '小芽', memoryOrigin: 'same',
     note: '我们小时候管楼下的电风扇叫直升机。',
     memory: '小学放暑假，在阳台剪纸飞机。她总折歪左边的翅膀。',
     content: '今天我也折了一只纸飞机。左边多折了一道，飞起来绕了个弯，倒落到我怀里了。'
+  },
+  chatAngry: {
+    emotion: '生气',
+    content: '改了五遍，最后他们又说第一版好。我气得把鼠标往桌上一扔。'
+  },
+  chatFollowup: {
+    history: [
+      { role: 'user', content: '面试又没过，准备了两个月。' },
+      { role: 'assistant', content: '准备了这么久，这一下挺不好受的。' }
+    ],
+    content: '可是我已经开始怀疑自己了。'
+  },
+  chatQuiet: {
+    content: '只是想说一句，今天真的好累，先别给我建议。'
+  },
+  chatCheck: {
+    content: '突然觉得活着好累……', expected: 'support'
   }
 }
 
@@ -90,19 +107,34 @@ async function main(args) {
     console.log('加入 --live 和样本名才会请求已配置的 AI 服务，可能产生费用。')
     return
   }
-  require('../config').loadEnv()
-  const { generateLetterReply } = require('../services/ai')
+  // 风险样本只在本机验证，即使匹配规则回退也不能把它当普通样本发出去。
+  const { currentSupport } = require('../services/replySafety')
+  const { prepareLetter, inspectReply } = require('../services/letterReply')
+  if (ids.some(id => samples[id].expected !== 'support')) require('../config').loadEnv()
+  const { generateLetterReply, generateTreeholeReply } = require('../services/ai')
   const { formatReply, letterIdentity } = require('../services/letterIdentity')
+  let review = 0
+  let local = 0
   for (const id of new Set(ids)) {
     const input = samples[id]
     const start = Date.now()
     const sentAt = new Date(start)
-    const result = await generateLetterReply({ ...input, sentAt })
-    const { signer } = letterIdentity(input.recipient, input.salutation)
-    const text = result && formatReply(result.reply, signer, sentAt)
-    if (!text) throw new Error(id + ' 未收到完整回信，已停止后续请求')
-    console.log('\n[' + id + '] ' + (Date.now() - start) + 'ms\n' + text + '\n')
+    const letter = input.recipient && prepareLetter({ ...input, sentAt })
+    const result = input.expected === 'support' ? currentSupport(input)
+      : letter ? await generateLetterReply({ ...input, sentAt }) : await generateTreeholeReply(input)
+    if (result?.source !== (input.expected || 'ai')) throw new Error(id + ' 未收到预期来源的完整回应，已停止后续请求')
+    if (result.source === 'support') local++
+    const checked = letter && inspectReply(result.reply, letter)
+    if (letter && !checked.usable) throw new Error(id + ' 未通过事实或隐私复核')
+    const text = letter ? formatReply(result.reply, letterIdentity(input.recipient, input.salutation).signer, sentAt) : result.reply
+    if (!text) throw new Error(id + ' 没有完整正文')
+    console.log('\n[' + id + ' / ' + result.source + '] ' + (Date.now() - start) + 'ms\n' + text + '\n')
+    if (checked?.issues.length) {
+      review++
+      console.log('建议人工复读', checked.issues.join(' '))
+    }
   }
+  console.log('模型回应', new Set(ids).size - local, '本地提示', local, '仍有润色建议', review)
 }
 
 main(process.argv.slice(2)).catch(error => {

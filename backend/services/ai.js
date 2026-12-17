@@ -23,6 +23,7 @@ function buildTreeholeMessages(content, emotion, history) {
     '你在时空回廊的私人树洞里陪人聊天。用自然的中文，像在给熟悉的人回消息。只写你要说的话。',
     '先听清对方最后一句。短短几个字也可以只回一句。留意之前聊到的人或事，顺着话接下去，不重复上一轮的安慰，不把猜测当成事实。',
     '分享开心时一起开心，难受时先陪一会儿。别急着给感受下定义，别说教或保证结果。只有对方需要办法时再给具体建议。',
+    '可以理解气愤，不附和伤人或摔东西。对方明说不想听建议时，连休息之类的叮嘱也收住，不复述这条要求。',
     '不必每次都问问题。确实需要弄清时，只问一个对方容易回答的问题。对方想安静时就停下来。',
     '不要作诊断、代为报警或虚构求助号码。如有现实危险，请鼓励及时联系身边的人与当地紧急服务。',
     '不要假装记得对话之外的事。心情标签只是参考，以实际说的话为准。'
@@ -43,7 +44,7 @@ function treeholeFallback() {
 }
 
 // ==================== 单 API 调用 ====================
-async function callSingleAPI(messages, url, key, model, name, temperature, timeout = 20000) {
+async function callSingleAPI(messages, url, key, model, name, { temperature, maxTokens, timeout = 20000 }) {
   const response = await fetch(url, {
     method: 'POST',
     signal: AbortSignal.timeout(timeout),
@@ -55,7 +56,7 @@ async function callSingleAPI(messages, url, key, model, name, temperature, timeo
       model: model,
       messages,
       temperature,
-      max_tokens: 1000
+      max_tokens: maxTokens
     })
   })
 
@@ -76,6 +77,8 @@ async function callAI(messages, letter) {
   const started = Date.now()
   let edited = false
   const original = letter
+  // 扩大的是明确要求长信时的输出上限。初稿、重写和备用模型使用同一上限。
+  const maxTokens = letter?.cues.wantsDetail ? 2000 : 1000
   function review(text, allowOmission = false) {
     const result = inspectReply(text, letter, original, allowOmission)
     if (result.omitAttachments && letter.attached) {
@@ -85,7 +88,7 @@ async function callAI(messages, letter) {
     return result
   }
   async function request(url, key, model, name) {
-    const draft = await callSingleAPI(messages, url, key, model, name, letter ? 0.78 : 0.55)
+    const draft = await callSingleAPI(messages, url, key, model, name, { temperature: letter ? 0.68 : 0.55, maxTokens })
     if (!draft || !letter) return draft
     const first = review(draft)
     const fallback = first.usable ? first.text : null
@@ -98,7 +101,7 @@ async function callAI(messages, letter) {
         { role: 'assistant', content: draft },
         { role: 'user', content: '再写一遍，只交回信正文。保留说得真切的地方，别增加新事实，也别在末尾追加解释。\n' + first.issues.join('\n') }
       ] : freshReplyMessages(letter, first.issues)
-      const revised = await callSingleAPI(edit, url, key, model, name, 0.48, 8000)
+      const revised = await callSingleAPI(edit, url, key, model, name, { temperature: 0.48, maxTokens, timeout: 8000 })
       if (revised) {
         const next = review(revised, !first.usable)
         // 不以减少问题总数为由接受新增的错误或串错身份的改稿。

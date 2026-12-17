@@ -35,7 +35,8 @@ test('every addressee writes from the future to the original day, including clea
     for (const messages of [letter.messages, retry]) {
       assert.match(messages[0].content, /回信人（我）在2036年12月14日落笔.*寄回2026年12月14日/)
       assert.match(messages[0].content, /只有我走过了十年/)
-      assert.equal(messages[0].content.includes('原信在十年后才到你手里'), name !== '自己')
+      assert.equal(messages[0].content.includes('你从来信中得知这件事'), name !== '自己')
+      assert.doesNotMatch(messages[0].content, /点一次十年|现在才读到|还来得及/)
       assert.doesNotMatch(messages[0].content, /刚在你面前|孩子刚跟你说完|只聊眼前/)
       assert.ok(messages[1].content.endsWith(input.content))
     }
@@ -73,6 +74,25 @@ test('a familiar voice can suggest time passing without spelling out the decade'
   const dated = '真想赶在你把琴盖合上前把这封信塞进去。你刚刚弹完的那一遍，我这边再也回不去了，一想到你还坐在那里就有点羡慕。'
   assert.ok(inspectReply(plain, letter).issues.some(issue => issue.includes('十年之隔')))
   assert.deepEqual(inspectReply(dated, letter).issues, [])
+})
+
+test('the journey of a letter is not a substitute for a personal response', async t => {
+  const letter = prepareLetter(piano)
+  for (const text of [
+    '十年后我才读到这封信。', '我隔了十年才读到你的信。', '你的信走了整整十年才到我手上。',
+    '这封信在路上走了十年。', '过了10年，我终于收到了你写的信。'
+  ]) {
+    const result = inspectReply(text, letter)
+    assert.ok(result.usable)
+    assert.match(result.issues.join(''), /投递过程/, text)
+  }
+  assert.match(inspectReply('你现在还来得及，什么都来得及。', letter).issues.join(''), /来得及/)
+  assert.deepEqual(inspectReply('要是还来得及，我想把掌声送到你起身之前。', letter).issues, [])
+  const question = prepareLetter({ ...piano, content: '你什么时候收到这封信？' })
+  assert.deepEqual(inspectReply('十年后我才收到你的信。', question).issues, [])
+  const calls = mockReplies(t, '我隔了十年才读到这封信。', reply)
+  assert.equal((await generateLetterReply(piano)).reply, reply)
+  assert.equal(calls().length, 2)
 })
 
 test('a reversed letter is discarded and regenerated without showing the mistaken timeline or private information', async t => {

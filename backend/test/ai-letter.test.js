@@ -113,6 +113,18 @@ test('revision failure retains the complete draft without extra attempts', async
   assert.equal(fetch.mock.callCount(), 2)
 })
 
+test('a longer budget follows an actual request for detail and survives the one edit', async t => {
+  const { fetch } = mockProvider(t)
+  fetch.mock.mockImplementationOnce(async () => Response.json({ choices: [{ message: { content: '我也想你。' } }] }))
+  await generateLetterReply({ content: '我想你了，给我写长一点吧。' })
+  await generateLetterReply({ content: '我想你了。' })
+  await generateLetterReply({ content: '不用详细展开。' })
+  await generateTreeholeReply({ content: '想多说点。' })
+  const requests = fetch.mock.calls.map(call => JSON.parse(call.arguments[1].body))
+  assert.deepEqual(requests.map(item => item.max_tokens), [2000, 2000, 1000, 1000, 1000])
+  assert.deepEqual(requests.map(item => item.temperature), [0.68, 0.48, 0.68, 0.68, 0.55])
+})
+
 test('revise stock imagery and unsupported inferences but keep imagery from the letter', async t => {
   const { fetch, reply } = mockProvider(t)
   for (const draft of ['楼下今天好像没人在等演唱会。', '说明不是一时冲动。', '今天泡茶时很开心。']) {

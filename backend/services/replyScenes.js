@@ -74,14 +74,42 @@ function inventsHabit(part, next, letter) {
   return !evidence.some(line => source.test(line))
 }
 
+// 读到的细节可以打动回信人，却不会自动变成回信人目睹过的场景。
+function inventsWitness(text, { identity, context }) {
+  if (identity.name === '自己') return false
+  if (/(?:我们|咱们|咱俩|我[跟和与]你|你[跟和与]我).{0,8}(?:一起|当时|那天|那年|去过|都在)|[你您](?:当时|那天|那年|那时候|以前)?(?:也在|就在|陪我|在场|看见|见过|还记得)|还记得.{0,8}(?:那次|那天|那年)/.test(context)) return false
+  return text.split(/[。！？!?；;\n]/).some(sentence => {
+    if (conditional.test(sentence) || /信里|信中|你写|你说|你告诉我|你提到/.test(sentence)) return false
+    const claimsImage = /(?:我|现在|如今|有点|已经|都|快)(?:早就|也|还|快|有点|已经){0,3}(?:记不清|记不太清|记得)[^，,]{0,20}(?:样子|模样|身影|背影|神情|动作)/
+    const fading = /(?:样子|模样|身影|背影|神情|动作).{0,9}记不(?:太)?清/
+    const watched = /(?:只|还|清楚地|清清楚楚地)记得你(?:那时|当时|那天|那会儿)?(?:站在|坐在|蹲在|跑过|走进|转身)/
+    return claimsImage.test(sentence) || fading.test(sentence) || watched.test(sentence)
+  })
+}
+
+// 原信说一家店今天还开着，并没有说明十年后它会怎样。按地点和变化一起核对。
+function inventsPlace(part, context) {
+  const state = /(小卖部|店铺|铺子|车站|站台|学校|老屋|房子|影院|书店|小店|餐馆|面馆|商店|街道|老街|那家店)(?:现在|如今|后来|早就|早已|早|已经|都|也|被|又|还|一直){0,4}(不在了|没了|关门了|倒闭了|搬走了|拆了|拆掉了|拆除|改成了|换了招牌|开着)/
+  const match = state.exec(part)
+  if (!match || /也许|大概|可能|说不定|不知|是不是|会不会|吗|[?？]/.test(part)) return false
+  const [, place, change] = match
+  return !context.split(/[。！\n]/).some(line => line.includes(place) && line.includes(change) && !/[?？]|会不会|是不是|也许|要是/.test(line))
+}
+
 function inventsUpdate(text, letter) {
   const { cues } = letter
+  if (inventsWitness(text, letter)) return true
+  const places = text.split(/(?<=[。！？!?；;])|[，,\n]/)
+  if (places.some(part => !conditional.test(part) && inventsPlace(part, letter.context))) return true
   for (const sentence of text.split(/[。！？!?；;\n]/)) {
     if (!sentence) continue
     const parts = sentence.split(/[，,：:]/).map(part => part.trim())
     for (const [index, part] of parts.entries()) {
       if (conditional.test(part)) continue
       if (inventsHabit(part, parts[index + 1] || '', letter)) return true
+      // 否定式也会凭空交代十年间的生活。它与“现在不想喝”这种心情不同。
+      const stopped = /我(?:后来|从此|从那以后|这些年|这十年)(?:就|也|一直|再也|都|再){0,3}(没再|没有再|再也没|没)(?:有)?(喝|吃|买|去|见|坐|弹|唱|听|回|用)过/.exec(part)
+      if (stopped && !letter.context.includes(stopped[1] + stopped[2] + '过')) return true
       if (!cues.scene && /我(?:已经|还|刚|早就)?替你(?:尝|试|喝|吃|看)过了/.test(part) &&
           !/你.{0,6}(?:替我|帮我).{0,5}(?:尝|试|喝|吃|看)过/.test(letter.content)) return true
       // “十年前，我也等过”与“我十年前也等过”一样。只跨过独立的时间状语。
