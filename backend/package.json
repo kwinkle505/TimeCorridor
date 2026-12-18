@@ -10,6 +10,7 @@
     "start": "node server.js",
     "dev": "nodemon server.js",
     "backup": "node scripts/backup.js",
+    "verify:backup": "node scripts/verify-backup.js",
     "package:source": "node scripts/package-source.js",
     "test": "node --test",
     "test:browser": "node scripts/browser-smoke.js",

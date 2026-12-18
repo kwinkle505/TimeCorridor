@@ -10,7 +10,8 @@ test('the source allowlist includes build inputs, shared support and documentati
     'backend/test/reply-quality.test.js', 'backend/scripts/package-source.js', 'frontend/vite.config.mjs',
     'frontend/src/views/About.vue', 'frontend/src/assets/variables.less', 'frontend/public/images/post/coast.webp',
     'frontend/package.json', 'shared/support.mjs', 'docs/reply-review.md', 'docs/screenshots/write.png',
-    'backend/scripts/benchmark.js', 'backend/scripts/browser-smoke.js', 'backend/scripts/isolated-app.js', 'docs/performance.md'
+    'backend/scripts/benchmark.js', 'backend/scripts/browser-smoke.js', 'backend/scripts/isolated-app.js',
+    'backend/scripts/verify-backup.js', 'backend/test/backup.test.js', 'docs/performance.md'
   ]) assert.equal(isSourcePath(file), true, file)
 })
 

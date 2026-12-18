@@ -4,7 +4,14 @@
 
 ## 构建与启动
 
-保留项目根目录下的 `shared/`。前端构建和后端运行都需要 `shared/support.mjs`。如果只在服务器上运行后端，也要让 `shared/` 与 `backend/` 并列。升级现有站点前先做数据库快照。首次启动自动添加 `letters.reply_shareable`，旧信默认只对外展示原信，作者仍可在自己的信箱中查看回信。
+保留项目根目录下的 `shared/`。前端构建和后端运行都需要 `shared/support.mjs`。如果只在服务器上运行后端，也要让 `shared/` 与 `backend/` 并列。升级现有站点前先做数据库快照，并在副本上演练升级。
+
+首次启动会补齐缺失的字段和索引，保留已经存在的标记。
+
+- `letters.reply_shareable` 默认为 0。没有公开授权记录的旧回信仅作者可见。
+- `users.auth_version` 默认为 0。旧登录凭据仍可使用，改密后同一账号此前的登录凭据统一失效。
+- `wall_messages.is_public` 默认为 1。历史留言对登录用户可见，从账号备份恢复的留言仅作者可见。
+- `community_moderation` 存放留言和胶囊的下架原因。撤下留言后会移除相应收藏。新增查询索引只用于加快列表和统计查询。
 
 在项目根目录执行：
 
@@ -53,7 +60,12 @@ npm --prefix backend start
 
 ```sh
 npm --prefix backend run backup -- /var/backups/timecorridor/snapshot.sqlite
+npm --prefix backend run verify:backup -- /var/backups/timecorridor/snapshot.sqlite
 ```
+
+第二条命令使用刚生成的独立快照。请只检查自己信任的本站快照，确保备份目录下可用空间足够保存两份临时副本和新增索引。脚本在副本上运行现有升级逻辑，检查完整性、原有各表的字段值及重复次数、升级字段默认值、审核表和索引。脚本不启动 HTTP 服务，不输出记录正文，结束后清理临时副本。检查失败时先核对错误并保留原数据和快照。
+
+账号导出的 JSON 不含未拆信和未开胶囊的正文。站点完整恢复请使用 SQLite 快照，不要直接复制正在写入的主数据库或替换带有 WAL 文件的数据库。
 
 恢复验证时，先把该快照复制到新的数据目录。让一个测试实例的 `DB_PATH` 指向副本并使用另一个端口。通过健康检查并验证现有信件、日记和定时信后，再在维护窗口停止生产实例并切换其 `DB_PATH`。保留切换前的数据库和应用版本供回退。快照使用 SQLite 的在线 `VACUUM INTO`。 [SQLite 快照说明](https://www.sqlite.org/lang_vacuum.html)
 
