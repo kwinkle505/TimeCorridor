@@ -39,7 +39,7 @@
           <div class="now-playing">
             <div class="album" aria-hidden="true">
               <span class="vinyl"></span>
-              <img :key="track.cover" class="sleeve" :src="track.cover" alt="" width="64" height="64" />
+              <img :key="track.cover" class="sleeve" :src="track.cover" alt="" width="76" height="76" />
             </div>
             <div class="track" aria-live="polite" aria-atomic="true">
               <strong>{{ track.name }}</strong>
@@ -272,12 +272,12 @@ onBeforeUnmount(() => {
 }
 .now-playing { gap: 17px; padding: 16px 0 6px; }
 .album {
-  width: 82px; height: 64px; position: relative; flex: none;
-  .vinyl { position: absolute; right: 0; top: 2px; width: 60px; }
+  width: 94px; height: 76px; position: relative; flex: none;
+  .vinyl { position: absolute; right: 0; top: 2px; width: 72px; }
   .sleeve {
     position: absolute; inset: 0 auto 0 0; aspect-ratio: 1; border-radius: 2px;
-    object-fit: cover; background: var(--tc-paper);
-    border: 3px solid #fffaf0; box-shadow: 0 1px 5px #36160236;
+    object-fit: contain; background: #fff;
+    border: 2px solid #fffaf0; box-shadow: 0 1px 5px #36160236;
   }
 }
 .track {
