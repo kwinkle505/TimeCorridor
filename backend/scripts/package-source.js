@@ -48,7 +48,11 @@ function packageSource() {
   const fd = fs.openSync(archive, 'wx', 0o600)
   try {
     try {
-      const result = spawnSync('git', ['--literal-pathspecs', 'archive', '--format=zip', '--prefix=TimeCorridor/', revision, '--', ...files], {
+      // 不继承本机检出的 CRLF 转换，否则同一提交会产生不同的 Vue 作用域和资源哈希。
+      const result = spawnSync('git', [
+        '-c', 'core.autocrlf=false', '-c', 'core.eol=lf', '--literal-pathspecs',
+        'archive', '--format=zip', '--prefix=TimeCorridor/', revision, '--', ...files
+      ], {
         cwd: root, stdio: ['ignore', fd, 'pipe'], windowsHide: true, encoding: 'utf8'
       })
       if (result.error) throw result.error
