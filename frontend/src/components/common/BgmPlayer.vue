@@ -39,7 +39,7 @@
           <div class="now-playing">
             <div class="album" aria-hidden="true">
               <span class="vinyl"></span>
-              <span class="sleeve" :class="{ night: index % 2 }"></span>
+              <img :key="track.cover" class="sleeve" :src="track.cover" alt="" width="64" height="64" />
             </div>
             <div class="track" aria-live="polite" aria-atomic="true">
               <strong>{{ track.name }}</strong>
@@ -276,9 +276,8 @@ onBeforeUnmount(() => {
   .vinyl { position: absolute; right: 0; top: 2px; width: 60px; }
   .sleeve {
     position: absolute; inset: 0 auto 0 0; aspect-ratio: 1; border-radius: 2px;
-    background: #d69d63 url('/images/post/coast.webp') 81% center / cover;
+    object-fit: cover; background: var(--tc-paper);
     border: 3px solid #fffaf0; box-shadow: 0 1px 5px #36160236;
-    &.night { background-image: url('/images/post/moonlit.webp'); background-position: 88% center; }
   }
 }
 .track {

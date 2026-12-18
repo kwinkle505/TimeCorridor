@@ -3,8 +3,9 @@ import storage from '@/utils/storage'
 import { createMusicMixer } from './musicMixer'
 
 export const tracks = [
-  { name: 'Merry Christmas Mr. Lawrence', artist: '坂本龍一', src: '/bgm.mp3' },
-  { name: 'Luv Letter（钢琴版）', artist: 'Reach Me', src: '/bgm-2.mp3' }
+  { name: 'Merry Christmas Mr. Lawrence', artist: '坂本龍一', src: '/bgm.mp3', cover: '/record-1.jpg' },
+  { name: 'Luv Letter（钢琴版）', artist: 'Reach Me', src: '/bgm-2.mp3', cover: '/record-2.jpg' },
+  { name: 'saman', artist: 'Ólafur Arnalds', src: '/bgm-3.mp3', cover: '/record-3.jpg' }
 ]
 
 const percent = value => Number.isInteger(value) && value >= 0 && value <= 100

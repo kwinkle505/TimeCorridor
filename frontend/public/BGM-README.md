@@ -10,8 +10,9 @@
 | --- | --- | --- |
 | `bgm.mp3` | Merry Christmas Mr. Lawrence | 坂本龍一 |
 | `bgm-2.mp3` | Luv Letter（钢琴版） | Reach Me |
+| `bgm-3.mp3` | saman | Ólafur Arnalds |
 
-更换曲目时，同步更新 `frontend/src/utils/useSoundtrack.js` 里的 `tracks`。增加曲目可接着用 `/bgm-3.mp3`、`/bgm-4.mp3`。自带服务支持这些文件的分段读取，方便拖动进度和续播。音频缺失时可以手动切歌或重试，写信和读信仍可正常使用。
+三个曲目的封面分别对应《THREE》《Luv Letter》和《re:member》，文件为 `record-1.jpg` 到 `record-3.jpg`。更换曲目时，同步更新 `frontend/src/utils/useSoundtrack.js` 里的 `tracks` 和封面。增加曲目可接着用 `/bgm-4.mp3`。自带服务支持这些文件的分段读取，方便拖动进度和续播。音频缺失时可以手动切歌或重试，写信和读信仍可正常使用。
 
 ## 声音变化
 

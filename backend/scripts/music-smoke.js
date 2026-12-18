@@ -72,7 +72,7 @@ async function exercise({ base, request }) {
     page.setDefaultTimeout(10000)
     const errors = []
     const requests = []
-    const useTone = !['bgm.mp3', 'bgm-2.mp3'].every(file => existsSync(join(process.env.FRONTEND_DIST, file)))
+    const useTone = !['bgm.mp3', 'bgm-2.mp3', 'bgm-3.mp3'].every(file => existsSync(join(process.env.FRONTEND_DIST, file)))
     const fixture = useTone && tone()
     await page.addInitScript(observeAudio)
     page.on('pageerror', e => errors.push(e.message))
@@ -102,6 +102,10 @@ async function exercise({ base, request }) {
     const button = name => page.getByRole('button', { name, exact: true }).first().click()
     const record = page.locator('.record-button')
     const panel = page.locator('.music-paper')
+    const checkCover = n => wait(number => {
+      const sleeve = document.querySelector('.music-paper img.sleeve')
+      return sleeve?.naturalWidth > 0 && sleeve.src.endsWith('/record-' + number + '.jpg')
+    }, n)
     const more = page.locator('.music-more')
     const invite = page.locator('.music-invitation')
     const checkFit = async () => {
@@ -141,6 +145,7 @@ async function exercise({ base, request }) {
     assert.equal(await record.locator('.vinyl').evaluate(el => getComputedStyle(el).animationName), 'none')
     await checkFit()
     await shot('music-mobile')
+    await checkCover(1)
     await page.keyboard.press('Escape')
     await panel.waitFor({ state: 'hidden' })
     assert.ok(await more.evaluate(el => el === document.activeElement))
@@ -202,6 +207,7 @@ async function exercise({ base, request }) {
     await wait(() => playback.songs[1]?.currentTime > 0 && playback.songs[0].paused)
     assert.ok(await page.evaluate(() => playback.songs[1].currentSrc.endsWith('/bgm-2.mp3')))
     await shot('music-dark')
+    await checkCover(2)
     await panel.getByLabel('音乐音量').fill('17')
     await button('静音')
     await wait(() => playback.gains[0].value === 0 && playback.peak() === 0)
@@ -229,6 +235,12 @@ async function exercise({ base, request }) {
     await record.click()
     await wait(n => playback.songs[0]?.currentTime > n && !playback.songs[0].seeking, at)
     assert.ok(await page.evaluate(() => playback.songs[0].currentSrc.endsWith('/bgm-2.mp3')))
+    await button('下一首')
+    await checkCover(3)
+    await wait(() => playback.songs[1]?.currentTime > .2 && playback.songs[0].paused)
+    assert.ok(await page.evaluate(() => playback.songs[1].currentSrc.endsWith('/bgm-3.mp3')))
+    assert.match(await panel.locator('.track').innerText(), /saman\s+Ólafur Arnalds/)
+    await shot('music-saman')
     await button('上一首')
     await record.click()
     await wait(() => playback.songs.every(el => el.paused))
@@ -237,7 +249,7 @@ async function exercise({ base, request }) {
     assert.equal(await invite.count(), 0)
     assert.equal(await page.evaluate(() => playback.songs.length), 0)
     assert.deepEqual(errors, [])
-    console.log('PASS 切歌、暂停、静音、进度与刷新续听、交叉淡入时暂停。音源为' + (useTone ? '本地测试音' : '本机两首 MP3'))
+    console.log('PASS 三曲封面、切歌、暂停、静音、进度与刷新续听、交叉淡入时暂停。音源为' + (useTone ? '本地测试音' : '本机三首 MP3'))
   } finally { await browser.close() }
 }
 
