@@ -25,6 +25,7 @@
         v-show="!showLoading && !savedLetter"
         ref="letterForm"
         @submit="handleSubmit"
+        @writing="writing = $event"
         @reset="replyError = ''; supportOpen = false"
       />
 
@@ -74,9 +75,12 @@ import { confirmPublish } from '@/components/letter/confirmPublish'
 
 export default {
   name: 'Write',
+  inject: ['setLetterScene'],
   components: { LetterForm, LetterReply, LetterStamp, SupportCard },
   data() {
     return {
+      writing: false,
+      quietSend: false,
       showLoading: false,
       loadingText: '',
       replyText: '',
@@ -89,7 +93,18 @@ export default {
   },
   computed: {
     ...mapGetters('auth', ['isLoggedIn']),
+    letterScene() {
+      if (this.supportOpen || (this.showLoading && this.quietSend)) return 'support'
+      if (this.showLoading) return 'sending'
+      return this.writing && !this.savedLetter ? 'writing' : 'idle'
+    },
     currentUser() { return this.isLoggedIn ? this.$store.state.auth.user : null }
+  },
+  watch: {
+    letterScene(scene) { this.setLetterScene(scene) }
+  },
+  beforeUnmount() {
+    this.setLetterScene('idle')
   },
   beforeRouteLeave() {
     if (this.showLoading) {
@@ -127,6 +142,7 @@ export default {
         return this.openHelp(level, formData.isPublic ? '' : formData.requestId)
       }
       this.supportOpen = false
+      this.quietSend = !!level
       this.showLoading = true
       window.scrollTo(0, 0)
       this.loadingText = formData.deliverOn ? '正在封存信件…' : '等一封从十年后寄来的信…'

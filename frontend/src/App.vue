@@ -2,7 +2,7 @@
   <el-config-provider :locale="locale">
     <div class="app-shell" :class="{ 'dark-mode': darkMode }">
       <a href="#main-content" class="skip-link">跳到主要内容</a>
-      <AppHeader v-show="!$route.meta.hideHeader"><BgmPlayer /></AppHeader>
+      <AppHeader v-show="!$route.meta.hideHeader"><BgmPlayer ref="music" /></AppHeader>
       <main id="main-content" class="main-content" tabindex="-1">
         <router-view v-slot="{ Component, route }">
           <transition name="page">
@@ -29,6 +29,9 @@ import { formatDate } from '@/utils/helpers'
 export default {
   name: 'App',
   components: { AppHeader, AppFooter, BackToTop, BgmPlayer },
+  provide() {
+    return { setLetterScene: scene => this.$refs.music?.setScene(scene) }
+  },
   data() {
     return { locale, visitKey: '' }
   },

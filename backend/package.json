@@ -13,7 +13,8 @@
     "verify:backup": "node scripts/verify-backup.js",
     "package:source": "node scripts/package-source.js",
     "test": "node --test",
-    "test:browser": "node scripts/browser-smoke.js",
+    "test:browser": "node scripts/browser-smoke.js && node scripts/music-smoke.js",
+    "test:music": "node scripts/music-smoke.js",
     "benchmark": "node scripts/benchmark.js"
   },
   "dependencies": {

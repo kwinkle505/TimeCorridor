@@ -98,7 +98,14 @@ app.use(aiRoutes.routes()).use(aiRoutes.allowedMethods())
 app.use(statsRoutes.routes()).use(statsRoutes.allowedMethods())
 app.use(router.routes()).use(router.allowedMethods())
 
-if (frontend) app.use(frontend)
+if (frontend) {
+  app.use(frontend)
+  app.on('error', (err, ctx) => {
+    // Seeking or switching songs cancels an in-flight media response.
+    if (ctx?.headerSent && ctx.type === 'audio/mpeg' && ['ECONNRESET', 'EPIPE'].includes(err.code)) return
+    app.onerror(err)
+  })
+}
 app.use(ctx => {
   if (ctx.path === '/api' || ctx.path.startsWith('/api/')) ctx.throw(404, '接口不存在')
 })

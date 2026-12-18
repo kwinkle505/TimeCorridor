@@ -22,7 +22,7 @@
         </el-dropdown>
       </nav>
 
-      <div class="header-actions">
+      <div class="header-actions" @click="closeMobileMenu()">
         <router-link v-if="currentUser" to="/inbox" class="icon-button mobile-inbox" aria-label="我的信箱">
           <AppIcon name="el-icon-message" />
           <span v-if="unreadDeliveries" class="delivery-indicator mobile-delivery">{{ unreadDeliveries }}</span>
@@ -52,7 +52,7 @@
 
         <button ref="menuButton" type="button" class="icon-button mobile-trigger"
           :aria-label="mobileMenuOpen ? '关闭菜单' : (unreadDeliveries ? '打开菜单，' + unreadDeliveries + ' 封定时信待查看' : '打开菜单')" :aria-expanded="String(mobileMenuOpen)"
-          aria-controls="mobile-navigation" @click="mobileMenuOpen = !mobileMenuOpen">
+          aria-controls="mobile-navigation" @click.stop="mobileMenuOpen = !mobileMenuOpen">
           <AppIcon :name="mobileMenuOpen ? 'el-icon-close' : 'el-icon-menu'" />
         </button>
       </div>
@@ -316,14 +316,14 @@ export default {
   .mobile-inbox { display: flex; }
   .header-actions { gap: 0; }
 }
-@media (max-width: 415px) {
+@media (max-width: 455px) {
   .header-inner { gap: 3px; padding-inline: 8px; }
   .logo-link { gap: 4px; }
   .logo-icon { width: 33px; height: 32px; }
   .logo-text { font-size: 18px; }
   .login-link { padding-inline: 10px; margin-left: 2px; min-height: 34px; }
 }
-@media (max-width: 345px) {
+@media (max-width: 355px) {
   .logo-icon { width: 29px; }
   .logo-text { font-size: 16px; }
   .icon-button { width: 38px; }

@@ -175,7 +175,7 @@ function createForm() {
 export default {
   name: 'LetterForm',
   components: { MemoryPicker, LetterPaper, LetterStamp, RecipientStamp },
-  emits: ['submit', 'reset'],
+  emits: ['submit', 'reset', 'writing'],
   data() {
     return {
       choosing: true, customName: '',
@@ -226,6 +226,7 @@ export default {
     window.removeEventListener('beforeunload', this.warnBeforeClose)
   },
   watch: {
+    hasText(value) { this.$emit('writing', value) },
     'form.salutation'() {
       this.resetContext()
     },
@@ -261,6 +262,7 @@ export default {
     }
   },
   computed: {
+    hasText() { return !!this.form.content.trim() },
     submission() {
       const { content, recipient, salutation, moods, deliveryMode, deliverOn, isPublic } = this.form
       return { content, recipient, salutation, moods, deliveryMode, deliverOn, isPublic,

@@ -44,6 +44,8 @@ npm --prefix backend start
 
 首页 HTML 会重新验证缓存，带内容哈希的静态资源可以长期缓存。Web 服务根据请求头提供预压缩的 Brotli 或 gzip 文件。将整个 `frontend/dist` 作为同一版本发布。背景音乐文件按 [BGM 配置说明](../frontend/public/BGM-README.md) 放入构建目录对应的公开资源位置。
 
+背景音乐的拖动与续听需要服务器支持单段 HTTP Range。自带服务支持根目录的 `bgm.mp3` 和 `bgm-数字.mp3`。如由其他静态服务器或反向代理提供音频，请保留请求头 `Range` 和响应头 `Content-Range`。用 `curl -sS -D - --range 0-1 http://127.0.0.1:3001/bgm.mp3 -o range-test.bin` 检查，应收到 206 和前两个字节。
+
 ## 交付源码
 
 在包含 Git 历史的项目根目录运行 `npm --prefix backend run package:source`。命令使用当前已提交的 `HEAD`，生成 `artifacts/TimeCorridor-<提交前十二位>-source.zip`。同一文件已存在时会停止，工作区内尚未提交的修改不会打入包中。使用从源码包解压的副本时，直接安装依赖即可，无需再次打包。
