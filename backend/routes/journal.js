@@ -18,8 +18,8 @@ router.get('/', auth, async (ctx) => {
   }
   const entries = await all(`
     SELECT id, entry_date, mood, content FROM journal_entries
-    WHERE user_id = ? AND substr(entry_date, 1, 7) = ? ORDER BY entry_date DESC
-  `, [ctx.state.user.id, month])
+    WHERE user_id = ? AND entry_date BETWEEN ? AND ? ORDER BY entry_date DESC
+  `, [ctx.state.user.id, month + '-01', month + '-31'])
   ctx.set('Cache-Control', 'no-store')
   ctx.body = { code: 200, data: { entries, month, today, moods: journalMoods } }
 })

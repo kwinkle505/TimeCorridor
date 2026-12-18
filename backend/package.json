@@ -12,7 +12,8 @@
     "backup": "node scripts/backup.js",
     "package:source": "node scripts/package-source.js",
     "test": "node --test",
-    "test:browser": "node scripts/browser-smoke.js"
+    "test:browser": "node scripts/browser-smoke.js",
+    "benchmark": "node scripts/benchmark.js"
   },
   "dependencies": {
     "@koa/cors": "^5.0.0",

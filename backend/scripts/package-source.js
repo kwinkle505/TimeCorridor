@@ -21,7 +21,7 @@ function isSourcePath(file) {
     /^shared\/[\w.-]+\.m?js$/.test(file) ||
     /^frontend\/(?:index\.html|(?:vite|eslint)\.config\.mjs|src\/.+\.(?:m?js|vue|less|css))$/.test(file) ||
     /^frontend\/public\/(?:BGM-README\.md|.+\.(?:svg|png|jpe?g|webp|ico|woff2?))$/.test(file) ||
-    /^docs\/(?:deploy\.md|illustrations\.md|reply-review\.md|screenshots\/[\w.-]+\.png)$/.test(file)
+    /^docs\/(?:deploy\.md|illustrations\.md|reply-review\.md|performance\.md|screenshots\/[\w.-]+\.png)$/.test(file)
 }
 
 function verifyExample(example) {

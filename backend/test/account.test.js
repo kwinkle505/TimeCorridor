@@ -218,3 +218,51 @@ test('the wall requires sign-in and moderation removes all public paths while ke
   await db.transaction(({ run }) => clearUserContent(run, owner.id))
   assert.equal((await request('admin/community/history', token)).total, 0)
 })
+
+test('parallel registration of the same username returns one account and one validation error', async () => {
+  const username = random()
+  const payload = JSON.stringify({ username, password: random() })
+  const submit = () => fetch('http://127.0.0.1:' + server.address().port + '/api/auth/register', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload
+  }).then(r => r.json())
+  const results = await Promise.all([submit(), submit()])
+  assert.deepEqual(results.map(r => r.code).sort(), [200, 400])
+  assert.equal(results.find(r => r.code === 400).message, '用户名已被注册')
+  assert.equal((await db.get('SELECT count(*) n FROM users WHERE username=?', [username])).n, 1)
+})
+
+test('indexed feeds preserve time zones, ties, filters, totals and saved-only pagination', async () => {
+  const owner = await account()
+  const viewer = await account()
+  const stamp = '2022-06-20 08:30:00'
+  const create = async (value, time, likes, visible = 1) => (await db.run(
+    'INSERT INTO wall_messages(user_id,type,content,created_at,likes,is_public) VALUES(?,?,?,?,?,?)',
+    [owner.id, 'reflect', value, time, likes, visible])).lastID
+  const first = await create('第一条', stamp, 8)
+  const second = await create('同一时刻', '2022-06-20T16:30:00+08:00', 8)
+  const latest = await create('最新', '2022-06-20 08:31:00', 1)
+  await create('仅作者', '2022-06-20 08:32:00', 99, 0)
+  await request('wall/' + first + '/bookmark', viewer.token, 'PUT', { saved: true })
+  const url = 'wall?type=reflect'
+  const all = await request(url, viewer.token)
+  assert.equal(all.total, 3)
+  assert.equal(all.totalLikes, 17)
+  assert.deepEqual(all.list.map(r => r.id), [latest, second, first])
+  assert.equal((await request(url + '&sort=hot&page=2&size=1', viewer.token)).list[0].id, first)
+  const saved = await request(url + '&saved=1', viewer.token)
+  assert.equal(saved.total, 1)
+  assert.equal(saved.totalLikes, 8)
+  assert.equal(saved.list[0].id, first)
+  assert.equal((await request(url + '&saved=1', owner.token)).total, 0)
+  const addStory = (date, likes, shared, due) => db.run(
+    "INSERT INTO letters(user_id,recipient,content,reply,is_public,created_at,likes,reply_shareable,deliver_on) VALUES(?,'朋友','河岸','帆船',1,?,?,?,?)",
+    [owner.id, date, likes, shared, due])
+  await addStory(stamp, 10, 0, null)
+  await addStory('2022-06-20 08:32:00', 7, 1, null)
+  await addStory('2022-06-20 08:33:00', 80, 1, '2999-01-01')
+  const feed = await request('letters/public?q=河岸&sort=hot', viewer.token)
+  assert.equal(feed.total, 2)
+  assert.equal(feed.totalLikes, 17)
+  assert.deepEqual(feed.list.map(row => row.reply), ['', '帆船'])
+  assert.equal((await request('letters/public?q=帆船', viewer.token)).total, 1)
+})

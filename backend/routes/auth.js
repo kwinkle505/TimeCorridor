@@ -43,8 +43,9 @@ router.post('/register', authLimit, async (ctx) => {
     const hash = await bcrypt.hash(validPassword, 10)
     const result = await run(`
       INSERT INTO users (username, password_hash, nickname, gender)
-      VALUES (?, ?, ?, ?)
+      VALUES (?, ?, ?, ?) ON CONFLICT(username) DO NOTHING
     `, [validUsername, hash, safeNickname, safeGender])
+    if (!result.changes) ctx.throw(400, '用户名已被注册')
 
     const user = await get('SELECT id, username, nickname, role, avatar, gender FROM users WHERE id = ?', [result.lastID])
     const token = generateToken(user)

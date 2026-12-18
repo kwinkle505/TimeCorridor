@@ -50,16 +50,19 @@ async function listPosts(kind, userId, query, { page, size, offset }) {
     conditions.push('p.id <> ?')
     args.push(Number(query.skip))
   }
-  const from = `FROM ${table} p
-    LEFT JOIN bookmarks b ON b.user_id = ? AND b.kind = ? AND b.target_id = p.id
-    WHERE ${conditions.join(' AND ')}`
+  const source = `FROM ${table} p`
+  const filter = ' WHERE ' + conditions.join(' AND ')
+  const from = source + ' LEFT JOIN bookmarks b ON b.user_id = ? AND b.kind = ? AND b.target_id = p.id' + filter
   const params = [userId, kind, ...args]
   const fields = kind === 'story'
     ? `p.*, ${replySourceSQL('p')}, (SELECT nickname FROM users WHERE id = p.user_id) AS author_name`
     : 'p.id, p.content, p.type, p.likes, p.created_at'
   const order = query.sort === 'hot' ? 'p.likes DESC, ' : kind === 'wall' && query.sort === 'random' ? 'random(), ' : ''
   return transaction(async ({ get, all }) => {
-    const stats = await get(`SELECT COUNT(*) AS total, coalesce(sum(p.likes),0) AS totalLikes ${from}`, params)
+    // 仅“我的收藏”需要为统计匹配收藏表，普通列表只在取当前页时标记收藏状态。
+    const savedOnly = query.saved === '1'
+    const stats = await get('SELECT COUNT(*) AS total, coalesce(sum(p.likes),0) AS totalLikes ' +
+      (savedOnly ? from : source + filter), savedOnly ? params : args)
     const list = await all(`SELECT ${fields}, b.user_id IS NOT NULL AS saved,
       EXISTS (SELECT 1 FROM ${likes} WHERE user_id = ? AND ${key} = p.id) AS liked
       ${from} ORDER BY ${order}julianday(p.created_at) DESC, p.id DESC LIMIT ? OFFSET ?`,
