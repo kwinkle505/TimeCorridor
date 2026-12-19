@@ -4,6 +4,7 @@ const { ValidationError, validateDate, getLocalDateString } = require('../utils/
 const { journalMoods } = require('./journal')
 const { unsafeResponse } = require('./replySafety')
 const { readableLetterSQL } = require('./letterDelivery')
+const { encodeCapsuleItems } = require('./capsuleItems')
 
 // 预览凭据仅在当前进程有效，不在服务器暂存上传的文件。
 const previewKey = randomBytes(32)
@@ -39,20 +40,6 @@ function list(raw, limit) {
 function tags(raw) {
   return JSON.stringify(list(raw, 20).map(tag => text(tag, 80, true)))
 }
-function capsuleItems(raw) {
-  const items = list(raw, 50).map(item => {
-    if (typeof item === 'string') return text(item, 100, true)
-    check(object(item) && ['photo', 'word', 'sentence', 'song', 'secret', 'wish'].includes(item.type))
-    const clean = { type: item.type, content: text(item.content, 10000) }
-    if (item.image) {
-      check(item.type === 'photo' && typeof item.image === 'string' &&
-        /^data:image\/(?:png|jpeg|gif|webp|avif|bmp);base64,[A-Za-z0-9+/]+={0,2}$/.test(item.image))
-      clean.image = item.image
-    }
-    return clean
-  })
-  return JSON.stringify(items)
-}
 function safeReply(row, counts) {
   const reply = text(row.reply, 12000)
   if (reply && unsafeResponse(reply)) {
@@ -80,7 +67,8 @@ const readers = {
     if (r.opened !== 1 || r.items == null || (typeof r.open_date === 'string' && r.open_date.slice(0, 10) > today)) return locked
     const date = text(r.open_date, 50, true)
     day(date.slice(0, 10), today)
-    return { name: text(r.name, 100, true), items: capsuleItems(r.items), created_at: stamp(r.created_at),
+    const items = encodeCapsuleItems(JSON.parse(text(r.items, 3 * 1024 * 1024, true)), { legacy: true })
+    return { name: text(r.name, 100, true), items, created_at: stamp(r.created_at),
       open_date: date, opened: 1, is_public: 0 }
   },
   wall_messages: r => ({

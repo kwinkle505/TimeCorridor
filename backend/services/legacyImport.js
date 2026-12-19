@@ -1,4 +1,5 @@
 const { transaction } = require('../db')
+const { encodeCapsuleItems } = require('./capsuleItems')
 const { validateString, validateDate, validateArray, ValidationError, toBoolean } = require('../utils/validate')
 
 // 唯一性按账号、记录原文及原时间判断。之后改变的公开状态、点赞和开启状态不参与匹配。
@@ -41,11 +42,12 @@ function normalize(kind, row) {
       song: text(row.song, '歌曲', 200)
     })
   } else if (kind === 'capsules') {
+    if (typeof row.name === 'string' && row.name.includes('\0')) throw new ValidationError('胶囊名称格式有误')
     const date = text(row.openDate || row.open_date, '开启日期', 50, true)
     validateDate(date.slice(0, 10), true)
     Object.assign(fields, {
       name: text(row.name, '胶囊名称', 100) || '时光胶囊',
-      items: list(row.items, 50), open_date: date
+      items: encodeCapsuleItems(row.items ?? [], { legacy: true }), open_date: date
     })
     extra.is_public = visibility
     extra.opened = toBoolean(row.isOpened ?? row.opened)

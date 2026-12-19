@@ -80,17 +80,20 @@ async function searchMemories(userId, today, { keyword = '', size, offset, targe
 }
 
 function rank(a, b) {
-  return b.score - a.score || b.day.localeCompare(a.day) || b.id - a.id
+  return Number(b.canAttach) - Number(a.canAttach) || b.score - a.score || b.day.localeCompare(a.day) || b.id - a.id
 }
 
 async function suggestMemories(uid, today, input) {
   const terms = keyPhrases(input.content)
   const partner = recipientKey(input)
+  const name = letterIdentity(input.recipient, input.salutation).name
   const body = input.content.trim()
   const choices = []
   let recent
   for (const [kind, sql] of Object.entries(sources)) {
     if (kind === 'letter' ? !partner : !terms.length) continue
+    // 下方只接纳同一称呼的旧信。提前筛选也要和最终排序使用相同的附加权限。
+    const canAttach = allowsMemory(kind === 'letter' ? 'same' : 'journal', name)
     // 按主键翻页，让长信和大信箱的内存用量有上限，不为推荐复制或建立另一份私人档案。
     let after = 0
     const batch = 100
@@ -106,7 +109,7 @@ async function suggestMemories(uid, today, input) {
         const match = bestMatch(row.body, terms)
         if (!match) continue
         const score = match.score + (kind === 'letter' ? 1 : 0)
-        if (choices.length === 3 && score < choices.at(-1).score) continue
+        if (choices.length === 3 && rank({ canAttach, score, day: row.day, id: row.id }, choices[2]) >= 0) continue
         const item = preview(row, match.index, input, true)
         if (!item.excerpt) continue
         const candidate = { ...item, score, term: row.body.slice(match.index, match.index + match.term.length) }
@@ -125,9 +128,14 @@ async function suggestMemories(uid, today, input) {
     }
   }
   const list = choices.map(({ score, ...entry }) => entry)
-  if (!list.length && recent) {
+  if (!list.some(item => item.canAttach) && recent) {
     const item = preview(recent, recent.body.search(/\S/), input, true)
-    if (item.excerpt) list.push({ ...item, term: '' })
+    if (item.excerpt) {
+      const duplicate = list.findIndex(entry => entry.excerpt === item.excerpt)
+      if (duplicate >= 0) list.splice(duplicate, 1)
+      list.unshift({ ...item, term: '' })
+      if (list.length > 3) list.pop()
+    }
   }
   return { list, today }
 }

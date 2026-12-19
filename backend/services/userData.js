@@ -1,10 +1,11 @@
 const { forgetReplies } = require('./sendLetter')
+const { clearTreehole } = require('./treeholeContext')
 const { transaction } = require('../db')
 const { getLocalDateString } = require('../utils/validate')
 const { describeLetter } = require('./letterDelivery')
 
 const contentTables = [
-  'reply_notes', 'letters', 'capsules', 'wall_messages', 'treehole_messages',
+  'reply_notes', 'letters', 'capsules', 'wall_messages',
   'bookmarks', 'challenge_records', 'quote_favorites', 'user_visit_days', 'user_badges', 'journal_entries'
 ]
 const likeTables = [
@@ -27,7 +28,7 @@ function exportUserData(userId) {
     if (!profile) return null
 
     const data = { version: 1, profile }
-    for (const table of contentTables) {
+    for (const table of [...contentTables, 'treehole_messages']) {
       data[table] = await all(`SELECT * FROM ${table} WHERE user_id = ? ORDER BY rowid`, [userId])
     }
     const today = getLocalDateString()
@@ -42,6 +43,7 @@ function exportUserData(userId) {
 
 async function clearUserContent(run, userId) {
   forgetReplies(userId)
+  clearTreehole(run, userId)
   await run('DELETE FROM letter_receipts WHERE user_id = ?', [userId])
   for (const [content, likes, foreignKey] of likeTables) {
     await run(`

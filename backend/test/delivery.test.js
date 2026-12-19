@@ -19,9 +19,9 @@ const { letterIdentity, formatReply } = require('../services/letterIdentity')
 const http = global.fetch
 let server, user, admin
 
-async function account(role) {
-  const { lastID: id } = await db.run("INSERT INTO users(username, password_hash, role) VALUES (?, 'test', ?)", [role, role])
-  return { id, token: generateToken({ id, role, username: role }) }
+async function account(role, username = role) {
+  const { lastID: id } = await db.run("INSERT INTO users(username, password_hash, role) VALUES (?, 'test', ?)", [username, role])
+  return { id, token: generateToken({ id, role, username }) }
 }
 
 before(async () => {
@@ -45,6 +45,7 @@ async function request(owner, route, body, method = body ? 'POST' : 'GET', statu
   })
   const result = await res.json()
   assert.equal(res.status, status, JSON.stringify(result))
+  if (route.startsWith('letters/receipts/') && status === 200) assert.match(res.headers.get('cache-control'), /no-store/)
   return result.data
 }
 function letter(overrides = {}) {
@@ -54,6 +55,40 @@ function provider(t) {
   return t.mock.method(global, 'fetch', async () => Response.json({
     choices: [{ message: { content: '给我留两个。我想尝尝你包的。\n\n—— 爱你的爸妈' } }]
   }))
+}
+
+function pauseFirstReply(t) {
+  const started = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  const ai = provider(t)
+  ai.mock.mockImplementationOnce(async () => {
+    started.resolve()
+    await release.promise
+    return Response.json({ choices: [{ message: { content: '给我留两个。我想尝尝你包的。' } }] })
+  })
+  return { ai, started: started.promise, resume: release.resolve }
+}
+
+for (const route of ['treehole/my', 'user/data']) {
+  test('clearing ' + route + ' cancels late treehole writes for that account only', async t => {
+    const password = randomBytes(8).toString('hex')
+    const owner = await request(user, 'auth/register', { username: randomBytes(8).toString('hex'), password })
+    const { started, resume } = pauseFirstReply(t)
+    const stale = request(owner, 'treehole', { content: '正在路上的消息' }, 'POST', 409)
+    await Promise.race([started, stale])
+    try {
+      await request(owner, route, route === 'user/data' ? { password } : null, 'DELETE')
+      assert.equal((await request(owner, 'treehole/my')).total, 0)
+      await request(admin, 'treehole', { content: '另一个账号的消息' })
+      await request(owner, 'treehole', { content: '新的话题' })
+    } finally {
+      resume()
+      await stale
+    }
+    assert.deepEqual((await request(owner, 'treehole/my')).list.map(m => m.content), ['新的话题'])
+    assert.equal((await request(admin, 'treehole/my')).list[0].content, '另一个账号的消息')
+    assert.equal((await request(owner, 'user/data')).profile.treehole_version, undefined)
+  })
 }
 
 test('identity and signature reflect the actual recipient and leap years', () => {
@@ -91,12 +126,79 @@ test('concurrent sends and lost responses replay once per account with consisten
   assert.doesNotMatch(JSON.stringify(saved), /仅本次|旧日记|fingerprint/)
 })
 
+test('receipt lookup is owner-only and distinguishes a running delivery from a stored letter', async t => {
+  const owner = await account('user', 'receipt-owner')
+  const body = letter({ note: '只给妈妈的便笺' })
+  const route = 'letters/receipts/' + body.requestId
+  await request(owner, 'letters/receipts/bad', null, 'GET', 400)
+  assert.deepEqual(await request(owner, route), { status: 'missing' })
+  const { ai, started, resume } = pauseFirstReply(t)
+  const sent = request(owner, 'letters/send', body)
+  await Promise.race([started, sent])
+  try {
+    assert.deepEqual(await request(owner, route), { status: 'processing' })
+    assert.deepEqual(await request(admin, route), { status: 'missing' })
+    await request(owner, 'letters/send', { ...body, note: '不同的便笺' }, 'POST', 409)
+  } finally { resume() }
+  const saved = await sent
+  assert.deepEqual(await request(owner, route), { status: 'delivered', letterId: saved.id })
+  assert.deepEqual(await request(admin, route), { status: 'missing' })
+  assert.equal(ai.mock.callCount(), 1)
+  await request(owner, 'letters/' + saved.id, null, 'DELETE')
+  assert.deepEqual(await request(owner, route), { status: 'missing' })
+})
+
+test('clearing account data invalidates a running letter even if a new send reuses its number', async t => {
+  const password = randomBytes(8).toString('hex')
+  const owner = await request(user, 'auth/register', { username: randomBytes(8).toString('hex'), password })
+  const { ai, started, resume } = pauseFirstReply(t)
+  const body = letter()
+  const route = 'letters/receipts/' + body.requestId
+  const stale = request(owner, 'letters/send', body, 'POST', 409)
+  await Promise.race([started, stale])
+  try {
+    await request(owner, 'user/data', { password }, 'DELETE')
+    assert.deepEqual(await request(owner, route), { status: 'missing' })
+    const next = await request(owner, 'letters/send', { ...body, content: '后来我还学会了做面条。' })
+    assert.deepEqual(await request(owner, route), { status: 'delivered', letterId: next.id })
+  } finally {
+    resume()
+    await stale
+  }
+  assert.equal(ai.mock.callCount(), 2)
+  const { list } = await request(owner, 'letters/my')
+  assert.deepEqual(list.map(row => row.content), ['后来我还学会了做面条。'])
+})
+
+test('replays and receipt checks do not spend the shared AI quota, new generations still do', async t => {
+  const owner = await account('user', 'quota-owner')
+  const ai = provider(t)
+  const body = letter()
+  const route = 'letters/receipts/' + body.requestId
+  const first = await request(owner, 'letters/send', body)
+  for (let i = 0; i < 12; i++) {
+    assert.deepEqual(await request(owner, 'letters/send', body), first)
+    assert.deepEqual(await request(owner, route), { status: 'delivered', letterId: first.id })
+  }
+  assert.equal(ai.mock.callCount(), 1)
+  await request(owner, 'treehole', { content: '今天我去看花了。' })
+  for (let i = 0; i < 8; i++) await request(owner, 'letters/send', letter())
+  const blocked = letter()
+  await request(owner, 'letters/send', blocked, 'POST', 429)
+  assert.deepEqual(await request(owner, 'letters/receipts/' + blocked.requestId), { status: 'missing' })
+  assert.deepEqual(await request(owner, 'letters/send', body), first)
+  assert.deepEqual(await request(owner, route), { status: 'delivered', letterId: first.id })
+  await request(owner, 'letters/send', letter({ deliverOn: '2099-01-01' }))
+  assert.equal(ai.mock.callCount(), 10)
+})
+
 test('database failure after generation reuses the response and commits only once', async t => {
   const ai = provider(t)
   const body = letter({ content: '临时写入失败' })
   await db.run("CREATE TEMP TRIGGER fail_save BEFORE INSERT ON letters BEGIN SELECT RAISE(ABORT, 'fixture'); END")
   try { await assert.rejects(sendLetter(user.id, body), /fixture/) }
   finally { await db.run('DROP TRIGGER fail_save') }
+  assert.deepEqual(await request(user, 'letters/receipts/' + body.requestId), { status: 'failed' })
   const data = await sendLetter(user.id, body)
   assert.equal(ai.mock.callCount(), 1)
   assert.equal((await db.get('SELECT COUNT(*) n FROM letters WHERE content=?', [body.content])).n, 1)
@@ -145,6 +247,7 @@ test('a rejected public reply is not saved and the same request can be retried',
   ai.mock.mockImplementationOnce(invalid, 1)
   const body = letter({ content: '能留一碗给你吗', isPublic: true })
   await request(admin, 'letters/send', body, 'POST', 503)
+  assert.deepEqual(await request(admin, 'letters/receipts/' + body.requestId), { status: 'failed' })
   const count = () => db.get('SELECT count(*) AS n FROM letters WHERE content=?', [body.content])
   assert.equal((await count()).n, 0)
   assert.equal(ai.mock.callCount(), 2)
@@ -158,6 +261,7 @@ test('scheduled requests do not call AI or disclose the sealed text', async t =>
   const ai = provider(t)
   const body = letter({ deliverOn: '2099-01-01' })
   const a = await request(user, 'letters/send', body)
+  assert.deepEqual(await request(user, 'letters/receipts/' + body.requestId), { status: 'delivered', letterId: a.id })
   assert.deepEqual(await request(user, 'letters/send', body), a)
   assert.equal(ai.mock.callCount(), 0)
   const locked = await request(user, 'letters/my/' + a.id)

@@ -167,6 +167,24 @@ const actions = {
     return newLetter
   },
 
+  async recoverLetter({ commit, rootState }, requestId) {
+    const session = rootState.auth.token
+    const checkSession = () => {
+      if (!session || session !== tokenStorage.getToken() || session !== rootState.auth.token) {
+        throw new Error('登录账号已变化，请回原账号查看信箱')
+      }
+    }
+    checkSession()
+    const receipt = await letterApi.getReceipt(requestId)
+    checkSession()
+    if (receipt.status !== 'delivered') return receipt
+    const record = await letterApi.getMyLetter(receipt.letterId)
+    checkSession()
+    const letter = { ...record, isPublic: !!record.is_public, deliverOn: record.deliver_on }
+    commit('ADD_LETTER', letter)
+    return { ...receipt, letter }
+  },
+
   /**
    * 获取我的信件列表
    */

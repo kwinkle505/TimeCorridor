@@ -235,6 +235,23 @@ test('duplicate matches retain the newest source and ambiguous family greetings 
   assert.deepEqual(matches.map(entry => entry.id), [newest])
 })
 
+test('higher scoring read-only journals never displace a matching attachable letter', async () => {
+  const target = { ...friend, salutation: '小禾', content: '还记得橘子汽水和梧桐树吗？' }
+  const id = await oldLetter(target.salutation, '那一年去买橘子汽水，回来下起了雨。')
+  for (let day = 1; day <= 3; day++) {
+    await journal('2025-03-0' + day, '橘子汽水和梧桐树，散步第' + day + '天。')
+  }
+  const entries = await suggest(target)
+  assert.equal(entries[0].id, id)
+  assert.deepEqual(entries.map(item => [item.kind, item.canAttach]),
+    [['letter', true], ['journal', false], ['journal', false]])
+  const recent = await oldLetter('小夏', '上个月一起去看了场电影。')
+  const [fallback] = await suggest({ ...target, salutation: '小夏' })
+  assert.deepEqual([fallback.kind, fallback.id, fallback.term, fallback.canAttach], ['letter', recent, '', true])
+  const self = await suggest({ recipient: '十年后的自己', content: target.content })
+  assert.ok(self.length === 3 && self.every(item => item.kind === 'journal' && item.canAttach))
+})
+
 test('replaying a failed diary draft through delivery persists only the checked reply, once', async t => {
   await journal('2024-11-02', '曲子才练到第八小节。我给自己留了个念想，哪天能弹完，第一排的位子一定给阿禾。')
   const [item] = await search('第八小节')

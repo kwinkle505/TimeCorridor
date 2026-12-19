@@ -190,6 +190,7 @@ async function send() {
     emotion.value = ''
     placeholder.value = '接下来，想说点什么？'
   } catch (err) {
+    if (err.response?.status === 409 && sameAccount()) await load()
     if (level) followingSupport.value = true
     ElMessage.error(err.message || '发送失败，文字已保留')
   } finally {

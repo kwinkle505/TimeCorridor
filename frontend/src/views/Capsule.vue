@@ -131,6 +131,7 @@
                   resize="none"
                 />
               </div>
+              <p v-if="itemLimitMessage" role="alert" class="public-note">{{ itemLimitMessage }}</p>
             </div>
           </el-form-item>
 
@@ -162,6 +163,7 @@
               size="large"
               class="submit-btn"
               :loading="saving"
+              :disabled="!!itemLimitMessage"
               @click="handleSubmit"
             >
               <AppIcon name="el-icon-time" /> 封存胶囊
@@ -314,6 +316,7 @@
 <script>
 import { mapState, mapActions, mapGetters } from 'vuex';
 import { capsuleDate, capsuleImage } from '@/utils/capsules';
+import { capsuleTextLimit } from '../../../shared/capsule.mjs';
 
 // 物品类型配置
 const itemTypes = [
@@ -391,6 +394,32 @@ export default {
     }
   },
   computed: {
+    packedItems() {
+      // 将表单输入转为 [{type, content}] 格式
+      const items = [];
+      if (this.form.items.includes('photo') && (this.form.photoDesc || this.form.photoPreview)) {
+        items.push({ type: 'photo', content: this.form.photoDesc || '一张照片', image: this.form.photoPreview || '' });
+      }
+      if (this.form.items.includes('song') && this.form.songName) {
+        items.push({ type: 'song', content: this.form.songName + ' - ' + (this.form.songArtist || '未知歌手') });
+      }
+      if (this.form.items.includes('sentence') && this.form.sentence) {
+        items.push({ type: 'word', content: this.form.sentence });
+      }
+      if (this.form.items.includes('secret') && this.form.secret) {
+        items.push({ type: 'secret', content: this.form.secret });
+      }
+      if (this.form.items.includes('wish') && this.form.wish) {
+        items.push({ type: 'wish', content: this.form.wish });
+      }
+      return items;
+    },
+    itemLimitMessage() {
+      const item = this.packedItems.find(entry => entry.content.length > capsuleTextLimit);
+      if (!item) return '';
+      const label = item.type === 'song' ? '歌名与演唱者合计' : this.getItemName(item.type);
+      return label + '最多 ' + capsuleTextLimit + ' 个字符，已超出 ' + (item.content.length - capsuleTextLimit) + ' 个。请缩短后再封存。';
+    },
      readyCapsules() { return this.capsules.filter(this.isOpenable) },
      currentItem() { return this.viewedCapsule?.items?.[this.itemIndex] },
      ...mapGetters('auth', ['isLoggedIn']),
@@ -438,23 +467,8 @@ export default {
       this.$refs.capsuleForm.validate(valid => {
         if (!valid || this.saving) return;
 
-        // 将表单输入转为 [{type, content}] 格式
-        const items = [];
-        if (this.form.items.includes('photo') && (this.form.photoDesc || this.form.photoPreview)) {
-          items.push({ type: 'photo', content: this.form.photoDesc || '一张照片', image: this.form.photoPreview || '' });
-        }
-        if (this.form.items.includes('song') && this.form.songName) {
-          items.push({ type: 'song', content: this.form.songName + ' - ' + (this.form.songArtist || '未知歌手') });
-        }
-        if (this.form.items.includes('sentence') && this.form.sentence) {
-          items.push({ type: 'word', content: this.form.sentence });
-        }
-        if (this.form.items.includes('secret') && this.form.secret) {
-          items.push({ type: 'secret', content: this.form.secret });
-        }
-        if (this.form.items.includes('wish') && this.form.wish) {
-          items.push({ type: 'wish', content: this.form.wish });
-        }
+        if (this.itemLimitMessage) return;
+        const items = this.packedItems;
 
         if (!items.length) {
           this.$message.warning('请填写至少一项封存内容');

@@ -79,6 +79,7 @@ export const userApi = {
 export const letterApi = {
   // 创建信件
   sendLetter: data => api.post('/api/letters/send', data, { timeout: 50000 }),
+  getReceipt: requestId => api.get(`/api/letters/receipts/${requestId}`, { timeout: 8000 }),
   createLetter: (data) => api.post('/api/letters', data),
   // 获取我的信件列表
   getMyLetters: (params) => api.get('/api/letters/my', { params }),

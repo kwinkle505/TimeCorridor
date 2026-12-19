@@ -29,4 +29,10 @@ async function readTurns(userId, ids) {
   return (await readConversation(userId, ids)).history
 }
 
-module.exports = { readConversation, readTurns }
+// 两个清空入口都在自己的事务中调用。即使树洞为空，也可能有尚未返回的回复。
+function clearTreehole(run, userId) {
+  run('UPDATE users SET treehole_version = treehole_version + 1 WHERE id = ?', [userId])
+  run('DELETE FROM treehole_messages WHERE user_id = ?', [userId])
+}
+
+module.exports = { readConversation, readTurns, clearTreehole }

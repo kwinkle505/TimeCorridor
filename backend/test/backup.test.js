@@ -54,9 +54,10 @@ test('a snapshot from a newer account preserves revoked sessions, private messag
   const db = new DatabaseSync(file)
   try {
     db.exec(`ALTER TABLE users ADD COLUMN auth_version INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE users ADD COLUMN treehole_version INTEGER NOT NULL DEFAULT 0;
       ALTER TABLE letters ADD COLUMN reply_shareable INTEGER NOT NULL DEFAULT 0;
       ALTER TABLE wall_messages ADD COLUMN is_public INTEGER NOT NULL DEFAULT 1;
-      UPDATE users SET auth_version=3;
+      UPDATE users SET auth_version=3, treehole_version=8;
       UPDATE letters SET reply_shareable=1;
       UPDATE wall_messages SET is_public=0;`)
   } finally { db.close() }

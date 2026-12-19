@@ -7,17 +7,24 @@ const { describeLetter, countUnreadDeliveries, replySourceSQL, readableLetterSQL
 const { bookmark, listPosts } = require('../services/community')
 const router = new Router({ prefix: '/api/letters' })
 
-const { aiLimit } = require('../middleware/rateLimit')
+const { rateLimit } = require('../middleware/rateLimit')
 const { currentSupport } = require('../services/replySafety')
-const { sendLetter } = require('../services/sendLetter')
+const { sendLetter, readReceipt } = require('../services/sendLetter')
 
 const replySource = replySourceSQL('letters')
 const ownerFields = `*, ${replySource}, (SELECT reason FROM story_moderation WHERE letter_id = letters.id) AS moderation_reason`
 const ownerDetail = `SELECT ${ownerFields} FROM letters WHERE id = ? AND user_id = ?`
 
-const limitImmediateReplies = (ctx, next) => ctx.request.body?.deliverOn ? next() : aiLimit(ctx, next)
+const sendLimit = rateLimit({ max: 60, keyFn: ctx => ctx.state.user.id })
+const receiptLimit = rateLimit({ max: 120, keyFn: ctx => ctx.state.user.id })
 
-router.post('/send', auth, limitImmediateReplies, async ctx => {
+router.get('/receipts/:requestId', auth, receiptLimit, async ctx => {
+  ctx.set('Cache-Control', 'no-store')
+  const data = await readReceipt(ctx.state.user.id, ctx.params.requestId)
+  ctx.body = { code: 200, data }
+})
+
+router.post('/send', auth, sendLimit, async ctx => {
   try {
     const data = await sendLetter(ctx.state.user.id, ctx.request.body)
     ctx.set('Cache-Control', 'no-store')

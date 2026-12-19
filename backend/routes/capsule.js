@@ -2,7 +2,8 @@ const Router = require('koa-router')
 const { run, get, all, transaction } = require('../db')
 const { auth } = require('../middleware/auth')
 const { visibleOwnerCapsule } = require('../services/userData')
-const { validateId, validatePagination, validateString, validateArray, validateDate, toBoolean, getLocalDateString, handleValidationError } = require('../utils/validate')
+const { encodeCapsuleItems } = require('../services/capsuleItems')
+const { validateId, validatePagination, validateString, validateDate, toBoolean, getLocalDateString, handleValidationError } = require('../utils/validate')
 
 const router = new Router({ prefix: '/api/capsules' })
 
@@ -11,13 +12,14 @@ router.post('/', auth, async (ctx) => {
   const { name, items, openDate, isPublic } = ctx.request.body
 
   try {
+    if (typeof name !== 'string' || name.includes('\0')) ctx.throw(400, '胶囊名称格式有误')
     const validName = validateString(name, { required: true, min: 1, max: 100, field: '胶囊名称' })
     const validOpenDate = validateDate(openDate, true)
 
     const result = await run(`
       INSERT INTO capsules (user_id, name, items, open_date, is_public)
       VALUES (?, ?, ?, ?, ?)
-    `, [ctx.state.user.id, validName, JSON.stringify(validateArray(items)), validOpenDate, toBoolean(isPublic) ? 1 : 0])
+    `, [ctx.state.user.id, validName, encodeCapsuleItems(items), validOpenDate, toBoolean(isPublic) ? 1 : 0])
 
     ctx.body = { code: 200, message: '封存成功', data: { id: result.lastID } }
   } catch (err) {

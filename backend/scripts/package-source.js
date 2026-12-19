@@ -6,7 +6,7 @@ const path = require('node:path')
 const root = path.resolve(__dirname, '../..')
 const required = [
   'README.md', 'LICENSE', 'backend/.env.example', 'backend/server.js',
-  'backend/package.json', 'backend/package-lock.json', 'shared/support.mjs',
+  'backend/package.json', 'backend/package-lock.json', 'shared/support.mjs', 'shared/capsule.mjs',
   'frontend/index.html', 'frontend/package.json', 'frontend/package-lock.json'
 ]
 

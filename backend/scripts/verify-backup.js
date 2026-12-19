@@ -29,7 +29,8 @@ function checkSnapshot(file) {
 function checkUpgrade(db) {
   // 只检查本次新增列的历史默认值，已存在的字段可能已合法修改。
   for (const [table, name, value] of [
-    ['users', 'auth_version', 0], ['letters', 'reply_shareable', 0], ['wall_messages', 'is_public', 1]
+    ['users', 'auth_version', 0], ['users', 'treehole_version', 0],
+    ['letters', 'reply_shareable', 0], ['wall_messages', 'is_public', 1]
   ]) {
     const columns = schema => db.prepare('PRAGMA ' + schema + '.table_info(' + table + ')').all()
     const col = columns('main').find(c => c.name === name)

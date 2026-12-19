@@ -16,20 +16,29 @@
           我现在安全，继续私密寄信
         </button>
       </SupportCard>
-      <div v-if="replyError && !showLoading" class="reply-error" role="alert">
+      <div v-if="pendingId" class="reply-error" role="status">
+        <strong>{{ checking ? '正在核对这封信的投递结果…' : replyError }}</strong>
+        <p>信纸还在这里。查询只核对投递记录，不会再寄一封。</p>
+        <div class="recovery-actions">
+          <el-button v-if="!checking" type="primary" @click="checkDelivery()">查询投递结果</el-button>
+          <router-link :to="{ name: 'Inbox' }">去信箱看看</router-link>
+        </div>
+      </div>
+      <div v-else-if="replyError && !showLoading" class="reply-error" role="alert">
         <strong>{{ replyError }}</strong>
         <p v-if="sendConflict">正文已保留，可以返回修改。</p>
         <p v-else>正文还在这里。可以先查看信箱，或保持原文不变再试一次。</p>
       </div>
       <LetterForm
-        v-show="!showLoading && !savedLetter"
+        v-show="!showLoading && !savedLetter && !pendingId"
         ref="letterForm"
         @submit="handleSubmit"
+        @recover="recoverPending"
         @writing="writing = $event"
         @reset="replyError = ''; supportOpen = false"
       />
 
-      <p v-if="!showLoading && !savedLetter && !supportOpen" class="ai-note">
+      <p v-if="!showLoading && !savedLetter && !supportOpen && !pendingId" class="ai-note">
         即时回信由 AI 生成，不能替代专业帮助。<button type="button" @click="openHelp()">即时帮助</button>
       </p>
       <div v-if="showLoading" class="loading-section" role="status" aria-live="polite">
@@ -86,6 +95,8 @@ export default {
       replyText: '',
       support: '', supportOpen: false, checkedRequest: '',
       savedLetter: null,
+      pendingId: '',
+      checking: false,
       replyError: '',
       sendConflict: false,
       sharing: false
@@ -103,7 +114,13 @@ export default {
   watch: {
     letterScene(scene) { this.setLetterScene(scene) }
   },
+  mounted() {
+    window.addEventListener('online', this.checkDelivery)
+  },
   beforeUnmount() {
+    window.removeEventListener('online', this.checkDelivery)
+    clearTimeout(this.receiptTimer)
+    this.pendingId = ''
     this.setLetterScene('idle')
   },
   beforeRouteLeave() {
@@ -114,7 +131,49 @@ export default {
     return !this.$refs.letterForm?.draftFailed || window.confirm('草稿未保存，仍要离开吗？')
   },
   methods: {
-    ...mapActions('letter', ['saveLetter']),
+    ...mapActions('letter', ['saveLetter', 'recoverLetter']),
+
+    showLetter(letter) {
+      this.pendingId = ''
+      this.replyError = ''
+      this.savedLetter = letter
+      this.replyText = letter.reply || ''
+      this.$refs.letterForm?.clearDraft()
+    },
+    recoverPending(id) {
+      this.pendingId = id
+      this.checkDelivery()
+    },
+    checkDelivery() {
+      if (this.checking || !this.pendingId) return
+      this.checking = true
+      this.pollDelivery(this.pendingId, 0)
+    },
+    async pollDelivery(id, attempt) {
+      this.receiptTimer = null
+      try {
+        const { status, letter } = await this.recoverLetter(id)
+        if (id !== this.pendingId) return
+        if (status === 'delivered') return this.showLetter(letter)
+        // 请求可能仍在路上。短暂等待后再确认一次缺失的回执，绝不自动重投。
+        if ((status === 'processing' && attempt < 15) || (status === 'missing' && !attempt)) {
+          const delay = Math.min(4000, 800 * (attempt + 1))
+          this.receiptTimer = setTimeout(() => this.pollDelivery(id, attempt + 1), delay)
+          return
+        }
+        if (status === 'failed' || status === 'missing') {
+          this.$refs.letterForm?.trackDelivery('')
+          this.pendingId = ''
+          this.replyError = status === 'failed' ? '这次没有寄出。' : '暂未查到投递记录，请先查看信箱。'
+        } else {
+          this.replyError = '这封信还在路上，稍后可以再查。'
+        }
+      } catch {
+        if (id === this.pendingId) this.replyError = '暂时无法核对投递结果，请稍后再查。'
+      } finally {
+        if (!this.receiptTimer) this.checking = false
+      }
+    },
 
     openHelp(level = '', requestId = '') {
       this.checkedRequest = requestId
@@ -130,7 +189,7 @@ export default {
       this.$refs.letterForm?.handleSubmit(this.checkedRequest)
     },
     async handleSubmit(formData) {
-      if (this.showLoading) return
+      if (this.showLoading || this.pendingId || this.savedLetter) return
       const session = this.$store.state.auth.token
       if (!session || session !== tokenStorage.getToken()) {
         this.$message.error('登录账号已变化，请刷新后再寄信')
@@ -142,7 +201,9 @@ export default {
         return this.openHelp(level, formData.isPublic ? '' : formData.requestId)
       }
       this.supportOpen = false
+      this.sendConflict = false
       this.quietSend = !!level
+      this.$refs.letterForm.trackDelivery(formData.requestId)
       this.showLoading = true
       window.scrollTo(0, 0)
       this.loadingText = formData.deliverOn ? '正在封存信件…' : '等一封从十年后寄来的信…'
@@ -150,13 +211,19 @@ export default {
         this.loadingText = '回信还在赶往今天的路上。你的原信还在。'
       }, 8000)
       try {
-        this.savedLetter = await this.saveLetter(formData)
-        this.$refs.letterForm?.clearDraft()
-        this.replyText = this.savedLetter.reply || ''
+        this.showLetter(await this.saveLetter(formData))
       } catch (err) {
+        const status = err.response?.status
+        const knownFailure = status === 503 && err.response.data?.code === 503
+        if (!status || status === 408 || (status >= 500 && !knownFailure)) {
+          this.pendingId = formData.requestId
+          this.replyError = '还没确认信件是否送达。'
+          return
+        }
+        this.$refs.letterForm?.trackDelivery('')
         const support = err.response?.data?.data
         if (support?.source === 'support') return this.openHelp(support.level)
-        this.sendConflict = err.response?.status === 409
+        this.sendConflict = status === 409
         this.replyError = err.response?.data?.message || '还没确认信件是否送达。'
       } finally {
         clearTimeout(slow)
@@ -209,6 +276,8 @@ export default {
 .page-subtitle { margin-bottom: 28px; }
 .reply-error { max-width: 720px; margin: 0 auto 16px; padding: 16px 20px; border-left: 3px solid var(--seal); background: var(--paper); border-radius: 6px; }
 .reply-error p { margin: 6px 0 0; font-size: 14px; }
+.recovery-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; margin-top: 14px; }
+.recovery-actions a { color: var(--tc-teal); text-underline-offset: 3px; }
 .loading-section { max-width: 500px; margin: 32px auto; }
 .loading-box { text-align: center; padding: 40px 16px; color: var(--tc-ink); }
 .post-route { width: min(216px, 90%); color: var(--tc-teal); }

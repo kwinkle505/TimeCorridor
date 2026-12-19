@@ -263,6 +263,145 @@ async function profile(page, base, user, db) {
   console.log('PASS 修改密码、旧会话失效、新密码重新登录')
 }
 
+// 真实写入临时数据库，只丢弃浏览器收到的响应。刷新后只允许查询，不能再次 POST。
+async function lostDeliveries(page, base, db, uid) {
+  const compose = page.locator('.stationery textarea')
+  const draft = () => page.evaluate(id => JSON.parse(sessionStorage.getItem('tc_letter_draft_' + id)), uid)
+  const count = async () => (await db.get('SELECT COUNT(*) AS n FROM letters WHERE user_id=?', [uid])).n
+  const sendUrl = base + '/api/letters/send'
+  const attempts = []
+  const acceptReload = dialog => dialog.accept()
+  page.on('dialog', acceptReload)
+  await page.route(sendUrl, async route => {
+    const response = await route.fetch({ maxRedirects: 0 })
+    const { data } = await response.json()
+    attempts.push({ status: response.status(), id: data?.id, body: route.request().postDataJSON() })
+    await route.abort('failed')
+  })
+  for (const kind of ['普通私信', '公开信', '附便笺', '附回忆', '定时信']) {
+    const start = await count()
+    const sent = attempts.length
+    const content = '刚刚还在琴凳上练习的那首曲子。' + kind
+    await go(page, base, '/write')
+    await press(page, '朋友')
+    await page.locator('.salutation input').fill('阿禾')
+    await compose.fill(content)
+    if (kind !== '普通私信') {
+      const extras = page.locator('details.extras')
+      await extras.locator('summary').click()
+      if (kind === '公开信') await extras.locator('.el-switch__core').click()
+      if (kind === '附便笺') {
+        await extras.locator('.pick-toggle').filter({ hasText: '私人便笺' }).click()
+        await extras.locator('textarea[aria-label="私人便笺"]').fill('便笺只给这一次的回信。')
+        await extras.getByText('本次附上这段文字', { exact: true }).click()
+      }
+      if (kind === '附回忆') {
+        await press(page, '附上一段回忆')
+        await press(page, '翻看旧信和日记')
+        await page.locator('button.event').filter({ hasText: '旧书' }).first().click()
+      }
+      if (kind === '定时信') {
+        await extras.getByText('定时投递', { exact: true }).click()
+        const date = page.getByPlaceholder('选择未来日期')
+        await date.fill('2099-01-01')
+        await date.press('Enter')
+      }
+      await press(page, '寄出前确认')
+    }
+    const calls = modelCalls.length
+    await press(page, kind === '定时信' ? '保存定时信' : kind === '公开信' ? '公开并寄出' : '寄出这封信')
+    await byButton(page, '查询投递结果').waitFor()
+    const attempt = attempts.at(-1)
+    assert.equal(attempt.status, 200)
+    assert.equal(await count(), start + 1)
+    assert.equal(!!attempt.body.note, kind === '附便笺')
+    assert.equal(!!attempt.body.memoryRef, kind === '附回忆')
+    assert.equal(attempt.body.isPublic, kind === '公开信')
+    const stored = await draft()
+    assert.equal(stored.pendingRequestId, attempt.body.requestId)
+    assert.equal(stored.isPublic, false)
+    assert.doesNotMatch(JSON.stringify(stored), /便笺只给|旧书|memoryRef|"note"|"memory"/)
+    const generated = modelCalls.length
+    assert.equal(generated - calls, kind === '定时信' ? 0 : 1)
+    const url = base + '/api/letters/receipts/' + attempt.body.requestId
+    if (kind === '附便笺') {
+      await page.route(url, route => route.abort('failed'), { times: 1 })
+      await page.reload()
+      await page.getByText(/暂时无法核对/).waitFor()
+      assert.equal((await draft()).pendingRequestId, attempt.body.requestId)
+      assert.equal(await compose.isVisible(), false)
+      await press(page, '查询投递结果')
+    } else {
+      if (kind === '普通私信') {
+        await page.route(url, route => route.fulfill({ json: { code: 200, data: { status: 'processing' } } }), { times: 1 })
+      }
+      await page.reload()
+    }
+    if (kind === '定时信') {
+      await page.getByText('定时信已封存').waitFor()
+      assert.ok(!(await page.locator('body').innerText()).includes(content))
+    } else {
+      await page.locator('.paper-actions').waitFor()
+      assert.ok((await page.locator('.inbox-link').getAttribute('href')).includes('letter=' + attempt.id))
+      assert.match(await page.locator('.reader-tools').innerText(), kind === '公开信' ? /已公开/ : /仅自己可见/)
+      await press(page, '对照原信')
+      await page.locator('.letter-reply').getByText(content, { exact: true }).waitFor()
+    }
+    assert.equal(await draft(), null)
+    assert.equal(attempts.length, sent + 1)
+    assert.equal(await count(), start + 1)
+    assert.equal(modelCalls.length, generated)
+  }
+  await page.unroute(sendUrl)
+  // 另一个方向：请求根本没有抵达服务端。即使曾选择公开，也只恢复为普通私信草稿。
+  const start = await count()
+  const calls = modelCalls.length
+  const unsent = '这次想说的话还在信纸上。'
+  await go(page, base, '/write')
+  await press(page, '朋友')
+  await compose.fill(unsent)
+  await page.locator('details.extras summary').click()
+  await page.locator('details.extras .el-switch__core').click()
+  await press(page, '寄出前确认')
+  await page.route(sendUrl, route => route.abort('failed'), { times: 1 })
+  await press(page, '公开并寄出')
+  await byButton(page, '查询投递结果').waitFor()
+  await inspect(page, 'receipt-offline')
+  await page.reload()
+  await compose.waitFor()
+  assert.equal(await compose.inputValue(), unsent)
+  assert.equal((await draft()).pendingRequestId, undefined)
+  assert.equal((await draft()).isPublic, false)
+  assert.equal(await count(), start)
+  assert.equal(modelCalls.length, calls)
+  await press(page, '寄出这封信')
+  await page.getByText('已存入信箱 · 仅自己可见').waitFor()
+  assert.equal(await count(), start + 1)
+  page.off('dialog', acceptReload)
+  console.log('PASS 五种投递丢失响应后刷新找回原件，未重寄、未重复生成，未暂存附件或公开授权')
+  console.log('PASS 未抵达服务端的公开信保留正文，刷新后由本人重新确认寄出范围')
+}
+
+async function capsuleLimits(page, base) {
+  await go(page, base, '/capsule')
+  await page.locator('.capsule-form .el-checkbox').filter({ hasText: '愿望' }).click()
+  const wish = page.getByPlaceholder('许下一个愿望...')
+  const submit = page.locator('.capsule-form .submit-btn')
+  const value = '春'.repeat(10001)
+  await wish.fill(value)
+  await page.getByText(/愿望最多 10000 个字符，已超出 1 个/).waitFor()
+  assert.equal(await wish.inputValue(), value)
+  assert.ok(await submit.isDisabled())
+  await wish.fill(value.slice(0, -1))
+  assert.ok(await submit.isEnabled())
+  await page.locator('.capsule-form .el-checkbox').filter({ hasText: '一首歌' }).click()
+  await page.getByPlaceholder('对你有特殊意义的歌曲名').fill('歌'.repeat(9996))
+  await page.getByPlaceholder('演唱者').fill('小禾')
+  await page.getByText(/歌名与演唱者合计最多 10000 个字符，已超出 1 个/).waitFor()
+  assert.ok(await submit.isDisabled())
+  console.log('PASS 超长胶囊不会截字，缩短后可以封存，歌名和演唱者按合并内容计数')
+}
+
 async function exercise({ base, db, request }) {
   const register = async username => {
     const password = random()
@@ -316,6 +455,8 @@ async function exercise({ base, db, request }) {
     await records(page, base, db, user.id)
     await moderation(page, await open(), base, admin)
     await profile(page, base, user, db)
+    await lostDeliveries(page, base, db, user.id)
+    await capsuleLimits(page, base)
     assert.deepEqual(errors, [])
     console.log('PASS 桌面和手机视口，无页面异常或外部请求。模型由本地固定样本替代。')
   } catch (err) {

@@ -1,8 +1,8 @@
 const Router = require('koa-router')
-const { run, all, get } = require('../db')
+const { run, all, get, transaction } = require('../db')
 const { auth } = require('../middleware/auth')
 const { aiLimit } = require('../middleware/rateLimit')
-const { readConversation } = require('../services/treeholeContext')
+const { readConversation, clearTreehole } = require('../services/treeholeContext')
 const { generateTreeholeReply } = require('../services/ai')
 const { validateString, validatePagination, handleValidationError } = require('../utils/validate')
 
@@ -17,7 +17,10 @@ router.post('/', auth, aiLimit, async (ctx) => {
     const validEmotion = validateString(emotion, { required: false, max: 50, field: '情绪标签' })
     const validSong = validateString(song, { required: false, max: 200, field: '歌曲名' })
 
-    const { history, followingSupport } = await readConversation(ctx.state.user.id, ctx.request.body.turnIds)
+    const userId = ctx.state.user.id
+    const owner = await get('SELECT treehole_version FROM users WHERE id = ?', [userId])
+    if (!owner) ctx.throw(401, '请重新登录')
+    const { history, followingSupport } = await readConversation(userId, ctx.request.body.turnIds)
     const { reply, source, level } = await generateTreeholeReply({
       content: validContent, emotion: validEmotion, history,
       followingSupport: followingSupport || ctx.request.body.followingSupport === true
@@ -27,8 +30,9 @@ router.post('/', auth, aiLimit, async (ctx) => {
     const createdAt = new Date().toISOString()
     const result = await run(`
       INSERT INTO treehole_messages (user_id, content, emotion, reply, song, created_at, reply_source)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `, [ctx.state.user.id, validContent, validEmotion || '', reply, savedSong, createdAt, source])
+      SELECT id, ?, ?, ?, ?, ?, ? FROM users WHERE id = ? AND treehole_version = ?
+    `, [validContent, validEmotion || '', reply, savedSong, createdAt, source, userId, owner.treehole_version])
+    if (!result.changes) ctx.throw(409, '树洞已在别处清空，这条消息没有保存')
 
     ctx.set('Cache-Control', 'no-store')
     ctx.body = { code: 200, message: '发送成功', data: {
@@ -52,7 +56,7 @@ router.get('/my', auth, async (ctx) => {
 
 // 清空我的树洞
 router.delete('/my', auth, async (ctx) => {
-  await run('DELETE FROM treehole_messages WHERE user_id = ?', [ctx.state.user.id])
+  await transaction(({ run }) => clearTreehole(run, ctx.state.user.id))
   ctx.body = { code: 200, message: '清空成功' }
 })
 

@@ -175,7 +175,7 @@ function createForm() {
 export default {
   name: 'LetterForm',
   components: { MemoryPicker, LetterPaper, LetterStamp, RecipientStamp },
-  emits: ['submit', 'reset', 'writing'],
+  emits: ['submit', 'reset', 'writing', 'recover'],
   data() {
     return {
       choosing: true, customName: '',
@@ -187,6 +187,7 @@ export default {
       noteOpen: false, noteLoaded: false, noteBusy: false,
       savedNote: '', note: '', attachNote: false,
       hasDraft: false, draftFailed: false, restored: false,
+      pendingRequestId: '',
       draftKey: 'tc_letter_draft_' + this.$store.state.auth.user.id,
       form: createForm(),
       recipients,
@@ -214,6 +215,10 @@ export default {
         this.$refs.extras.open = draft.deliveryMode === 'scheduled'
         this.restoringDraft = true
         this.hasDraft = this.restored = true
+        if (typeof draft.pendingRequestId === 'string' && /^[a-f0-9]{32}$/.test(draft.pendingRequestId)) {
+          this.pendingRequestId = draft.pendingRequestId
+          this.$emit('recover', this.pendingRequestId)
+        }
       }
     } catch {
       this.draftFailed = true
@@ -241,14 +246,7 @@ export default {
         if (!form.content.trim()) return this.removeDraft()
         if (!this.restoringDraft) form.requestId = newRequestId()
         this.restoringDraft = false
-        try {
-          sessionStorage.setItem(this.draftKey, JSON.stringify({ ...form, isPublic: false,
-            requestId: form.isPublic || this.includedNote || this.includedMemory ? null : form.requestId }))
-          this.hasDraft = true
-          this.draftFailed = false
-        } catch {
-          this.draftFailed = true
-        }
+        this.saveDraft()
       }
     },
     reviewing(value) {
@@ -369,6 +367,25 @@ export default {
       event.preventDefault()
       event.returnValue = true
     },
+    trackDelivery(requestId) {
+      this.pendingRequestId = requestId
+      this.saveDraft()
+    },
+    saveDraft() {
+      const form = this.form
+      try {
+        // pendingRequestId 仅供查询。刷新后不恢复公开授权、附件或带附件的重寄编号。
+        sessionStorage.setItem(this.draftKey, JSON.stringify({
+          ...form, isPublic: false,
+          requestId: form.isPublic || this.includedNote || this.includedMemory ? null : form.requestId,
+          pendingRequestId: this.pendingRequestId || undefined
+        }))
+        this.hasDraft = true
+        this.draftFailed = false
+      } catch {
+        this.draftFailed = true
+      }
+    },
     clearDraft() {
       this.sent = true
       this.reviewing = false
@@ -376,6 +393,7 @@ export default {
       this.removeDraft()
     },
     removeDraft() {
+      this.pendingRequestId = ''
       this.hasDraft = this.restored = false
       try {
         sessionStorage.removeItem(this.draftKey)

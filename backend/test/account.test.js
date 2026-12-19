@@ -139,6 +139,37 @@ test('a real export can be previewed and merged privately without restoring AI o
   assert.equal((await restore(token, backup)).summary.duplicate, 9)
 })
 
+test('capsule creation rejects data that cannot round-trip and restores older oversized originals intact', async () => {
+  const { id, token } = await account()
+  const create = (items, status = 200) => request('capsules', token, 'POST', {
+    name: '旅行日记', items, openDate: '2025-03-01'
+  }, status)
+  const wish = length => ({ type: 'wish', content: '春'.repeat(length) })
+  const valid = [wish(10000), { type: 'photo', image: 'data:image/png;base64,YWJj', content: '海' },
+    ...Array(48).fill('旧物')]
+  for (const bad of [
+    null, {}, [], [null], [wish(10001)], Array(51).fill('旧物'), [{ type: 'other', content: '字' }],
+    [{ type: 'word', content: '春\0天' }], [{ type: 'wish', content: 42 }],
+    [{ type: 'photo', image: 'https://example.invalid/pic.png' }],
+    [{ type: 'song', content: '海', image: 'data:image/png;base64,YWJj' }]
+  ]) await create(bad, 400)
+  const saved = await create(valid)
+  await request('capsules/' + saved.id + '/open', token, 'POST', {})
+  const legacy = [wish(10001), ...Array(50).fill('旧物')]
+  await db.run("INSERT INTO capsules(user_id,name,items,open_date,opened) VALUES(?,?,?,'2025-03-01',1)",
+    [id, '旧版旅行日记', JSON.stringify(legacy)])
+  const backup = await request('user/data', token)
+  assert.equal(backup.capsules.length, 2)
+  await db.transaction(({ run }) => clearUserContent(run, id))
+  const plan = await restore(token, backup)
+  assert.equal(plan.details.capsules.invalid, 0)
+  assert.equal(plan.details.capsules.added, 2)
+  await restore(token, backup, plan.confirmation)
+  const result = await request('user/data', token)
+  assert.deepEqual(result.capsules.map(row => JSON.parse(row.items)), [valid, legacy])
+  assert.equal((await restore(token, result)).summary.duplicate, 2)
+})
+
 test('restore rejects mixed owners, stale plans and unsafe media, and never overwrites a newer entry', async () => {
   const { id, token } = await account()
   const backup = await request('user/data', token)

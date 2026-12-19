@@ -1,3 +1,5 @@
+import { isCapsulePhoto } from '../../../shared/capsule.mjs'
+
 export function capsuleDate(value) {
   if (!value) return null
   // YYYY-MM-DD 表示本地日历日，避免被 JavaScript 当作 UTC 午夜。
@@ -6,6 +8,5 @@ export function capsuleDate(value) {
 
 export function capsuleImage(item) {
   const image = item?.image
-  return item?.type === 'photo' && typeof image === 'string' &&
-    /^data:image\/(?:png|jpeg|gif|webp|avif|bmp);base64,[a-z0-9+/=]+$/i.test(image) ? image : ''
+  return item?.type === 'photo' && isCapsulePhoto(image) ? image : ''
 }

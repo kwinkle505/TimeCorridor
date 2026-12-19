@@ -261,6 +261,9 @@ async function initTables() {
   if (!userColumns.includes('auth_version')) {
     await run('ALTER TABLE users ADD COLUMN auth_version INTEGER NOT NULL DEFAULT 0')
   }
+  if (!userColumns.includes('treehole_version')) {
+    await run('ALTER TABLE users ADD COLUMN treehole_version INTEGER NOT NULL DEFAULT 0')
+  }
   if (!userColumns.includes('gender')) {
     await run("ALTER TABLE users ADD COLUMN gender TEXT DEFAULT 'secret'")
   }
