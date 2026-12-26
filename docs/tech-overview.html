@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>时空回廊 · 技术架构介绍</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --card: #1a1d27;
+    --border: #2a2f3e;
+    --text: #e8eaf0;
+    --text-dim: #9ca3af;
+    --accent: #f59e0b;
+    --accent2: #3b82f6;
+    --green: #10b981;
+    --radius: 12px;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.8;
+    padding: 0;
+  }
+  .hero {
+    background: linear-gradient(135deg, #1a1d27 0%, #0f1117 50%, #1e1b3a 100%);
+    padding: 80px 40px 60px;
+    text-align: center;
+    border-bottom: 1px solid var(--border);
+  }
+  .hero h1 {
+    font-size: 2.6rem;
+    background: linear-gradient(135deg, #f59e0b, #f97316, #ef4444);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 12px;
+  }
+  .hero p {
+    color: var(--text-dim);
+    font-size: 1.15rem;
+    max-width: 720px;
+    margin: 0 auto;
+  }
+  .container {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 48px 40px 80px;
+  }
+  h2 {
+    font-size: 1.6rem;
+    margin: 48px 0 20px;
+    padding-bottom: 10px;
+    border-bottom: 2px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  h2 .num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #0f1117;
+    font-size: 0.95rem;
+    font-weight: 700;
+  }
+  h3 {
+    font-size: 1.15rem;
+    color: var(--accent);
+    margin: 28px 0 12px;
+  }
+  p, li { color: var(--text-dim); }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    margin: 16px 0;
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+  .grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+  }
+  .grid-4 {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+  }
+  @media (max-width: 768px) {
+    .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+  }
+  .tech-badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 6px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    margin: 2px 4px 2px 0;
+  }
+  .badge-frontend { background: rgba(59,130,246,0.15); color: #60a5fa; border: 1px solid rgba(59,130,246,0.3); }
+  .badge-backend { background: rgba(245,158,11,0.15); color: #fbbf24; border: 1px solid rgba(245,158,11,0.3); }
+  .badge-db { background: rgba(16,185,129,0.15); color: #34d399; border: 1px solid rgba(16,185,129,0.3); }
+  .badge-sec { background: rgba(239,68,68,0.15); color: #f87171; border: 1px solid rgba(239,68,68,0.3); }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 16px 0;
+  }
+  th, td {
+    text-align: left;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  th {
+    color: var(--accent);
+    font-weight: 600;
+    font-size: 0.9rem;
+  }
+  td { color: var(--text-dim); font-size: 0.92rem; }
+  td:first-child { color: var(--text); font-weight: 500; }
+  code {
+    background: #0d0e14;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 0.85rem;
+    color: #fbbf24;
+    font-family: 'Cascadia Code', 'Fira Code', monospace;
+  }
+  pre {
+    background: #0d0e14;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px;
+    overflow-x: auto;
+    margin: 16px 0;
+  }
+  pre code {
+    background: none;
+    padding: 0;
+    color: #e8eaf0;
+    font-size: 0.82rem;
+    line-height: 1.6;
+  }
+  .stat-box {
+    text-align: center;
+    padding: 20px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .stat-box .num {
+    font-size: 2rem;
+    font-weight: 700;
+    color: var(--accent);
+  }
+  .stat-box .label {
+    color: var(--text-dim);
+    font-size: 0.85rem;
+    margin-top: 4px;
+  }
+  ul { padding-left: 20px; }
+  li { margin: 6px 0; }
+  .divider {
+    height: 1px;
+    background: var(--border);
+    margin: 40px 0;
+  }
+  .footer {
+    text-align: center;
+    padding: 30px;
+    color: var(--text-dim);
+    font-size: 0.85rem;
+    border-top: 1px solid var(--border);
+  }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>时空回廊 · 技术架构介绍</h1>
+  <p>Vue 3 + Vite 8 + Koa 2 + Node.js 内置 SQLite 全栈情感治愈平台 — 用时间治愈时间</p>
+</div>
+
+<div class="container">
+
+  <div class="grid-4" style="margin-bottom: 40px;">
+    <div class="stat-box"><div class="num">19</div><div class="label">前端页面视图</div></div>
+    <div class="stat-box"><div class="num">13</div><div class="label">API 路由模块</div></div>
+    <div class="stat-box"><div class="num">19</div><div class="label">SQLite 数据表</div></div>
+    <div class="stat-box"><div class="num">151</div><div class="label">后端自动化测试用例</div></div>
+  </div>
+
+  <!-- 1. 架构总览 -->
+  <h2><span class="num">1</span>架构总览</h2>
+  <div class="card">
+    <p>项目采用前后端分离与共享规则模块（<code>shared/</code>）相结合的轻量化单机全栈架构：前端基于 Vue 3 + Vite 8 构建（生产构建预生成 Brotli / Gzip 静态资源），后端基于 Node.js 24 + Koa 2 + 原生 <code>node:sqlite</code>，AI 能力由服务端统一代理并执行危机识别、质量复核与主备容灾。</p>
+    <pre><code>浏览器 (开发环境 localhost:8080 / 生产环境后端托管 dist)
+  │
+  │  HTTP / RESTful API (Axios + JWT Bearer Token)
+  │
+  ├──────────────────────────────────────────────┐
+  │  前端 SPA (Vue 3.5 + Vite 8 + Element Plus)   │
+  │  ├── 19 个页面 + 24 个业务/通用组件            │
+  │  ├── 8 个 Vuex 4 状态模块                     │
+  │  └── 共享规则 shared/ (本地即时危机识别/胶囊校验)│
+  └──────────────────────────────────────────────┘
+  │
+  │  Koa 2 后端 (Node.js 24 · localhost:3001)
+  │  ├── 安全响应头 + @koa/cors 白名单 + 优雅停机
+  │  ├── JWT 鉴权 (auth_version 全端改密失效)
+  │  ├── 频率限制 + AI 每日配额控制
+  │  ├── 路由层 (13 个模块) + 服务层 (23 个模块)
+  │  └── node:sqlite (WAL 模式 + 串行事务队列 + 触发器)
+  │
+  └── DeepSeek (主) / SiliconFlow (备) 大模型 API</code></pre>
+  </div>
+
+  <!-- 2. 前端技术栈 -->
+  <h2><span class="num">2</span>前端技术栈</h2>
+  <div class="card">
+    <span class="tech-badge badge-frontend">Vue 3.5</span>
+    <span class="tech-badge badge-frontend">Vite 8 (Rolldown)</span>
+    <span class="tech-badge badge-frontend">Element Plus</span>
+    <span class="tech-badge badge-frontend">Vue Router 5</span>
+    <span class="tech-badge badge-frontend">Vuex 4</span>
+    <span class="tech-badge badge-frontend">Axios</span>
+    <span class="tech-badge badge-frontend">Less</span>
+    <span class="tech-badge badge-frontend">html2canvas</span>
+
+    <h3>状态管理（8 个 Vuex 模块）</h3>
+    <p>按业务域拆分，保持组件轻量化与状态可追踪：</p>
+    <table>
+      <tr><th>模块</th><th>职责</th><th>核心能力</th></tr>
+      <tr><td>auth</td><td>登录 / 注册 / 会话恢复</td><td>JWT 持久化、改密后防延迟 401 误清会话</td></tr>
+      <tr><td>letter</td><td>写信 / 信箱 / 定时信 / 故事墙</td><td>草稿暂存、幂等寄信回执查询、对照阅读</td></tr>
+      <tr><td>capsule</td><td>时光胶囊与陈列馆</td><td>封存校验、到期倒计时、开启与公开点赞</td></tr>
+      <tr><td>treehole</td><td>情绪树洞倾诉</td><td>可选连续 4 轮上下文、心情配乐、危机拦截</td></tr>
+      <tr><td>wall</td><td>匿名留言墙</td><td>登录后访问、每日 3 条配额、随机抽取与存档</td></tr>
+      <tr><td>challenge</td><td>每日挑战与连续打卡</td><td>打卡总览、月度记录与星光徽章联动</td></tr>
+      <tr><td>settings</td><td>日夜主题 / 黑胶播放器 / 句签</td><td>海岸插画日夜切换、写信自动压低音量与折纸音效</td></tr>
+      <tr><td>stats</td><td>全站与个人统计</td><td>个人足迹、年度回顾与热力图数据</td></tr>
+    </table>
+
+    <h3>工程优化与访问控制</h3>
+    <ul>
+      <li><strong>构建优化</strong>：Vite 8 搭配 <code>unplugin-vue-components</code> 按需引入 Element Plus，自定义 <code>precompress-assets</code> 插件在构建期输出 <code>.br</code> 与 <code>.gz</code> 预压缩文件。</li>
+      <li><strong>三级路由守卫</strong>：通过 <code>requiresAuth</code>、<code>requiresAdmin</code>、<code>guestOnly</code> 控制页面访问，并在刷新后自动恢复会话状态。</li>
+      <li><strong>前后端同源规则</strong>：直接引用 <code>shared/support.mjs</code> 与 <code>shared/capsule.mjs</code>，保证浏览器端即时提示与服务端强制校验一致。</li>
+    </ul>
+  </div>
+
+  <!-- 3. 后端技术栈 -->
+  <h2><span class="num">3</span>后端技术栈</h2>
+  <div class="card">
+    <span class="tech-badge badge-backend">Node.js 24 LTS</span>
+    <span class="tech-badge badge-backend">Koa 2</span>
+    <span class="tech-badge badge-backend">Koa Router</span>
+    <span class="tech-badge badge-backend">@koa/cors</span>
+    <span class="tech-badge badge-backend">JWT</span>
+    <span class="tech-badge badge-backend">bcryptjs</span>
+    <span class="tech-badge badge-db">node:sqlite</span>
+
+    <h3>分层架构</h3>
+    <table>
+      <tr><th>层级</th><th>目录</th><th>职责</th></tr>
+      <tr><td>路由层</td><td><code>routes/</code> (13 个模块)</td><td>认证、用户、信件、树洞、胶囊、留言墙、日记、挑战、句签、迁移、AI、统计、后台审核</td></tr>
+      <tr><td>服务层</td><td><code>services/</code> (23 个模块)</td><td>AI 编排与每日额度结算、回信质检与时间线校验、回忆匹配、幂等投递、备份恢复、年度回顾、社区与徽章</td></tr>
+      <tr><td>中间件层</td><td><code>middleware/</code></td><td>JWT 与 <code>auth_version</code> 校验、分钟级请求限流、生产静态资源托管</td></tr>
+      <tr><td>数据层</td><td><code>db.js</code></td><td><code>node:sqlite</code> WAL 初始化、串行队列 <code>enqueue</code>、<code>BEGIN IMMEDIATE</code> 事务与触发器</td></tr>
+      <tr><td>共享与工具</td><td><code>shared/</code> + <code>utils/</code></td><td>危机干预规则、胶囊数据校验、统一入参与分页校验</td></tr>
+    </table>
+  </div>
+
+  <!-- 4. 数据库设计 -->
+  <h2><span class="num">4</span>数据库设计</h2>
+  <div class="card">
+    <span class="tech-badge badge-db">node:sqlite (WAL)</span>
+    <span class="tech-badge badge-db">19 张数据表</span>
+    <span class="tech-badge badge-db">24 个索引</span>
+    <span class="tech-badge badge-db">7 个清理触发器</span>
+
+    <h3>核心数据域</h3>
+    <pre><code>users (auth_version, treehole_version, role, gender)
+  ├── reply_notes            私人回信便笺 (每账号一条)
+  ├── letters                信件与定时信 (deliver_on, read_at, reply_shareable)
+  │   ├── letter_receipts    幂等寄信回执与断网恢复
+  │   ├── letter_likes       故事墙共鸣记录 (UNIQUE)
+  │   └── story_moderation   公开信下架原因与审核记录
+  ├── treehole_messages      树洞对话与来源标记 (ai / template / support)
+  ├── capsules               时光胶囊 (items, open_date, opened)
+  │   └── capsule_likes      胶囊点赞记录 (UNIQUE)
+  ├── wall_messages          留言墙与隐私归档
+  │   └── wall_likes         留言点赞记录 (UNIQUE)
+  ├── journal_entries        情绪日记 (user_id, entry_date UNIQUE)
+  ├── challenge_records      每日挑战打卡记录
+  ├── quote_favorites        句签收藏
+  ├── bookmarks              故事墙 / 留言墙统一收藏引用
+  ├── community_moderation   留言墙 / 胶囊审核下架记录
+  ├── user_visit_days        访问足迹日历
+  ├── user_badges            星光成就徽章
+  └── ai_usage_daily         AI 每日配额统计 (账号级 / 全站级)</code></pre>
+
+    <h3>可靠性与备份机制</h3>
+    <ul>
+      <li><strong>并发安全</strong>：通过单连接串行队列 + <code>BEGIN IMMEDIATE</code> 事务，避免多请求交错写入。</li>
+      <li><strong>触发器兜底</strong>：公开内容撤回、下架或删除时，自动清理关联的 <code>bookmarks</code>、<code>letter_receipts</code> 和审核记录。</li>
+      <li><strong>备份与恢复</strong>：支持个人 JSON 导出与事务级预览合并恢复（<code>POST /api/user/data/restore</code>），并提供站点 SQLite 快照备份与升级验证脚本（<code>backup.js</code> / <code>verify-backup.js</code>）。</li>
+    </ul>
+  </div>
+
+  <!-- 5. AI 能力与质量控制 -->
+  <h2><span class="num">5</span>AI 能力与质量控制</h2>
+  <div class="card">
+    <span class="tech-badge badge-backend">DeepSeek API (主)</span>
+    <span class="tech-badge badge-backend">SiliconFlow API (备)</span>
+    <span class="tech-badge badge-sec">本地危机识别</span>
+    <span class="tech-badge badge-sec">回信自动质检</span>
+
+    <h3>回信生成流水线</h3>
+    <pre><code>来信内容 (+ 可选单条回忆摘录 / 私人便笺)
+  │
+  ├── 1. 本地安全规则 (shared/support.mjs)
+  │      命中高风险表达 → 立即暂停投递，返回固定求助指引，不调用外部模型
+  │
+  ├── 2. 检查回执，校验回忆的归属和版本，再预占当日额度
+  │      定时信跳过生成，重复请求复用已有结果时不再扣次
+  │
+  ├── 3. 主模型生成 (DeepSeek) → 自动质检 (inspectReply)
+  │      检查时间视角、称呼一致性、照抄附件、虚构往事、套话与隐私泄露
+  │      └── 有瑕疵则最多触发 1 次润色或去附件重写；主模型失败自动切换 SiliconFlow
+  │
+  └── 4. 保存完整回信并更新回执，未生成有效回复时退还额度、返回 503 并保留草稿</code></pre>
+
+    <h3>每日 AI 额度</h3>
+    <p>即时回信、旧版预览和树洞共用额度，默认每账号每天 30 次、全站每天 500 次。SQLite 在短事务内预占 1 次，模型调用在事务外完成。主备切换和润色只计一次。危机帮助不占额度，生成失败或降级为模板时按原账号和预占日期退还。</p>
+
+    <h3>树洞上下文隔离</h3>
+    <ul>
+      <li>默认仅发送当前倾诉与心情标签；开启连续对话时最多携带本话题最近 4 轮有效对话。</li>
+      <li>备用模板回复与危机帮助记录均标明来源，绝不回灌到后续模型上下文；清空历史后通过 <code>treehole_version</code> 防止在途请求写回旧数据。</li>
+    </ul>
+  </div>
+
+  <!-- 6. 安全与隐私体系 -->
+  <h2><span class="num">6</span>安全与隐私体系</h2>
+  <div class="card">
+    <span class="tech-badge badge-sec">JWT + auth_version</span>
+    <span class="tech-badge badge-sec">bcrypt</span>
+    <span class="tech-badge badge-sec">Rate Limit + Daily Quota</span>
+    <span class="tech-badge badge-sec">Security Headers</span>
+    <span class="tech-badge badge-sec">隐私隔离</span>
+
+    <table>
+      <tr><th>安全维度</th><th>实现方式</th></tr>
+      <tr><td>会话与密码</td><td>bcryptjs 加盐哈希；生产模式强制校验 &ge;32 字节 <code>JWT_SECRET</code>；改密递增 <code>auth_version</code> 使所有设备旧令牌失效</td></tr>
+      <tr><td>危机干预</td><td>前后端同源纯本地规则（无外传、无画像），识别自伤/轻生表达并优先展示急救指引</td></tr>
+      <tr><td>数据隔离</td><td>未拆封定时信与未开启胶囊不暴露正文给搜索、时光长廊、年度回顾及账号导出；附带私人便笺/回忆的信件禁止连带公开回信</td></tr>
+      <tr><td>请求与用量限制</td><td>登录注册每个 IP 每分钟 5 次。AI 生成每账号每分钟 10 次，另按账号和全站统计每日用量。</td></tr>
+      <tr><td>HTTP 防护</td><td>统一设置 <code>X-Content-Type-Options</code>、<code>X-Frame-Options: DENY</code>、<code>Referrer-Policy</code>、<code>HSTS</code> 与 <code>CORS_ORIGIN</code> 白名单</td></tr>
+      <tr><td>内容审核</td><td>管理员可下架故事墙、匿名留言和公开胶囊并记录原因，保留作者原件，匿名留言不泄露作者账号</td></tr>
+    </table>
+  </div>
+
+  <!-- 7. 测试与运维体系 -->
+  <h2><span class="num">7</span>测试与运维体系</h2>
+  <div class="grid-2">
+    <div class="card">
+      <h3>自动化测试</h3>
+      <ul>
+        <li><code>npm --prefix backend test</code> 运行 14 个测试文件，覆盖账号会话、备份恢复、幂等投递、AI 额度预占与退还、回信质检与时间线、危机拦截、社区排序与回忆隔离</li>
+        <li><code>npm --prefix backend run test:browser</code>：Playwright 隔离账号浏览器端到端冒烟与音乐播放器测试</li>
+        <li><code>npm --prefix frontend run lint</code>：ESLint 10 + Vue 3 规则零告警校验</li>
+        <li><code>node backend/scripts/reply-samples.js</code>：离线回信/树洞回归样本集</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>部署与运维脚本</h3>
+      <ul>
+        <li><code>npm --prefix backend run backup</code>：生成一致性 SQLite 快照备份</li>
+        <li><code>npm --prefix backend run verify:backup</code>：隔离环境校验历史库升级兼容性</li>
+        <li><code>npm --prefix backend run benchmark</code>：本地接口并发与查询基准测试</li>
+        <li><code>npm --prefix backend run package:source</code>：按提交记录导出纯净源码发布包</li>
+        <li><code>node backend/scripts/create-admin.js</code>：命令行安全创建管理员</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- 8. 项目结构 -->
+  <h2><span class="num">8</span>项目结构</h2>
+  <div class="card">
+    <pre><code>TimeCorridor/
+├── frontend/                  # Vue 3 + Vite 8 前端应用
+│   ├── public/                # 海岸插画、黑胶封面与 BGM 说明
+│   ├── src/
+│   │   ├── api/               # Axios 封装与统一拦截器
+│   │   ├── assets/styles/     # Less 变量、暗夜主题与信纸样式
+│   │   ├── components/        # 通用组件、信纸/邮票/回忆选择、备份恢复等
+│   │   ├── router/            # Vue Router 5 路由与守卫
+│   │   ├── store/modules/     # 8 个 Vuex 4 状态模块
+│   │   ├── utils/             # 存储、音频混音、徽章、句签、社区逻辑
+│   │   └── views/             # 19 个页面组件
+│   ├── vite.config.mjs        # Vite 8 + Rolldown + 预压缩配置
+│   └── package.json
+│
+├── backend/                   # Node.js 24 + Koa 2 后端服务
+│   ├── routes/                # 13 个 API 路由模块
+│   ├── middleware/            # 鉴权、限流、前端静态托管
+│   ├── services/              # 23 个核心业务与 AI 服务模块
+│   ├── utils/                 # 输入校验与日期工具
+│   ├── scripts/               # 备份、校验、压测、冒烟测试、打包脚本
+│   ├── test/                  # 14 个自动化测试文件
+│   ├── server.js / db.js / config.js
+│   └── package.json
+│
+├── shared/                    # 前后端共享规则 (support.mjs, capsule.mjs)
+├── docs/                      # 部署文档、性能记录、复核清单、截图与架构页
+├── .gitignore / LICENSE / README.md</code></pre>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="grid-4">
+    <div class="stat-box"><div class="num">23</div><div class="label">后端服务模块</div></div>
+    <div class="stat-box"><div class="num">19</div><div class="label">前端页面视图</div></div>
+    <div class="stat-box"><div class="num">24</div><div class="label">数据库索引</div></div>
+    <div class="stat-box"><div class="num">7</div><div class="label">数据库清理触发器</div></div>
+  </div>
+
+</div>
+
+<div class="footer">
+  TimeCorridor · 时空回廊 — MIT License — GitHub: github.com/kwinkle505/TimeCorridor
+</div>
+
+</body>
+</html>

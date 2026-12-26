@@ -254,6 +254,16 @@ async function initTables() {
     )
   `)
 
+  // 按账号和服务端自然日统计有效 AI 回复及尚在生成的预占次数。
+  await run(`
+    CREATE TABLE IF NOT EXISTS ai_usage_daily (
+      date TEXT NOT NULL,
+      user_id INTEGER NOT NULL,
+      count INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (date, user_id)
+    )
+  `)
+
   // 历史记录无法追溯附件，回信只留给作者，原信的公开状态保持不变。
   if (!letterColumns.has('reply_shareable')) await run('ALTER TABLE letters ADD COLUMN reply_shareable INTEGER NOT NULL DEFAULT 0')
 

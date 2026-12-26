@@ -1,6 +1,7 @@
 const { createHash } = require('node:crypto')
 const { get, transaction } = require('../db')
 const { takeAiQuota } = require('../middleware/rateLimit')
+const { reserveDailyQuota, generateWithQuota } = require('./aiQuota')
 const { validateString, validateDate, validateArray, toBoolean, getLocalDateString } = require('../utils/validate')
 const { parseReference, memoryOrigin } = require('./memories')
 const { letterSupport } = require('./replySafety')
@@ -86,10 +87,11 @@ async function dispatch(uid, requestId, letter, job, confirmedSafe) {
       return { ...row, reply: cached.reply }
     }
     if (!letter.deliverOn && !takeAiQuota(uid)) fail(429, '回信请求过于频繁，请稍后再试')
-    if (row) return { ...row, origin }
+    const quota = letter.deliverOn ? null : reserveDailyQuota(db, uid)
+    if (row) return { ...row, origin, quota }
     db.run("DELETE FROM letter_receipts WHERE user_id=? AND letter_id IS NULL AND created_at < datetime('now','-1 day')", [uid])
     db.run('INSERT INTO letter_receipts(user_id, request_id, fingerprint) VALUES(?,?,?)', [...args, fingerprint])
-    return { ...lookup(db), origin }
+    return { ...lookup(db), origin, quota }
   })
   if (reservation.saved) return reservation.saved
 
@@ -98,10 +100,14 @@ async function dispatch(uid, requestId, letter, job, confirmedSafe) {
   let reply = reservation.reply || ''
   if (!letter.deliverOn && !reply) {
     const sentAt = new Date()
-    const result = await generateLetterReply({ ...letter, memoryOrigin: reservation.origin, sentAt, confirmedSafe })
+    const result = await generateWithQuota(reservation.quota, async () => {
+      const draft = await generateLetterReply({ ...letter, memoryOrigin: reservation.origin, sentAt, confirmedSafe })
+      if (draft?.source !== 'ai') return null
+      return { source: 'ai', reply: formatReply(draft.reply, signer, sentAt) }
+    })
     // 清空后即使重新使用了同一编号，旧任务也不能写入新任务的缓存。
     if (inFlight.get(key) !== job) fail(409, '寄信已取消')
-    if (result?.source === 'ai') reply = formatReply(result.reply, signer, sentAt)
+    reply = result?.reply || ''
     if (!reply) fail(503, '暂时没能收到完整的回信，请稍后再试')
     if (pending.size >= 500) forget(pending.keys().next().value)
     forget(key)
@@ -132,8 +138,12 @@ async function previewLetter(uid, body) {
   if (letter.deliverOn) fail(400, '定时信不生成回信')
   const support = letterSupport(letter, body.confirmedSafe)
   if (support) return support
-  const origin = await transaction(({ get }) => memoryOrigin(get, uid, getLocalDateString(), letter))
-  return generateLetterReply({ ...letter, memoryOrigin: origin, sentAt: new Date(), confirmedSafe: body.confirmedSafe })
+  const { origin, quota } = await transaction(db => {
+    const origin = memoryOrigin(db.get, uid, getLocalDateString(), letter)
+    return { origin, quota: reserveDailyQuota(db, uid) }
+  })
+  return generateWithQuota(quota, () =>
+    generateLetterReply({ ...letter, memoryOrigin: origin, sentAt: new Date(), confirmedSafe: body.confirmedSafe }))
 }
 
 async function sendLetter(uid, body) {

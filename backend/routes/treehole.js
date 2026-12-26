@@ -2,8 +2,7 @@ const Router = require('koa-router')
 const { run, all, get, transaction } = require('../db')
 const { auth } = require('../middleware/auth')
 const { aiLimit } = require('../middleware/rateLimit')
-const { readConversation, clearTreehole } = require('../services/treeholeContext')
-const { generateTreeholeReply } = require('../services/ai')
+const { readConversation, clearTreehole, replyForUser } = require('../services/treeholeContext')
 const { validateString, validatePagination, handleValidationError } = require('../utils/validate')
 
 const router = new Router({ prefix: '/api/treehole' })
@@ -21,7 +20,7 @@ router.post('/', auth, aiLimit, async (ctx) => {
     const owner = await get('SELECT treehole_version FROM users WHERE id = ?', [userId])
     if (!owner) ctx.throw(401, '请重新登录')
     const { history, followingSupport } = await readConversation(userId, ctx.request.body.turnIds)
-    const { reply, source, level } = await generateTreeholeReply({
+    const { reply, source, level } = await replyForUser(userId, {
       content: validContent, emotion: validEmotion, history,
       followingSupport: followingSupport || ctx.request.body.followingSupport === true
     })

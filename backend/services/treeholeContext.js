@@ -1,6 +1,14 @@
-const { all } = require('../db')
-
+const { all, transaction } = require('../db')
+const { reserveDailyQuota, generateWithQuota } = require('./aiQuota')
+const { generateTreeholeReply } = require('./ai')
 const { currentSupport, unsafeResponse } = require('./replySafety')
+
+async function replyForUser(userId, input) {
+  const support = currentSupport(input, input.followingSupport)
+  if (support) return support
+  const quota = await transaction(db => reserveDailyQuota(db, userId))
+  return generateWithQuota(quota, () => generateTreeholeReply(input))
+}
 
 // Only fetch this account's requested turns. Never trust client-provided assistant text.
 async function readConversation(userId, ids) {
@@ -35,4 +43,4 @@ function clearTreehole(run, userId) {
   run('DELETE FROM treehole_messages WHERE user_id = ?', [userId])
 }
 
-module.exports = { readConversation, readTurns, clearTreehole }
+module.exports = { readConversation, readTurns, clearTreehole, replyForUser }

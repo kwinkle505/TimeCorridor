@@ -6,7 +6,7 @@
 const Router = require('koa-router')
 const { auth } = require('../middleware/auth')
 const { aiLimit } = require('../middleware/rateLimit')
-const { generateTreeholeReply } = require('../services/ai')
+const { replyForUser } = require('../services/treeholeContext')
 const { previewLetter } = require('../services/sendLetter')
 const { validateString, handleValidationError } = require('../utils/validate')
 
@@ -51,7 +51,7 @@ router.post('/treehole', auth, aiLimit, async (ctx) => {
     })
 
     ctx.set('Cache-Control', 'no-store')
-    const result = await generateTreeholeReply({
+    const result = await replyForUser(ctx.state.user.id, {
       content: validContent, emotion: validEmotion, followingSupport: ctx.request.body.followingSupport === true
     })
 
@@ -62,6 +62,7 @@ router.post('/treehole', auth, aiLimit, async (ctx) => {
     }
   } catch (err) {
     if (handleValidationError(ctx, err)) return
+    if (err.expose && err.status) throw err
     console.error('[AI] 生成树洞回复失败:', err)
     ctx.status = 500
     ctx.body = { code: 500, message: '生成失败，请稍后重试' }

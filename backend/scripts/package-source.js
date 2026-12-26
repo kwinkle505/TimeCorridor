@@ -21,14 +21,14 @@ function isSourcePath(file) {
     /^shared\/[\w.-]+\.m?js$/.test(file) ||
     /^frontend\/(?:index\.html|(?:vite|eslint)\.config\.mjs|src\/.+\.(?:m?js|vue|less|css))$/.test(file) ||
     /^frontend\/public\/(?:BGM-README\.md|.+\.(?:svg|png|jpe?g|webp|ico|woff2?))$/.test(file) ||
-    /^docs\/(?:deploy\.md|illustrations\.md|reply-review\.md|performance\.md|screenshots\/[\w.-]+\.png)$/.test(file)
+    /^docs\/(?:deploy\.md|illustrations\.md|reply-review\.md|performance\.md|tech-overview\.html|screenshots\/[\w.-]+\.png)$/.test(file)
 }
 
 function verifyExample(example) {
   for (const row of example.split(/\r?\n/)) {
     const line = row.trim()
     if (!line || line.startsWith('#')) continue
-    if (/^(?:PORT=\d+|JWT_SECRET=(?:please-change-this-to-a-long-random-string)?|(?:DEEPSEEK_API_KEY|SILICONFLOW_API_KEY|ADMIN_PASSWORD)=|ADMIN_(?:USERNAME|NICKNAME)=[\p{L}\p{N}_-]*)$/u.test(line)) continue
+    if (/^(?:PORT=\d+|AI_DAILY_(?:USER|GLOBAL)_LIMIT=\d+|JWT_SECRET=(?:please-change-this-to-a-long-random-string)?|(?:DEEPSEEK_API_KEY|SILICONFLOW_API_KEY|ADMIN_PASSWORD)=|ADMIN_(?:USERNAME|NICKNAME)=[\p{L}\p{N}_-]*)$/u.test(line)) continue
     throw new Error('环境变量示例包含未审核的赋值，请检查已提交的 backend/.env.example')
   }
 }

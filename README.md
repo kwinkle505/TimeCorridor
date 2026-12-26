@@ -217,7 +217,7 @@ TimeCorridor/
 - Node.js 22.13 或更新的 LTS 版本，推荐 Node.js 24。后端使用 Node 自带的 SQLite 接口
 - npm
 
-生产启动、源码打包、SQLite 快照备份与恢复验证见[部署文档](docs/deploy.md)。从源码包开始时，解压后直接进入 `TimeCorridor` 目录安装依赖，保留与 `backend` 并列的 `shared` 目录。
+可下载[技术架构介绍](docs/tech-overview.html)并在浏览器中打开。生产启动、源码打包、SQLite 快照备份与恢复验证见[部署文档](docs/deploy.md)。从源码包开始时，解压后直接进入 `TimeCorridor` 目录安装依赖，保留与 `backend` 并列的 `shared` 目录。
 
 ### 安装 & 运行
 
@@ -250,8 +250,12 @@ cp .env.example .env
 | `JWT_SECRET` | JWT 签名密钥，生产模式要求至少 32 字节 | 是 |
 | `DEEPSEEK_API_KEY` | DeepSeek API Key | 否 |
 | `SILICONFLOW_API_KEY` | SiliconFlow API Key（备用） | 否 |
+| `AI_DAILY_USER_LIMIT` | 每个账号每天可生成的 AI 回复数，默认 `30`，设为 `0` 取消账号上限 | 否 |
+| `AI_DAILY_GLOBAL_LIMIT` | 全站每天可生成的 AI 回复总数，默认 `500`，设为 `0` 取消全站上限 | 否 |
 
 即时回信需要至少一个可用的模型密钥。未配置或未收到合格的完整回信时，寄信返回 503 并保留草稿。定时投递和即时帮助不依赖模型。
+
+即时回信、旧版回信预览和树洞共用每日额度，按服务器本地日期统计。每次成功生成计 1 次，主备切换和润色不额外计次。危机帮助、定时信、回执查询、复用已有结果的幂等重试均不占每日额度。生成失败或降级为备用模板时退还预占额度。失败后重试并成功生成才计 1 次。
 
 #### 4. 初始化数据库
 

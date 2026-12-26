@@ -9,12 +9,14 @@ const dir = mkdtempSync(join(tmpdir(), 'tc-delivery-'))
 const file = join(dir, 'test.sqlite')
 Object.assign(process.env, {
   NODE_ENV: 'test', DB_PATH: file, JWT_SECRET: randomBytes(32).toString('hex'),
-  DEEPSEEK_API_KEY: 'test-only', SILICONFLOW_API_KEY: '', TRUST_PROXY: '0'
+  DEEPSEEK_API_KEY: 'test-only', SILICONFLOW_API_KEY: '', TRUST_PROXY: '0',
+  AI_DAILY_USER_LIMIT: '30', AI_DAILY_GLOBAL_LIMIT: '500'
 })
 const app = require('../server')
 const db = require('../db')
 const { generateToken } = require('../middleware/auth')
 const { sendLetter } = require('../services/sendLetter')
+const { getDailyQuotaStatus } = require('../services/aiQuota')
 const { letterIdentity, formatReply } = require('../services/letterIdentity')
 const http = global.fetch
 let server, user, admin
@@ -194,15 +196,18 @@ test('replays and receipt checks do not spend the shared AI quota, new generatio
 
 test('database failure after generation reuses the response and commits only once', async t => {
   const ai = provider(t)
+  const usedBefore = (await getDailyQuotaStatus(user.id)).userUsed
   const body = letter({ content: '临时写入失败' })
   await db.run("CREATE TEMP TRIGGER fail_save BEFORE INSERT ON letters BEGIN SELECT RAISE(ABORT, 'fixture'); END")
   try { await assert.rejects(sendLetter(user.id, body), /fixture/) }
   finally { await db.run('DROP TRIGGER fail_save') }
   assert.deepEqual(await request(user, 'letters/receipts/' + body.requestId), { status: 'failed' })
+  assert.equal((await getDailyQuotaStatus(user.id)).userUsed, usedBefore + 1)
   const data = await sendLetter(user.id, body)
   assert.equal(ai.mock.callCount(), 1)
   assert.equal((await db.get('SELECT COUNT(*) n FROM letters WHERE content=?', [body.content])).n, 1)
   assert.equal((await sendLetter(user.id, body)).id, data.id)
+  assert.equal((await getDailyQuotaStatus(user.id)).userUsed, usedBefore + 1)
 })
 
 test('a story can publish the original without making the private reply readable or searchable', async t => {

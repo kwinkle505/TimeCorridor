@@ -10,12 +10,14 @@ const file = join(dir, 'isolated.sqlite')
 const makeId = () => randomBytes(16).toString('hex')
 Object.assign(process.env, {
   NODE_ENV: 'test', DB_PATH: file, JWT_SECRET: makeId(), TRUST_PROXY: '0',
-  DEEPSEEK_API_KEY: 'mock-only', SILICONFLOW_API_KEY: ''
+  DEEPSEEK_API_KEY: 'mock-only', SILICONFLOW_API_KEY: '',
+  AI_DAILY_USER_LIMIT: '30', AI_DAILY_GLOBAL_LIMIT: '500'
 })
 const app = require('../server')
 const db = require('../db')
 const { generateToken } = require('../middleware/auth')
 const { readTurns } = require('../services/treeholeContext')
+const { getDailyQuotaStatus } = require('../services/aiQuota')
 const http = globalThis.fetch
 let server
 
@@ -49,6 +51,37 @@ async function fixture(t) {
   }
   return { id, provider, request }
 }
+
+test('failed sends, previews and both treehole fallback routes return their daily slot', async t => {
+  const { id, provider, request } = await fixture(t)
+  process.env.AI_DAILY_USER_LIMIT = '2'
+  process.env.SILICONFLOW_API_KEY = 'mock-backup'
+  t.after(() => {
+    process.env.AI_DAILY_USER_LIMIT = '30'
+    process.env.SILICONFLOW_API_KEY = ''
+  })
+  const input = { recipient: '十年后的朋友', content: '今天又听到那首钢琴曲了。' }
+  assert.equal((await request('ai/reply', input)).source, 'ai')
+  const used = async () => (await getDailyQuotaStatus(id)).userUsed
+  assert.equal(await used(), 1)
+  provider.mock.mockImplementation(async () => Response.json({}, { status: 503 }))
+  await request('letters/send', { ...input, requestId: makeId() }, 503)
+  await request('ai/reply', input, 503)
+  assert.equal((await request('treehole', input)).reply_source, 'template')
+  assert.equal((await request('ai/treehole', input)).source, 'template')
+  assert.equal(await used(), 1)
+  provider.mock.mockImplementation(async () => Response.json({ choices: [{ message: { content: '不要报警。' } }] }))
+  assert.equal((await request('treehole', input)).reply_source, 'support')
+  assert.equal(await used(), 1)
+  provider.mock.mockImplementation(async () => Response.json({ choices: [{ message: { content: '我也喜欢这首曲子。' } }] }))
+  assert.equal((await request('treehole', input)).reply_source, 'ai')
+  assert.equal(await used(), 2)
+  const calls = provider.mock.callCount()
+  for (const route of ['treehole', 'ai/treehole', 'ai/reply', 'letters/send']) {
+    await request(route, { ...input, requestId: makeId() }, 429)
+  }
+  assert.equal(provider.mock.callCount(), calls)
+})
 
 test('private, public, scheduled and legacy routes do not send or persist a crisis as a letter', async t => {
   const { id, provider, request } = await fixture(t)
